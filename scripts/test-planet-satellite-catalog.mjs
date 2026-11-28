@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   getArtificialSatelliteDisplayDiameterRatio,
   ARTIFICIAL_SATELLITE_TRACK_RADII_IN_PLANET_RADII,
+  ARTIFICIAL_SATELLITE_RINGED_TRACK_RADII_IN_PLANET_RADII,
   getArtificialSatelliteOrbitRadius,
   getArtificialSatelliteWorldScale,
   getUnlockedArtificialSatelliteCount,
@@ -26,9 +27,13 @@ assert.ok(largeRatio < 0.05, 'Even the largest spacecraft remains below five per
 assert.ok(largeSatExtent < planetRadius * 0.1, 'Artificial spacecraft remain much smaller than the planet.');
 assert.ok(Math.abs(getArtificialSatelliteDisplayDiameterRatio(5, 3.04) - largeRatio) < 1e-12, 'Satellite proportions remain stable if the planet radius changes.');
 assert.equal(ARTIFICIAL_SATELLITE_TRACK_RADII_IN_PLANET_RADII.length, 5);
+assert.equal(ARTIFICIAL_SATELLITE_RINGED_TRACK_RADII_IN_PLANET_RADII.length, 5);
 for (let track = 0; track < 5; track += 1) {
   const radius = getArtificialSatelliteOrbitRadius(track, planetRadius);
+  const ringedRadius = getArtificialSatelliteOrbitRadius(track, planetRadius, true);
   assert.ok(radius > planetRadius * 1.2, 'Each artificial orbit must clear the planet atmosphere.');
   assert.ok(radius < 6.5, 'Artificial orbits stay inside the natural-moon orbit region.');
+  assert.ok(ringedRadius > planetRadius * 2.45, 'Ringed planets move artificial orbits outside the ring band.');
+  assert.ok(ringedRadius < 6.5, 'Ringed-planet artificial orbits remain inside the natural-moon orbit region.');
 }
 console.log('PASS: staged artificial satellite unlocks, planet-relative size, and separated orbital bands.');
