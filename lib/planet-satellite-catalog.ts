@@ -21,10 +21,6 @@ export function getUnlockedArtificialSatelliteCount(stage: number): number {
   return ARTIFICIAL_SATELLITE_UNLOCKS_PER_STAGE.slice(0, safeStage + 1).reduce((total, count) => total + count, 0);
 }
 
-export function getArtificialSatelliteTargetExtent(planetRadius: number): number {
-  return Math.max(0, Number(planetRadius) || 0) * 2 * ARTIFICIAL_SATELLITE_MAX_EXTENT_TO_PLANET_DIAMETER;
-}
-
 export function getArtificialSatelliteOrbitRadius(trackIndex: number, planetRadius: number): number {
   const index = Math.max(0, Math.min(ARTIFICIAL_SATELLITE_TRACK_RADII_IN_PLANET_RADII.length - 1, Math.floor(trackIndex)));
   return Math.max(0, Number(planetRadius) || 0) * ARTIFICIAL_SATELLITE_TRACK_RADII_IN_PLANET_RADII[index];
