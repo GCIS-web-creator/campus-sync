@@ -679,7 +679,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
         <div className="rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2 text-right backdrop-blur-md">
           <p className="text-[10px] font-bold text-amber-200">{starSummary}</p>
           <p className="mt-1 text-[9px] text-slate-400">{spec.moonCount} NATURAL MOON{spec.moonCount > 1 ? 'S' : ''}</p>
-          <p className="mt-1 text-[9px] text-cyan-200">{artificialSatellites.count} ARTIFICIAL SATELLITES</p>
+          <p className="mt-1 text-[9px] text-cyan-200">{getUnlockedArtificialSatelliteCount(stage)} ARTIFICIAL SATELLITES</p>
         </div>
       </div>
       <div ref={mountRef} className="absolute inset-0" aria-label="太陽光源・自然衛星・人工衛星を含む3D惑星表示" />
@@ -695,7 +695,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
         <div className="mt-3 grid grid-cols-2 gap-2">
           {[['直径', selectedCelestial.diameter], ['公転周期', selectedCelestial.orbitalPeriod], ['自転周期', selectedCelestial.rotationPeriod], ['温度', selectedCelestial.temperature]].map(([label, value]) => <div key={label} className="rounded-xl border border-white/10 bg-white/5 p-2"><p className="text-[9px] font-bold text-slate-400">{label}</p><p className="mt-1 text-[10px] font-semibold leading-4">{value}</p></div>)}
         </div>
-        <div className="mt-2 rounded-xl border border-cyan-300/15 bg-cyan-300/5 p-2.5"><p className="text-[9px] font-black text-cyan-200">人が住める可能性</p><p className="mt-1 text-[10px] leading-5 text-slate-200">{selectedCelestial.habitability}</p></div>
+        <div className="mt-2 rounded-xl border border-cyan-300/15 bg-cyan-300/5 p-2.5"><p className="text-[9px] font-black text-cyan-200">{selectedCelestial.kind === 'artificial' ? '用途・特徴' : '人が住める可能性'}</p><p className="mt-1 text-[10px] leading-5 text-slate-200">{selectedCelestial.habitability}</p></div>
         <p className="mt-2 text-[10px] leading-5 text-slate-300">{selectedCelestial.description}</p>
         <p className="mt-2 text-[9px] leading-4 text-slate-500">表示値は架空の惑星系シミュレーション用推定値です。実在する天体の観測データではありません。</p>
         <button type="button" onClick={returnToPlanet} className="mt-3 w-full rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/15">惑星全体に戻る</button>
