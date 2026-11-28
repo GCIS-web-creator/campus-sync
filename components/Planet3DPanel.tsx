@@ -126,6 +126,7 @@ function addArtificialSatellites(
   planetId: number,
   civilizationStage: number,
   planetRadius: number,
+  hasRings: boolean,
   interactiveTargets: THREE.Object3D[],
   resources: Array<{ dispose: () => void }>,
 ): { tracks: ArtificialSatelliteTrack[]; count: number } {
@@ -145,7 +146,7 @@ function addArtificialSatellites(
     if (!track) {
       const plane = new THREE.Group();
       plane.rotation.set(0.13 + trackIndex * 0.24, planetId * 0.17 + trackIndex * 0.59, 0.08 + trackIndex * 0.31);
-      const orbitRadius = getArtificialSatelliteOrbitRadius(trackIndex, planetRadius);
+      const orbitRadius = getArtificialSatelliteOrbitRadius(trackIndex, planetRadius, hasRings);
       const points: THREE.Vector3[] = [];
       for (let point = 0; point < 128; point += 1) {
         const angle = point / 128 * Math.PI * 2;
@@ -161,7 +162,7 @@ function addArtificialSatellites(
       tracks.push(track);
     }
 
-    const orbitRadius = getArtificialSatelliteOrbitRadius(trackIndex, planetRadius);
+    const orbitRadius = getArtificialSatelliteOrbitRadius(trackIndex, planetRadius, hasRings);
     const slot = index % 3;
     const angle = (slot / 3) * Math.PI * 2 + trackIndex * 0.17;
     const holder = new THREE.Group();
@@ -525,7 +526,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
 
     const satelliteColors = ['#9fa8b8', '#b7aa94', '#91b6c7'];
     const moons = Array.from({ length: spec.moonCount }, (_, index) => addOrbitAndMoon(scene, index, numericId, satelliteColors[index % satelliteColors.length], resources));
-    const artificialSatellites = addArtificialSatellites(scene, numericId, stage, planetRadius, interactiveTargets, resources);
+    const artificialSatellites = addArtificialSatellites(scene, numericId, stage, planetRadius, Boolean(spec.hasRings), interactiveTargets, resources);
     moons.forEach((moon, index) => {
       const hitTarget = new THREE.Mesh(
         new THREE.SphereGeometry(Math.max(0.52, moon.moonRadius * 5), 18, 14),
