@@ -6,7 +6,9 @@ import { applyMoonSurfaceDetail, applyPlanetSurfaceDetail } from '@/components/p
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { getPlanetSystemSpec, STAR_PROFILES } from '@/lib/planet-system-catalog';
 import { getPlanetCatalogV50TextureUrl, getPlanetSurfaceTextureUrl, hasPlanetCatalogV50Texture } from '@/lib/planet-world/planet-catalog-v50';
-import { createMoonCelestialDetail, createStarCelestialDetail, type CelestialDetail } from '@/lib/planet-celestial-details';
+import { createArtificialSatelliteCelestialDetail, createMoonCelestialDetail, createStarCelestialDetail, type CelestialDetail } from '@/lib/planet-celestial-details';
+import { createSatelliteModels } from '@/components/satellites/models';
+import { ARTIFICIAL_SATELLITE_MAX_EXTENT_TO_PLANET_DIAMETER, getArtificialSatelliteOrbitRadius, getArtificialSatelliteOrbitSpeed, getArtificialSatelliteTargetExtent, getUnlockedArtificialSatelliteCount } from '@/lib/planet-satellite-catalog';
 import StageGroundView from '@/components/planet-world/StageGroundView';
 import StarSystemVoyage from '@/components/planet-world/StarSystemVoyage';
 import FreeFlightSimulator from '@/components/planet-world/FreeFlightSimulator';
@@ -83,6 +85,145 @@ function createFallbackSurfaceTexture(seed: number, atmosphereColor: string) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace; texture.wrapS = THREE.RepeatWrapping; texture.needsUpdate = true;
   return texture;
+}
+
+function createSatelliteEnvironmentTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const context = canvas.getContext('2d');
+  if (!context) return new THREE.CanvasTexture(canvas);
+  const sky = context.createLinearGradient(0, 0, 0, canvas.height);
+  sky.addColorStop(0, '#071326');
+  sky.addColorStop(0.42, '#25384a');
+  sky.addColorStop(0.58, '#66717a');
+  sky.addColorStop(1, '#101827');
+  context.fillStyle = sky;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  for (const [x, y, radius, alpha] of [[74, 92, 52, 0.9], [262, 46, 36, 0.65], [426, 142, 66, 0.82]]) {
+    const glow = context.createRadialGradient(x, y, 0, x, y, radius);
+    glow.addColorStop(0, 'rgba(255,249,226,' + alpha + ')');
+    glow.addColorStop(0.25, 'rgba(160,194,225,' + (alpha * 0.55) + ')');
+    glow.addColorStop(1, 'rgba(80,115,155,0)');
+    context.fillStyle = glow;
+    context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+type ArtificialSatelliteTrack = {
+  plane: THREE.Group;
+  speed: number;
+  models: THREE.Group[];
+};
+
+function addArtificialSatellites(
+  scene: THREE.Scene,
+  planetId: number,
+  civilizationStage: number,
+  planetRadius: number,
+  interactiveTargets: THREE.Object3D[],
+  resources: Array<{ dispose: () => void }>,
+): { tracks: ArtificialSatelliteTrack[]; count: number } {
+  const definitions = createSatelliteModels(THREE);
+  const unlockedCount = getUnlockedArtificialSatelliteCount(civilizationStage);
+  const targetExtent = getArtificialSatelliteTargetExtent(planetRadius);
+  const tracks: ArtificialSatelliteTrack[] = [];
+  const satelliteRoots: THREE.Object3D[] = [];
+  const trackByIndex = new Map<number, ArtificialSatelliteTrack>();
+  const satelliteGeometries = new Set<THREE.BufferGeometry>();
+  const satelliteMaterials = new Set<THREE.Material>();
+  const satelliteTextures = new Set<THREE.Texture>();
+
+  definitions.slice(0, unlockedCount).forEach(([name, subtitle, description, unlockStage, createModel], index) => {
+    if (unlockStage > civilizationStage) return;
+    const trackIndex = Math.floor(index / 3);
+    let track = trackByIndex.get(trackIndex);
+    if (!track) {
+      const plane = new THREE.Group();
+      plane.rotation.set(0.13 + trackIndex * 0.24, planetId * 0.17 + trackIndex * 0.59, 0.08 + trackIndex * 0.31);
+      const orbitRadius = getArtificialSatelliteOrbitRadius(trackIndex, planetRadius);
+      const points: THREE.Vector3[] = [];
+      for (let point = 0; point < 128; point += 1) {
+        const angle = point / 128 * Math.PI * 2;
+        points.push(new THREE.Vector3(Math.cos(angle) * orbitRadius, 0, Math.sin(angle) * orbitRadius));
+      }
+      const geometry = new THREE.BufferGeometry().setFromPoints(points);
+      const material = new THREE.LineBasicMaterial({ color: 0x8cbfe8, transparent: true, opacity: 0.115, depthWrite: false });
+      plane.add(new THREE.LineLoop(geometry, material));
+      scene.add(plane);
+      resources.push(geometry, material);
+      track = { plane, speed: getArtificialSatelliteOrbitSpeed(trackIndex), models: [] };
+      trackByIndex.set(trackIndex, track);
+      tracks.push(track);
+    }
+
+    const orbitRadius = getArtificialSatelliteOrbitRadius(trackIndex, planetRadius);
+    const slot = index % 3;
+    const angle = (slot / 3) * Math.PI * 2 + trackIndex * 0.17;
+    const holder = new THREE.Group();
+    holder.position.set(Math.cos(angle) * orbitRadius, 0, Math.sin(angle) * orbitRadius);
+    holder.rotation.set(0.15 + index * 0.09, index * 0.31, 0.08 + index * 0.13);
+    track.plane.add(holder);
+
+    const model = createModel() as THREE.Group;
+    model.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model);
+    const dimensions = bounds.getSize(new THREE.Vector3());
+    const maxDimension = Math.max(dimensions.x, dimensions.y, dimensions.z, 0.0001);
+    const scale = targetExtent / maxDimension;
+    const center = bounds.getCenter(new THREE.Vector3());
+    model.scale.setScalar(scale);
+    model.position.copy(center.multiplyScalar(-scale));
+    holder.add(model);
+    track.models.push(holder);
+    satelliteRoots.push(model);
+
+    const hitTarget = new THREE.Mesh(
+      new THREE.SphereGeometry(Math.max(0.035, targetExtent * 0.68), 16, 12),
+      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }),
+    );
+    hitTarget.userData.celestialInfo = createArtificialSatelliteCelestialDetail({
+      id: 'artificial-satellite-' + index,
+      systemName: getPlanetSystemSpec('planet-' + String(planetId).padStart(3, '0')).name,
+      name,
+      subtitle,
+      description,
+      trackIndex,
+      displayDiameterRatio: ARTIFICIAL_SATELLITE_MAX_EXTENT_TO_PLANET_DIAMETER,
+    });
+    holder.add(hitTarget);
+    interactiveTargets.push(hitTarget);
+    resources.push(hitTarget.geometry, hitTarget.material);
+  });
+
+  satelliteRoots.forEach((root) => root.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    satelliteGeometries.add(mesh.geometry);
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    materials.forEach((material) => {
+      satelliteMaterials.add(material);
+      Object.values(material).forEach((value) => {
+        if (value && typeof value === 'object' && (value as THREE.Texture).isTexture) {
+          satelliteTextures.add(value as THREE.Texture);
+        }
+      });
+    });
+  }));
+  resources.push({
+    dispose: () => {
+      satelliteGeometries.forEach((geometry) => geometry.dispose());
+      satelliteMaterials.forEach((material) => material.dispose());
+      satelliteTextures.forEach((texture) => texture.dispose());
+    },
+  });
+
+  return { tracks, count: satelliteRoots.length };
 }
 
 function addOrbitAndMoon(scene: THREE.Scene, index: number, seed: number, moonColor: string, resources: Array<{ dispose: () => void }>) {
@@ -169,6 +310,9 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
     controls.autoRotate = false;
 
     const resources: Array<{ dispose: () => void }> = [];
+    const satelliteEnvironment = createSatelliteEnvironmentTexture();
+    scene.environment = satelliteEnvironment;
+    resources.push(satelliteEnvironment);
     let active = true;
     const stellarEffects: Array<{ update: (seconds: number) => void }> = [];
     const interactiveTargets: THREE.Object3D[] = [];
@@ -381,6 +525,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
 
     const satelliteColors = ['#9fa8b8', '#b7aa94', '#91b6c7'];
     const moons = Array.from({ length: spec.moonCount }, (_, index) => addOrbitAndMoon(scene, index, numericId, satelliteColors[index % satelliteColors.length], resources));
+    const artificialSatellites = addArtificialSatellites(scene, numericId, stage, planetRadius, interactiveTargets, resources);
     moons.forEach((moon, index) => {
       const hitTarget = new THREE.Mesh(
         new THREE.SphereGeometry(Math.max(0.52, moon.moonRadius * 5), 18, 14),
@@ -460,6 +605,10 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
         moon.plane.rotation.y += delta * moon.speed;
         moon.moon.rotation.y += delta * 0.12;
       });
+      artificialSatellites.tracks.forEach((track) => {
+        track.plane.rotation.y += delta * track.speed;
+        track.models.forEach((model) => { model.rotation.y += delta * 0.16; });
+      });
       if (cameraTransition) {
         const progress = Math.min(1, (performance.now() - cameraTransition.startedAt) / cameraTransition.duration);
         const eased = progress * progress * (3 - 2 * progress);
@@ -529,17 +678,18 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
         </div>
         <div className="rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2 text-right backdrop-blur-md">
           <p className="text-[10px] font-bold text-amber-200">{starSummary}</p>
-          <p className="mt-1 text-[9px] text-slate-400">{spec.moonCount} MOON{spec.moonCount > 1 ? 'S' : ''}</p>
+          <p className="mt-1 text-[9px] text-slate-400">{spec.moonCount} NATURAL MOON{spec.moonCount > 1 ? 'S' : ''}</p>
+          <p className="mt-1 text-[9px] text-cyan-200">{artificialSatellites.count} ARTIFICIAL SATELLITES</p>
         </div>
       </div>
-      <div ref={mountRef} className="absolute inset-0" aria-label="太陽光源・衛星を含む3D惑星表示" />
+      <div ref={mountRef} className="absolute inset-0" aria-label="太陽光源・自然衛星・人工衛星を含む3D惑星表示" />
       {viewMode==='ground' && <StageGroundView planetId={spec.id} planetName={spec.name} atmosphereColor={spec.atmosphereColor} stage={stage} onBack={()=>setViewMode('orbit')}/>}
       {viewMode==='voyage' && <StarSystemVoyage system={spec} starClass={spec.starClasses[0] ?? null} mpBalance={mpBalance} onPurchase={onStartStarTravel} onExit={()=>setViewMode('orbit')}/>}
       {viewMode==='free-flight' && <FreeFlightSimulator system={spec} starClass={spec.starClasses[0] ?? null} onExit={()=>setViewMode('orbit')} />}
       {rendererFailed && <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-slate-300">この端末では3D表示を初期化できませんでした。ブラウザのWebGL設定を確認してください。</div>}
       {selectedCelestial && <div className="absolute bottom-3 left-3 right-3 z-20 max-h-[62%] overflow-y-auto rounded-2xl border border-white/15 bg-slate-950/90 p-3 text-white shadow-2xl backdrop-blur-xl sm:bottom-4 sm:left-4 sm:right-auto sm:w-[min(440px,calc(100%-2rem))] sm:p-4">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0"><p className="text-[9px] font-black tracking-[.18em] text-cyan-300">{selectedCelestial.kind === 'star' ? 'STELLAR OBJECT' : 'NATURAL SATELLITE'}</p><h3 className="mt-1 text-base font-black">{selectedCelestial.name}</h3><p className="mt-1 text-[10px] text-slate-400">{selectedCelestial.subtitle}</p></div>
+          <div className="min-w-0"><p className="text-[9px] font-black tracking-[.18em] text-cyan-300">{selectedCelestial.kind === 'star' ? 'STELLAR OBJECT' : selectedCelestial.kind === 'artificial' ? 'ARTIFICIAL SATELLITE' : 'NATURAL SATELLITE'}</p><h3 className="mt-1 text-base font-black">{selectedCelestial.name}</h3><p className="mt-1 text-[10px] text-slate-400">{selectedCelestial.subtitle}</p></div>
           <button type="button" onClick={closeCelestialDetails} aria-label="天体の説明を閉じる" className="rounded-lg border border-white/15 px-2.5 py-1.5 text-sm text-slate-300 hover:bg-white/10">×</button>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2">
