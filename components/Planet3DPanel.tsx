@@ -8,7 +8,7 @@ import { getPlanetSystemSpec, STAR_PROFILES } from '@/lib/planet-system-catalog'
 import { getPlanetCatalogV50TextureUrl, getPlanetSurfaceTextureUrl, hasPlanetCatalogV50Texture } from '@/lib/planet-world/planet-catalog-v50';
 import { createArtificialSatelliteCelestialDetail, createMoonCelestialDetail, createStarCelestialDetail, type CelestialDetail } from '@/lib/planet-celestial-details';
 import { createSatelliteModels } from '@/components/satellites/models';
-import { ARTIFICIAL_SATELLITE_MODEL_UNIT_SCALE, getArtificialSatelliteDisplayDiameterRatio, getArtificialSatelliteOrbitRadius, getArtificialSatelliteOrbitSpeed, getUnlockedArtificialSatelliteCount } from '@/lib/planet-satellite-catalog';
+import { getArtificialSatelliteDisplayDiameterRatio, getArtificialSatelliteOrbitRadius, getArtificialSatelliteOrbitSpeed, getArtificialSatelliteWorldScale, getUnlockedArtificialSatelliteCount } from '@/lib/planet-satellite-catalog';
 import StageGroundView from '@/components/planet-world/StageGroundView';
 import StarSystemVoyage from '@/components/planet-world/StarSystemVoyage';
 import FreeFlightSimulator from '@/components/planet-world/FreeFlightSimulator';
@@ -174,7 +174,7 @@ function addArtificialSatellites(
     const bounds = new THREE.Box3().setFromObject(model);
     const dimensions = bounds.getSize(new THREE.Vector3());
     const maxDimension = Math.max(dimensions.x, dimensions.y, dimensions.z, 0.0001);
-    const scale = ARTIFICIAL_SATELLITE_MODEL_UNIT_SCALE;
+    const scale = getArtificialSatelliteWorldScale(planetRadius);
     const displayExtent = maxDimension * scale;
     const center = bounds.getCenter(new THREE.Vector3());
     model.scale.setScalar(scale);
@@ -693,7 +693,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
           <button type="button" onClick={closeCelestialDetails} aria-label="天体の説明を閉じる" className="rounded-lg border border-white/15 px-2.5 py-1.5 text-sm text-slate-300 hover:bg-white/10">×</button>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2">
-          {[['直径', selectedCelestial.diameter], ['公転周期', selectedCelestial.orbitalPeriod], ['自転周期', selectedCelestial.rotationPeriod], ['温度', selectedCelestial.temperature]].map(([label, value]) => <div key={label} className="rounded-xl border border-white/10 bg-white/5 p-2"><p className="text-[9px] font-bold text-slate-400">{label}</p><p className="mt-1 text-[10px] font-semibold leading-4">{value}</p></div>)}
+          {[[selectedCelestial.kind === 'artificial' ? '表示サイズ' : '直径', selectedCelestial.diameter], ['公転周期', selectedCelestial.orbitalPeriod], ['自転周期', selectedCelestial.rotationPeriod], ['温度', selectedCelestial.temperature]].map(([label, value]) => <div key={label} className="rounded-xl border border-white/10 bg-white/5 p-2"><p className="text-[9px] font-bold text-slate-400">{label}</p><p className="mt-1 text-[10px] font-semibold leading-4">{value}</p></div>)}
         </div>
         <div className="mt-2 rounded-xl border border-cyan-300/15 bg-cyan-300/5 p-2.5"><p className="text-[9px] font-black text-cyan-200">{selectedCelestial.kind === 'artificial' ? '用途・特徴' : '人が住める可能性'}</p><p className="mt-1 text-[10px] leading-5 text-slate-200">{selectedCelestial.habitability}</p></div>
         <p className="mt-2 text-[10px] leading-5 text-slate-300">{selectedCelestial.description}</p>
