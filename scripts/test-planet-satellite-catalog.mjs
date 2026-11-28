@@ -4,6 +4,7 @@ import {
   getArtificialSatelliteDisplayDiameterRatio,
   ARTIFICIAL_SATELLITE_TRACK_RADII_IN_PLANET_RADII,
   getArtificialSatelliteOrbitRadius,
+  getArtificialSatelliteWorldScale,
   getUnlockedArtificialSatelliteCount,
 } from '../lib/planet-satellite-catalog.ts';
 
@@ -16,14 +17,15 @@ assert.equal(getUnlockedArtificialSatelliteCount(-1), 2, 'Stages below zero clam
 assert.equal(getUnlockedArtificialSatelliteCount(99), 15, 'Stages above the catalog clamp to all models.');
 
 const planetRadius = 1.52;
-const compactSatExtent = 2.2 * ARTIFICIAL_SATELLITE_MODEL_UNIT_SCALE;
-const largeSatExtent = 5 * ARTIFICIAL_SATELLITE_MODEL_UNIT_SCALE;
+const compactSatExtent = 2.2 * getArtificialSatelliteWorldScale(planetRadius);
+const largeSatExtent = 5 * getArtificialSatelliteWorldScale(planetRadius);
 const compactRatio = getArtificialSatelliteDisplayDiameterRatio(2.2, planetRadius);
 const largeRatio = getArtificialSatelliteDisplayDiameterRatio(5, planetRadius);
 assert.ok(compactSatExtent < largeSatExtent, 'Authored small satellites must remain smaller than large satellite models.');
 assert.ok(compactRatio < largeRatio, 'Display size ratios must preserve authored model size differences.');
 assert.ok(largeRatio < 0.05, 'Even the largest spacecraft remains below five percent of the planet diameter.');
 assert.ok(largeSatExtent < planetRadius * 0.1, 'Artificial spacecraft remain much smaller than the planet.');
+assert.ok(Math.abs(getArtificialSatelliteDisplayDiameterRatio(5, 3.04) - largeRatio) < 1e-12, 'Satellite proportions remain stable if the planet radius changes.');
 assert.equal(ARTIFICIAL_SATELLITE_TRACK_RADII_IN_PLANET_RADII.length, 5);
 for (let track = 0; track < 5; track += 1) {
   const radius = getArtificialSatelliteOrbitRadius(track, planetRadius);
