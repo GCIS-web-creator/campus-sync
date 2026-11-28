@@ -108,7 +108,7 @@ export function createArtificialSatelliteCelestialDetail(args: {
     orbitalPeriod: '惑星周回軌道・表示用シミュレーション',
     rotationPeriod: 'モデルごとの表示回転',
     temperature: '実機の温度値ではありません',
-    habitability: '人工衛星・宇宙機のため居住対象ではありません。',
+    habitability: args.description + '（人工衛星・宇宙機の用途を表すモデルです）',
     description: args.description + ' 実在機の精密な縮尺模型ではなく、機能をイメージしたオリジナルモデルです。軌道は人工衛星の表示用シミュレーションです。',
   };
 }
