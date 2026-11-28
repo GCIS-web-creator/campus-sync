@@ -1,6 +1,13 @@
 export const ARTIFICIAL_SATELLITE_UNLOCKS_PER_STAGE = [2, 3, 3, 3, 2, 2] as const;
 
-export const ARTIFICIAL_SATELLITE_MAX_EXTENT_TO_PLANET_DIAMETER = 0.038;
+export const ARTIFICIAL_SATELLITE_MODEL_UNIT_SCALE = 0.024;
+
+export function getArtificialSatelliteDisplayDiameterRatio(modelMaxDimension: number, planetRadius: number): number {
+  const diameter = Math.max(0, Number(planetRadius) || 0) * 2;
+  return diameter > 0
+    ? Math.max(0, Number(modelMaxDimension) || 0) * ARTIFICIAL_SATELLITE_MODEL_UNIT_SCALE / diameter
+    : 0;
+}
 
 export const ARTIFICIAL_SATELLITE_TRACK_RADII_IN_PLANET_RADII = [1.36, 1.57, 1.78, 1.99, 2.20] as const;
 
