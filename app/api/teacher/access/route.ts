@@ -31,7 +31,7 @@ async function readSession(request: Request) {
 
 export async function GET(request: Request) {
   const session = await readSession(request);
-  if (!session) return NextResponse.json({ success: false, authenticated: false }, { status: 401, headers: { ...noStore, 'Set-Cookie': clearTeacherSessionCookie() } });
+  if (!session) return NextResponse.json({ success: false, authenticated: false }, { headers: { ...noStore, 'Set-Cookie': clearTeacherSessionCookie() } });
   return NextResponse.json({ success: true, authenticated: true, teacher: session }, { headers: noStore });
 }
 
