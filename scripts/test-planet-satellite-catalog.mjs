@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import {
-  ARTIFICIAL_SATELLITE_MODEL_UNIT_SCALE,
   getArtificialSatelliteDisplayDiameterRatio,
   ARTIFICIAL_SATELLITE_TRACK_RADII_IN_PLANET_RADII,
   getArtificialSatelliteOrbitRadius,
