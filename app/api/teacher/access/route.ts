@@ -29,6 +29,7 @@ async function readSession(request: Request) {
   return { name: code.display_name, endsOn: code.ends_on, expiresAt: session.expires_at };
 }
 
+// This is a session-status probe: unauthenticated students should receive a normal false result, not an HTTP error.
 export async function GET(request: Request) {
   const session = await readSession(request);
   if (!session) return NextResponse.json({ success: false, authenticated: false }, { headers: { ...noStore, 'Set-Cookie': clearTeacherSessionCookie() } });
