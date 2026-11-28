@@ -8,7 +8,7 @@ import { getPlanetSystemSpec, STAR_PROFILES } from '@/lib/planet-system-catalog'
 import { getPlanetCatalogV50TextureUrl, getPlanetSurfaceTextureUrl, hasPlanetCatalogV50Texture } from '@/lib/planet-world/planet-catalog-v50';
 import { createArtificialSatelliteCelestialDetail, createMoonCelestialDetail, createStarCelestialDetail, type CelestialDetail } from '@/lib/planet-celestial-details';
 import { createSatelliteModels } from '@/components/satellites/models';
-import { ARTIFICIAL_SATELLITE_MAX_EXTENT_TO_PLANET_DIAMETER, getArtificialSatelliteOrbitRadius, getArtificialSatelliteOrbitSpeed, getArtificialSatelliteTargetExtent, getUnlockedArtificialSatelliteCount } from '@/lib/planet-satellite-catalog';
+import { ARTIFICIAL_SATELLITE_MODEL_UNIT_SCALE, getArtificialSatelliteDisplayDiameterRatio, getArtificialSatelliteOrbitRadius, getArtificialSatelliteOrbitSpeed, getUnlockedArtificialSatelliteCount } from '@/lib/planet-satellite-catalog';
 import StageGroundView from '@/components/planet-world/StageGroundView';
 import StarSystemVoyage from '@/components/planet-world/StarSystemVoyage';
 import FreeFlightSimulator from '@/components/planet-world/FreeFlightSimulator';
@@ -131,7 +131,6 @@ function addArtificialSatellites(
 ): { tracks: ArtificialSatelliteTrack[]; count: number } {
   const definitions = createSatelliteModels(THREE);
   const unlockedCount = getUnlockedArtificialSatelliteCount(civilizationStage);
-  const targetExtent = getArtificialSatelliteTargetExtent(planetRadius);
   const tracks: ArtificialSatelliteTrack[] = [];
   const satelliteRoots: THREE.Object3D[] = [];
   const trackByIndex = new Map<number, ArtificialSatelliteTrack>();
@@ -175,7 +174,8 @@ function addArtificialSatellites(
     const bounds = new THREE.Box3().setFromObject(model);
     const dimensions = bounds.getSize(new THREE.Vector3());
     const maxDimension = Math.max(dimensions.x, dimensions.y, dimensions.z, 0.0001);
-    const scale = targetExtent / maxDimension;
+    const scale = ARTIFICIAL_SATELLITE_MODEL_UNIT_SCALE;
+    const displayExtent = maxDimension * scale;
     const center = bounds.getCenter(new THREE.Vector3());
     model.scale.setScalar(scale);
     model.position.copy(center.multiplyScalar(-scale));
@@ -184,7 +184,7 @@ function addArtificialSatellites(
     satelliteRoots.push(model);
 
     const hitTarget = new THREE.Mesh(
-      new THREE.SphereGeometry(Math.max(0.035, targetExtent * 0.68), 16, 12),
+      new THREE.SphereGeometry(Math.max(0.035, displayExtent * 0.62), 16, 12),
       new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }),
     );
     hitTarget.userData.celestialInfo = createArtificialSatelliteCelestialDetail({
@@ -194,7 +194,7 @@ function addArtificialSatellites(
       subtitle,
       description,
       trackIndex,
-      displayDiameterRatio: ARTIFICIAL_SATELLITE_MAX_EXTENT_TO_PLANET_DIAMETER,
+      displayDiameterRatio: getArtificialSatelliteDisplayDiameterRatio(maxDimension, planetRadius),
     });
     holder.add(hitTarget);
     interactiveTargets.push(hitTarget);
