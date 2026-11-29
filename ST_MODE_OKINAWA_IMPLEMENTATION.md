@@ -37,3 +37,11 @@
 5. Implement up to two additional daily collection/meeting reminders and reconcile the 400-unit budget against actual LINE billing/quota semantics.
 6. Add offline cache for the common schedule and safety pages, and live weather caching if still needed.
 7. Confirm BOT6/BOT7 credentials and webhook setup only when those BOTs are actually provisioned.
+
+## Release 2 — 2026-11-29
+- PR #75 merged (`d6c93d279133f42112c19bc7e90340338da48bbd`).
+- Dedicated ST LIFF deep link available before departure: `/liff/st-mode`.
+- Regular `/liff` remains the normal school portal until 2026-12-03; it redirects to ST Mode only on 2026-12-04 through 2026-12-07.
+- Expanded four-day schedule and 7組 A班 / 8組 B班 split; expanded DAY 1 one-time LINE preview to five separate Flex bubbles.
+- The revised LINE endpoint is Admin-session protected and uses only LINE official-account broadcast; no group or room send helper is called.
+- Recurring 06:15 digest and reminders are still not activated. The five-Flex one-time test is not yet sent.
