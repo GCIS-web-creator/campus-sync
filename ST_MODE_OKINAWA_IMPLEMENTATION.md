@@ -19,15 +19,15 @@
 
 ## DAY 1 test broadcast
 - Admin endpoint: `POST /api/admin/st-mode-test-send`.
-- Sends five separate FlexMessage bubbles in one LINE broadcast request:
+- Sends one FlexMessage carousel containing five separately swipeable bubble cards in a single LINE broadcast request:
   1. Haneda Airport, JAL909, Naha arrival and charter bus.
   2. 7組 A班 detailed sequence and dinner slot.
   3. 8組 B班 detailed sequence and dinner slot.
   4. South-west Hotel arrival, dinner, room meeting and lights-out.
   5. Pre-departure checklist, baggage and school booklet reminders, with a button to open the dedicated Okinawa ST LIFF deep link.
 - Uses only LINE `message/broadcast` for the current official account's friends. Does not call any group/room push helper or group/room API.
-- Requires a valid CampusSync Admin session. Uses a versioned, deterministic retry key to avoid duplicate acceptance of the revised five-card preview.
-- This endpoint is a one-time test only; the test has not been sent from this code change.
+- Normally requires a valid CampusSync Admin session. For the explicitly marked one-time deployment sample only, CI creates a random bearer key that expires after 10 minutes, calls the same endpoint, then deletes that secret from the Worker. A versioned deterministic LINE retry key prevents duplicate acceptance.
+- The one-time carousel sample is triggered only by a commit containing both `[deploy-worker]` and `[send-st-mode-sample]`; recurring messages are not enabled.
 
 ## Still to complete
 1. Run the Admin-authenticated five-Flex test and verify the official-account delivery (never group).
