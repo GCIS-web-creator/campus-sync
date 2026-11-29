@@ -26,7 +26,7 @@
   4. South-west Hotel arrival, dinner, room meeting and lights-out.
   5. Pre-departure checklist, baggage and school booklet reminders, with a button to open the dedicated Okinawa ST LIFF deep link.
 - Uses only LINE `message/broadcast` for the current official account's friends. Does not call any group/room push helper or group/room API.
-- Normally requires a valid CampusSync Admin session. For the explicitly marked one-time deployment sample only, both `proxy.ts` and the route accept a random bearer key scoped to this exact POST path; it expires after 10 minutes and CI deletes the Worker secret immediately after the call. No other Admin API accepts this key. A versioned deterministic LINE retry key prevents duplicate acceptance.
+- Normally requires a valid CampusSync Admin session. For the explicitly marked one-time deployment sample only, `proxy.ts` bypasses only its generic Admin gate for this exact POST route; the route itself requires either a valid Admin session or a random bearer key that expires within 10 minutes. CI deletes the temporary Worker secret immediately after the call. No other Admin API accepts this key. A versioned deterministic LINE retry key prevents duplicate acceptance.
 - The one-time carousel sample is triggered only by a commit containing both `[deploy-worker]` and `[send-st-mode-sample]`; recurring messages are not enabled.
 
 ## Still to complete
