@@ -51,9 +51,9 @@ test('voyage retains Earth–Moon–Sun and 1 km ship scale ratios', () => {
   assert.equal(VOYAGE_SCALE.lowOrbitAltitudeKm, 2_500);
   assert.equal((VOYAGE_SCALE.earthRadius * 2) / VOYAGE_SCALE.spacecraftLength, 12_742);
   assert.ok(Math.abs((VOYAGE_SCALE.moonRadius * 2) / VOYAGE_SCALE.spacecraftLength - 3_474.8) < 0.01);
-  assert.ok(Math.abs((getVoyageStarRadius('G') * 2) / VOYAGE_SCALE.spacecraftLength - 1_947_960) < 1);
-  assert.ok(getVoyageStarRadius('G') / VOYAGE_SCALE.earthRadius > 150);
-  assert.equal(STAR_VISUAL_RADIUS_MULTIPLIER, 1.4);
+  assert.ok(Math.abs((getVoyageStarRadius('G') * 2) / VOYAGE_SCALE.spacecraftLength - 1_391_400) < 1);
+  assert.ok(getVoyageStarRadius('G') / VOYAGE_SCALE.earthRadius > 100);
+  assert.equal(STAR_VISUAL_RADIUS_MULTIPLIER, 1);
   assert.ok(getVoyageStarRadius('K') / VOYAGE_SCALE.earthRadius > 70);
 });
 

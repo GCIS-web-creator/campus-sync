@@ -14,9 +14,8 @@ export const VOYAGE_SCALE = {
   outerSystemDistance: 2.5 * (149_597_870.7 / 10_000),
 } as const;
 
-// The star is deliberately enlarged slightly for cinematic readability.
-// A G-class star is enlarged to more than 150 Earth diameters across in the scene.
-export const STAR_VISUAL_RADIUS_MULTIPLIER = 1.4;
+// Stars are drawn at their true radius, so that they look their real size from a planet.
+export const STAR_VISUAL_RADIUS_MULTIPLIER = 1;
 export const STAR_CORONA_OUTER_RADIUS_SOLAR = 2.9;
 
 // Ten times the former stellar orbital altitude:

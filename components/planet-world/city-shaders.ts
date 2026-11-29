@@ -222,7 +222,7 @@ export function makeSkyMaterial(uniforms: CityUniforms) {
         vec3 day = mix(uSkyDayLow, uSkyDayTop, pow(max(up, 1e-5), 0.62));
         day = mix(day, vec3(1.0), cover * 0.82 * smoothstep(0.0, 0.14, up));
         float sun = max(dot(d, uSunDirection), 0.0);
-        day += vec3(1.0, 0.86, 0.6) * (pow(sun, 60.0) * 0.5 + smoothstep(0.9993, 0.9997, sun) * 3.0);
+        day += vec3(1.0, 0.86, 0.6) * (pow(sun, 600.0) * 0.45 + smoothstep(0.999975, 0.999988, sun) * 4.0);
 
         vec3 color = mix(night, day, uDay);
         color = mix(mix(uHazeLow, uHaze, 0.5), color, smoothstep(-0.02, 0.16, d.y));

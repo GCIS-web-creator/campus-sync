@@ -95,20 +95,18 @@ export function createArtificialSatelliteCelestialDetail(args: {
   subtitle: string;
   description: string;
   trackIndex: number;
-  displayDiameterRatio: number;
+  sizeLabel: string;
 }): CelestialDetail {
-  const ratio = Math.max(0, args.displayDiameterRatio);
-  const ratioLabel = ratio > 0 ? '約1:' + Math.max(1, Math.round(1 / ratio)).toLocaleString('ja-JP') : '—';
   return {
     id: args.id,
     kind: 'artificial',
     name: args.name,
     subtitle: args.subtitle + ' · ' + args.systemName,
-    diameter: '3D表示上の最大寸法は惑星直径の約' + (ratio * 100).toFixed(1) + '%（' + ratioLabel + '）',
+    diameter: args.sizeLabel,
     orbitalPeriod: '惑星周回軌道・表示用シミュレーション',
     rotationPeriod: 'モデルごとの表示回転',
     temperature: '実機の温度値ではありません',
     habitability: args.description + '（人工衛星・宇宙機の用途を表すモデルです）',
-    description: args.description + ' 実在機の精密な縮尺模型ではなく、機能をイメージしたオリジナルモデルです。軌道は人工衛星の表示用シミュレーションです。',
+    description: args.description + ' 惑星に対して小さすぎるため、惑星視点では位置の目印だけを表示します。形と大きさは機能をイメージしたオリジナルの想定値です。',
   };
 }

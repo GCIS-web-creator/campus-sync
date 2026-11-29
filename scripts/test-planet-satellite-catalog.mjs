@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import {
-  getArtificialSatelliteDisplayDiameterRatio,
+  ARTIFICIAL_SATELLITE_LENGTH_METERS,
   ARTIFICIAL_SATELLITE_TRACK_RADII_IN_PLANET_RADII,
   ARTIFICIAL_SATELLITE_RINGED_TRACK_RADII_IN_PLANET_RADII,
+  PLANET_DIAMETER_METERS,
+  formatSatelliteLength,
+  formatSatelliteRatio,
   getArtificialSatelliteOrbitRadius,
-  getArtificialSatelliteWorldScale,
   getUnlockedArtificialSatelliteCount,
 } from '../lib/planet-satellite-catalog.ts';
 
@@ -16,16 +18,12 @@ assert.deepEqual(
 assert.equal(getUnlockedArtificialSatelliteCount(-1), 2, 'Stages below zero clamp to the first stage.');
 assert.equal(getUnlockedArtificialSatelliteCount(99), 15, 'Stages above the catalog clamp to all models.');
 
+assert.equal(ARTIFICIAL_SATELLITE_LENGTH_METERS.length, 15, 'Every model has a real-world size.');
+assert.ok(Math.max(...ARTIFICIAL_SATELLITE_LENGTH_METERS) / PLANET_DIAMETER_METERS < 1e-4, 'At true scale no spacecraft is visible beside the planet.');
+assert.equal(formatSatelliteLength(0.34), '約34 cm');
+assert.equal(formatSatelliteRatio(109), '約120,000分の1');
+
 const planetRadius = 1.52;
-const compactSatExtent = 2.2 * getArtificialSatelliteWorldScale(planetRadius);
-const largeSatExtent = 5 * getArtificialSatelliteWorldScale(planetRadius);
-const compactRatio = getArtificialSatelliteDisplayDiameterRatio(2.2, planetRadius);
-const largeRatio = getArtificialSatelliteDisplayDiameterRatio(5, planetRadius);
-assert.ok(compactSatExtent < largeSatExtent, 'Authored small satellites must remain smaller than large satellite models.');
-assert.ok(compactRatio < largeRatio, 'Display size ratios must preserve authored model size differences.');
-assert.ok(largeRatio < 0.05, 'Even the largest spacecraft remains below five percent of the planet diameter.');
-assert.ok(largeSatExtent < planetRadius * 0.1, 'Artificial spacecraft remain much smaller than the planet.');
-assert.ok(Math.abs(getArtificialSatelliteDisplayDiameterRatio(5, 3.04) - largeRatio) < 1e-12, 'Satellite proportions remain stable if the planet radius changes.');
 assert.equal(ARTIFICIAL_SATELLITE_TRACK_RADII_IN_PLANET_RADII.length, 5);
 assert.equal(ARTIFICIAL_SATELLITE_RINGED_TRACK_RADII_IN_PLANET_RADII.length, 5);
 for (let track = 0; track < 5; track += 1) {
@@ -36,4 +34,4 @@ for (let track = 0; track < 5; track += 1) {
   assert.ok(ringedRadius > planetRadius * 2.45, 'Ringed planets move artificial orbits outside the ring band.');
   assert.ok(ringedRadius < 6.5, 'Ringed-planet artificial orbits remain inside the natural-moon orbit region.');
 }
-console.log('PASS: staged artificial satellite unlocks, planet-relative size, and separated orbital bands.');
+console.log('PASS: staged artificial satellite unlocks, true size, and separated orbital bands.');

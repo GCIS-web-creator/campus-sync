@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
+import { applyCityLights, makeCityLightsTexture } from '@/components/planet-world/city-lights';
+import { getPlanetCivilizationMap } from '@/lib/planet-cities';
+import { getPlanetSurfaceTextureUrl } from '@/lib/planet-world/planet-catalog-v50';
 import { applyMoonSurfaceDetail, applyPlanetSurfaceDetail } from '@/components/planet-world/celestial-surface-detail';
 import { makeExplorationVessel } from '@/components/planet-world/crimson-exploration-vessel';
 import { makeDeepSky, makeStarCorona, makeStarSurfaceMaterial } from '@/components/planet-world/space-effects';
@@ -32,6 +35,7 @@ import { getDirectionPointer } from '@/lib/planet-free-flight-pointer';
 type Props = {
   system: PlanetSystemSpec;
   starClass: StarClass | null;
+  stage: number;
   onExit: () => void;
 };
 
@@ -240,7 +244,7 @@ function ControlButton({
   );
 }
 
-export default function FreeFlightSimulator({ system, starClass, onExit }: Props) {
+export default function FreeFlightSimulator({ system, starClass, stage, onExit }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const pointerRef = useRef<HTMLDivElement>(null);
@@ -298,7 +302,7 @@ export default function FreeFlightSimulator({ system, starClass, onExit }: Props
     const loader = new THREE.TextureLoader();
     let planetMaterial: THREE.MeshStandardMaterial;
     const planetTexture = loader.load(
-      '/planet-assets/planets/' + system.id + (numericPlanetId >= 11 && numericPlanetId <= 20 ? '/surface.webp' : '/surface.jpg'),
+      getPlanetSurfaceTextureUrl(system.id),
       (loaded) => {
         loaded.colorSpace = THREE.SRGBColorSpace;
         loaded.wrapS = THREE.RepeatWrapping;
@@ -320,9 +324,13 @@ export default function FreeFlightSimulator({ system, starClass, onExit }: Props
       roughness: 0.9,
       metalness: 0.025,
       emissive: system.rogue ? '#291c48' : '#000000',
-      emissiveIntensity: system.rogue ? 0.12 : 0,
+      emissiveIntensity: system.rogue ? 0.025 : 0,
     });
     applyPlanetSurfaceDetail(planetMaterial, numericPlanetId);
+    const cityTexture = makeCityLightsTexture(getPlanetCivilizationMap(system.id, system.name, stage).cities);
+    const citySun = new THREE.Vector3(149_597_870.7, 0, -80_000_000).normalize();
+    applyCityLights(planetMaterial, cityTexture, starClass ? [citySun] : []);
+    resources.push(cityTexture);
     const planetGeometry = new THREE.SphereGeometry(planetRadius, 160, 128);
     const planet = new THREE.Mesh(planetGeometry, planetMaterial);
     planet.name = system.name + ' · reference planet';
@@ -410,7 +418,7 @@ export default function FreeFlightSimulator({ system, starClass, onExit }: Props
       star.name = 'Distant self-luminous star';
       scene.add(star);
       resources.push(starGeometry);
-      const corona = makeStarCorona(starRadius, starRadius * 2.9, starProfile.color, 8_413, resources);
+      const corona = makeStarCorona(starRadius, starRadius * 1.8, starProfile.color, 8_413, resources);
       corona.mesh.position.copy(starPosition);
       scene.add(corona.mesh);
       stellarEffects.push(starSurface, corona);
@@ -428,7 +436,7 @@ export default function FreeFlightSimulator({ system, starClass, onExit }: Props
     if (starProfile && starClass) {
       obstacles.push({ positionKm: starPositionKm, radiusKm: 695_700 * (starClass === 'DA' ? 0.012 : starProfile.radius) * 1.05 });
     }
-    scene.add(new THREE.AmbientLight('#92a8c8', system.rogue ? 0.42 : 0.22));
+    scene.add(new THREE.AmbientLight('#92a8c8', system.rogue ? 0.045 : 0.012));
 
     // The same vessel as the star voyage, scaled down for piloting.
     const craft = makeExplorationVessel(renderer, resources);
@@ -740,7 +748,7 @@ export default function FreeFlightSimulator({ system, starClass, onExit }: Props
       renderer.dispose();
       if (renderer.domElement.parentElement === mount) mount.removeChild(renderer.domElement);
     };
-  }, [system.id, system.name, system.atmosphereColor, system.moonCount, starClass]);
+  }, [system.id, system.name, system.atmosphereColor, system.moonCount, starClass, system.rogue, stage]);
 
   const changeCamera = (mode: CameraMode) => {
     cameraModeRef.current = mode;

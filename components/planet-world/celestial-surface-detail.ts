@@ -79,7 +79,7 @@ function patchMaterial(
 }
 
 export function applyPlanetSurfaceDetail(material: THREE.MeshStandardMaterial, seed: number) {
-  patchMaterial(material, 'campus-planet-detail-v1', seed, '\nfloat detailHeight = 0.0;\n', {
+  patchMaterial(material, 'campus-planet-detail-v1', seed, '\nfloat detailHeight = 0.0;\nvec2 detailWarp = vec2(0.0);\n', {
     chunk: '#include <map_fragment>',
     code: /* glsl */ `
     #ifdef USE_MAP
@@ -89,7 +89,8 @@ export function applyPlanetSurfaceDetail(material: THREE.MeshStandardMaterial, s
       vec2 warp = vec2(
         detailFbm(vDetailDir, 38.0, 5, 0.55, pixel),
         detailFbm(vDetailDir.zxy, 38.0, 5, 0.55, pixel));
-      vec4 texel = texture2D(map, vMapUv + warp * vec2(0.0045, 0.009));
+      detailWarp = warp * vec2(0.0045, 0.009);
+      vec4 texel = texture2D(map, vMapUv + detailWarp);
       float water = smoothstep(0.0, 0.06, texel.b - max(texel.r, texel.g * 0.86));
       float terrain = detailFbm(vDetailDir, 24.0, 9, 0.6, pixel);
       float patches = detailFbm(vDetailDir.yzx, 90.0, 6, 0.6, pixel);
