@@ -13,24 +13,28 @@ export const dynamic = 'force-dynamic';
 type FlexLine = { time?: string; title: string; detail?: string };
 
 
-function verifyTemporaryTestAuthorization(request: Request): boolean {
+async function verifyTemporaryTestAuthorization(request: Request): Promise<boolean> {
   let rawConfig = process.env.ST_MODE_TEST_BROADCAST_AUTH || '';
   try {
-    const workerEnv = (getCloudflareContext() as unknown as {
+    const workerEnv = (await getCloudflareContext({ async: true }) as unknown as {
       env?: { ST_MODE_TEST_BROADCAST_AUTH?: string };
     }).env;
     if (typeof workerEnv?.ST_MODE_TEST_BROADCAST_AUTH === 'string') {
       rawConfig = workerEnv.ST_MODE_TEST_BROADCAST_AUTH;
     }
-  } catch {
-    // Local test environments may not expose Cloudflare bindings; Admin auth still works.
+  } catch (error) {
+    console.warn('ST Mode one-time auth could not load Cloudflare runtime bindings:', error instanceof Error ? error.name : 'unknown');
   }
-  if (!rawConfig) return false;
+  if (!rawConfig) {
+    console.warn('ST Mode one-time auth rejected: runtime binding unavailable');
+    return false;
+  }
 
   let config: { key?: unknown; expiresAt?: unknown };
   try {
     config = JSON.parse(rawConfig);
   } catch {
+    console.warn('ST Mode one-time auth rejected: invalid JSON configuration');
     return false;
   }
 
@@ -249,7 +253,7 @@ function buildDayOneMessages(): Record<string, unknown>[] {
 }
 
 export async function POST(request: Request) {
-  if (!verifyAdminSessionRequest(request) && !verifyTemporaryTestAuthorization(request)) {
+  if (!verifyAdminSessionRequest(request) && !(await verifyTemporaryTestAuthorization(request))) {
     return NextResponse.json({ success: false, message: 'Adminログインが必要です。' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
   }
 
