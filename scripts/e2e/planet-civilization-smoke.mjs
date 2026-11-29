@@ -166,7 +166,7 @@ try {
     return route.abort();
   });
 
-  // The LINE public portal must render without CampusSync or Supabase identity.
+  // The original public portal remains the main /liff landing page until Dec 4.
   await page.goto(origin + '/liff', { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: '学校情報ポータル', exact: true }).waitFor({ state: 'visible', timeout: 30000 });
   await page.getByText('ログイン不要', { exact: true }).waitFor({ state: 'visible' });
@@ -175,6 +175,32 @@ try {
   }
   assert.equal(publicPortalSupabaseRequests, 0, 'Public LIFF portal must not request Supabase identity or user data');
   assert.equal(await page.getByRole('button', { name: 'オフライン同期パネルを開く' }).count(), 0, 'Public LIFF portal must not show the personal offline-sync control');
+
+  // Students can open the dedicated Okinawa ST LIFF path before departure.
+  await page.goto(origin + '/liff/st-mode', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('heading', { name: 'OKINAWA ST', exact: true }).waitFor({ state: 'visible', timeout: 30000 });
+  await page.getByText('出発前プレビュー', { exact: true }).waitFor({ state: 'visible' });
+  await page.getByText('旅行開始前から、4日間の情報を確認できます。', { exact: true }).waitFor({ state: 'visible' });
+  for (const label of ['平和学習・那覇へ', '体験学習・美ら海水族館', '沖縄研修道場・タクシー班別研修', '道の駅かでな・国際通り・帰京']) {
+    await page.getByText(label, { exact: true }).first().waitFor({ state: 'visible' });
+  }
+  await page.getByText('08:00', { exact: true }).first().waitFor({ state: 'visible' });
+  await page.getByText('羽田空港 第1ターミナル B1「太陽の塔」前集合', { exact: true }).waitFor({ state: 'visible' });
+  await page.getByText('7組｜A班の行程', { exact: true }).waitFor({ state: 'visible' });
+  await page.getByText('8組｜B班の行程', { exact: true }).waitFor({ state: 'visible' });
+  await page.getByRole('link', { name: /リンク集を開く/ }).waitFor({ state: 'visible' });
+  assert.equal(publicPortalSupabaseRequests, 0, 'Public Okinawa ST preview must not request Supabase identity or user data');
+  assert.equal(await page.getByRole('button', { name: 'オフライン同期パネルを開く' }).count(), 0, 'Public ST preview must not show the personal offline-sync control');
+
+  // Verify the day selector actually changes the selected day's detailed content.
+  await page.getByRole('button', { name: /DAY 2.*12\/05/ }).first().click();
+  await page.getByText('号車別コース（自分の号車を確認）', { exact: true }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: /DAY 3.*12\/06/ }).first().click();
+  await page.getByText('タクシー班別研修の共通ルール', { exact: true }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: /DAY 4.*12\/07/ }).first().click();
+  await page.getByText('国際通り・班別自主研修', { exact: true }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: /DAY 1.*12\/04/ }).first().click();
+  await page.getByText('7組｜A班の行程', { exact: true }).waitFor({ state: 'visible' });
 
   await page.addInitScript(() => {
     window.__campusSongPlayCalls = [];

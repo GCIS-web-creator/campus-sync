@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import LiffPortalClient from './LiffPortalClient';
+import { OKINAWA_ST_MODE } from '@/lib/st-mode/okinawa-st';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,10 @@ function tokyoDateKey(): string {
 
 export default function LiffPortalPage() {
   const today = tokyoDateKey();
-  if (today >= '2026-12-04' && today <= '2026-12-07') {
+
+  // The ST portal is available as a preparation/preview page before departure.
+  // During Dec 4–7 the same route becomes the active trip-day portal.
+  if (today >= OKINAWA_ST_MODE.startDate && today <= OKINAWA_ST_MODE.endDate) {
     redirect('/liff/st-mode');
   }
 
