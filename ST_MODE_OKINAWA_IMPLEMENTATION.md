@@ -25,3 +25,6 @@
 5. Add max-two daily reminders, budget accounting (400 total; 120 digest base, 240 reminder/overflow, 40 reserve) with confirmed LINE quota semantics.
 6. Verify LINE group membership for BOT6/BOT7 and webhook registration.
 7. Build test/preview, run CI, and only then merge/deploy. No production deployment in this feature branch.
+
+## Release history
+- 2026-11-29: ST Mode LIFF date switch and official-account-only DAY 1 test sender merged after successful GitHub CI. Production Worker deployment triggered from the Cloudflare migration branch.
