@@ -188,7 +188,7 @@ try {
   await page.getByText('羽田空港 第1ターミナル B1「太陽の塔」前集合', { exact: true }).waitFor({ state: 'visible' });
   await page.getByText('7組｜A班の行程', { exact: true }).waitFor({ state: 'visible' });
   await page.getByText('8組｜B班の行程', { exact: true }).waitFor({ state: 'visible' });
-  await page.getByRole('link', { name: 'リンク集を開く' }).waitFor({ state: 'visible' });
+  await page.getByRole('link', { name: /リンク集を開く/ }).waitFor({ state: 'visible' });
   assert.equal(publicPortalSupabaseRequests, 0, 'Public Okinawa ST preview must not request Supabase identity or user data');
   assert.equal(await page.getByRole('button', { name: 'オフライン同期パネルを開く' }).count(), 0, 'Public ST preview must not show the personal offline-sync control');
 
