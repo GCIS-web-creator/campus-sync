@@ -67,9 +67,8 @@ jobs:
         run: npm run test:planet-tree
       # The LINE webhook imports getCloudflareContext directly, so this package is needed
       # even for the ordinary Next.js compile step.
-      - name: Install OpenNext runtime and Playwright for browser smoke tests
-        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
-        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @opennextjs/cloudflare@1.20.16 wrangler@4.158.0 playwright
+      - name: Install OpenNext runtime for Cloudflare build
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @opennextjs/cloudflare@1.20.16 wrangler@4.158.0
       - run: npm run build
       - name: Build Cloudflare Worker
         if: github.ref == 'refs/heads/cloudflare-workers-migration' || github.ref == 'refs/heads/feature/planet-civilization-phase1-2-20261120' || (github.event_name == 'pull_request' && github.base_ref == 'cloudflare-workers-migration')
