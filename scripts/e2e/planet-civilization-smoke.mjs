@@ -175,7 +175,8 @@ try {
   for (const label of ['平和学習・那覇へ', '体験学習・美ら海水族館', '沖縄研修道場・タクシー班別研修', '道の駅かでな・国際通り・帰京']) {
     await page.getByText(label, { exact: true }).first().waitFor({ state: 'visible' });
   }
-  await page.getByText('08:00 羽田空港 第1ターミナル B1「太陽の塔」前集合').waitFor({ state: 'visible' });
+  await page.getByText('08:00', { exact: true }).first().waitFor({ state: 'visible' });
+  await page.getByText('羽田空港 第1ターミナル B1「太陽の塔」前集合', { exact: true }).waitFor({ state: 'visible' });
   await page.getByText('7組｜A班の行程', { exact: true }).waitFor({ state: 'visible' });
   await page.getByText('8組｜B班の行程', { exact: true }).waitFor({ state: 'visible' });
   await page.getByRole('link', { name: 'リンク集を開く' }).waitFor({ state: 'visible' });
