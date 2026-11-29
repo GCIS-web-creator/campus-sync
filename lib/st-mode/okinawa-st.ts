@@ -1,4 +1,4 @@
-export const ST_MODE_LIFF_URL = 'https://liff.line.me/2012791695-OIyf4BUb';
+export const ST_MODE_LIFF_URL = 'https://liff.line.me/2012791695-OIyf4BUb/st-mode';
 
 export const OKINAWA_ST_MODE = {
   previewStartDate: '2026-11-29',
