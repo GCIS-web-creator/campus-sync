@@ -166,9 +166,18 @@ try {
     return route.abort();
   });
 
-  // Before departure, the main LINE LIFF entry should display the Okinawa ST
-  // preparation portal, without requiring CampusSync or Supabase identity.
+  // The original public portal remains the main /liff landing page until Dec 4.
   await page.goto(origin + '/liff', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('heading', { name: '学校情報ポータル', exact: true }).waitFor({ state: 'visible', timeout: 30000 });
+  await page.getByText('ログイン不要', { exact: true }).waitFor({ state: 'visible' });
+  for (const label of ['試験範囲', '時間割表', 'イベント', '課題・提出物', '気象パネル', '電車発車案内', '高機能電卓']) {
+    await page.getByRole('button', { name: new RegExp(label) }).waitFor({ state: 'visible' });
+  }
+  assert.equal(publicPortalSupabaseRequests, 0, 'Public LIFF portal must not request Supabase identity or user data');
+  assert.equal(await page.getByRole('button', { name: 'オフライン同期パネルを開く' }).count(), 0, 'Public LIFF portal must not show the personal offline-sync control');
+
+  // Students can open the dedicated Okinawa ST LIFF path before departure.
+  await page.goto(origin + '/liff/st-mode', { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: 'OKINAWA ST', exact: true }).waitFor({ state: 'visible', timeout: 30000 });
   await page.getByText('出発前プレビュー', { exact: true }).waitFor({ state: 'visible' });
   await page.getByText('旅行開始前から、4日間の情報を確認できます。', { exact: true }).waitFor({ state: 'visible' });
@@ -180,8 +189,6 @@ try {
   await page.getByText('7組｜A班の行程', { exact: true }).waitFor({ state: 'visible' });
   await page.getByText('8組｜B班の行程', { exact: true }).waitFor({ state: 'visible' });
   await page.getByRole('link', { name: 'リンク集を開く' }).waitFor({ state: 'visible' });
-  // The normal portal is no longer the landing page during the ST preview window.
-  // The public ST preview remains unauthenticated and must not fetch identity data.
   assert.equal(publicPortalSupabaseRequests, 0, 'Public Okinawa ST preview must not request Supabase identity or user data');
   assert.equal(await page.getByRole('button', { name: 'オフライン同期パネルを開く' }).count(), 0, 'Public ST preview must not show the personal offline-sync control');
 
