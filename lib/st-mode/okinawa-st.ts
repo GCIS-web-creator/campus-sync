@@ -1,3 +1,5 @@
+export const ST_MODE_LIFF_URL = 'https://liff.line.me/2012791695-OIyf4BUb';
+
 export const OKINAWA_ST_MODE = {
   startDate: '2026-12-04',
   endDate: '2026-12-07',
