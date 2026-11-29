@@ -5,7 +5,7 @@
 - LIFF route: `/liff/st-mode`.
 - ST preview starts on JST 2026-11-29 and is available before the trip.
 - The normal `/liff` entry remains unchanged until 2026-12-03. The separate LIFF deep link `/liff/st-mode` is available as a preparation preview from 2026-11-29. During 2026-12-04–12-07, `/liff` automatically redirects to the ST portal; after 12/7 the normal LIFF portal remains the entry page.
-- Bot slots 6/7 are noted as future travel BOT slots. This one-time test still uses the currently active official account BOT, presently BOT2 in Supabase.
+- The one-time test resolves whichever official-account BOT is currently active through the existing server-side `getActiveLineBot()` setting; it does not hard-code BOT1/BOT2 or use the future travel BOT6/BOT7.
 - Daily 06:15 JST digest and no more than two additional reminders/day remain future work. This release does not turn on recurring ST messages.
 - Every ST outbound notification must be Flex. CSAI remains out of scope.
 - Do not store or publish individual class bus-seat mappings, taxi itineraries, Kokusai-dori routes, emergency phone numbers, or student identity data.
