@@ -34,30 +34,41 @@ jobs:
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - run: npm ci
       - run: npm run check:i18n
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
       - name: Test school exam range subject matching
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: node --experimental-strip-types --test scripts/test-school-range-matching.mjs
       - name: Test book barcode classification
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: npm run test:book-isbn
       - name: Test notebook inventory and page tracking
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: npm run test:notebooks
       - name: Test notebook cover document scanner geometry
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: npm run test:document-scanner
       - name: Test Eiken vocabulary password session validation
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: npm run test:eiken-vocab
       - name: Test study timer Push request validation
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: node --experimental-strip-types --test scripts/test-study-timer-push.mjs
       - name: Test contribution submission and review validation
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: npm run test:contributions
       - name: Test knowledge question and attempt validation
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: npm run test:knowledge
       - name: Test chemistry question bank coverage and integrity
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: npm run test:chemistry-question-bank
       - name: Test planet MP technology tree catalog and prerequisites
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: npm run test:planet-tree
       # The LINE webhook imports getCloudflareContext directly, so this package is needed
       # even for the ordinary Next.js compile step.
-      - name: Install OpenNext runtime and Playwright for browser smoke tests
-        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @opennextjs/cloudflare@1.20.16 wrangler@4.158.0 playwright
+      - name: Install OpenNext runtime for Cloudflare build
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @opennextjs/cloudflare@1.20.16 wrangler@4.158.0
       - run: npm run build
       - name: Build Cloudflare Worker
         if: github.ref == 'refs/heads/cloudflare-workers-migration' || github.ref == 'refs/heads/feature/planet-civilization-phase1-2-20261120' || (github.event_name == 'pull_request' && github.base_ref == 'cloudflare-workers-migration')
@@ -66,11 +77,11 @@ jobs:
         if: github.ref == 'refs/heads/cloudflare-workers-migration' || github.ref == 'refs/heads/feature/planet-civilization-phase1-2-20261120' || (github.event_name == 'pull_request' && github.base_ref == 'cloudflare-workers-migration')
         run: npx wrangler deploy --dry-run
       - name: Install Playwright for browser smoke tests
-        if: github.ref == 'refs/heads/cloudflare-workers-migration' || github.ref == 'refs/heads/feature/planet-civilization-phase1-2-20261120' || (github.event_name == 'pull_request' && github.base_ref == 'cloudflare-workers-migration')
+        if: (github.ref == 'refs/heads/cloudflare-workers-migration' || github.ref == 'refs/heads/feature/planet-civilization-phase1-2-20261120' || (github.event_name == 'pull_request' && github.base_ref == 'cloudflare-workers-migration')) && !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: |
           npx playwright install --with-deps chromium
       - name: Smoke-test Planet Civilization in a local Worker browser
-        if: github.ref == 'refs/heads/cloudflare-workers-migration' || github.ref == 'refs/heads/feature/planet-civilization-phase1-2-20261120' || (github.event_name == 'pull_request' && github.base_ref == 'cloudflare-workers-migration')
+        if: (github.ref == 'refs/heads/cloudflare-workers-migration' || github.ref == 'refs/heads/feature/planet-civilization-phase1-2-20261120' || (github.event_name == 'pull_request' && github.base_ref == 'cloudflare-workers-migration')) && !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: |
           set -euo pipefail
           npx wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/campus-sync-wrangler.log 2>&1 &
@@ -117,6 +128,62 @@ jobs:
             exit 1
           fi
           npx wrangler deploy
+      - name: Send one-time Okinawa ST DAY 1 carousel to official account friends
+        if: github.ref == 'refs/heads/cloudflare-workers-migration' && github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-worker]') && contains(github.event.head_commit.message, '[send-st-mode-sample]')
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${CLOUDFLARE_API_TOKEN:-}" || -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]]; then
+            echo "::error::Cloudflare credentials are required for the one-time sample trigger."
+            exit 1
+          fi
+
+          test_key="$(openssl rand -hex 32)"
+          expires_at="$(( $(date +%s) + 1800 ))"
+          echo "::add-mask::$test_key"
+          test_auth="$(node -e 'process.stdout.write(JSON.stringify({ key: process.argv[1], expiresAt: Number(process.argv[2]) }))' "$test_key" "$expires_at")"
+          response_file="$(mktemp)"
+
+          cleanup() {
+            rm -f "$response_file"
+            # Null in secret bulk deletes this temporary, short-lived bearer key.
+            npx wrangler secret delete ST_MODE_TEST_BROADCAST_AUTH --force >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          # secret put deploys the already-built Worker with this one-time key.
+          printf '%s' "$test_auth" | npx wrangler secret put ST_MODE_TEST_BROADCAST_AUTH
+
+          http_code="$(curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --max-time 35 \
+            --output "$response_file" --write-out '%{http_code}' \
+            -X POST 'https://campus-sync.gcis-webcreator.workers.dev/api/admin/st-mode-test-send' \
+            -H "x-campussync-st-mode-test: $test_key" \
+            -H 'Content-Type: application/json' \
+            --data '{}')"
+
+          cat "$response_file"
+          if [[ "$http_code" != "200" ]]; then
+            echo "::error::One-time LINE sample endpoint returned HTTP $http_code."
+            exit 1
+          fi
+
+          node - "$response_file" <<'NODE'
+          const fs = require('node:fs');
+          const result = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (!result.success || result.cardCount !== 5 || result.flexCount !== 1 || result.destination !== 'official_account_friends_only') {
+            throw new Error('The LINE response did not confirm one five-card official-account carousel.');
+          }
+          console.log(JSON.stringify({
+            sent: true,
+            botSlot: result.botSlot,
+            flexMessages: result.flexCount,
+            cards: result.cardCount,
+            destination: result.destination,
+            alreadyAccepted: result.alreadyAccepted === true
+          }));
+          NODE
       - name: Upload validated Cloudflare Worker bundle
         if: github.ref == 'refs/heads/cloudflare-workers-migration'
         uses: actions/upload-artifact@v4

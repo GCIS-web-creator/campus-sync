@@ -43,6 +43,13 @@ export async function proxy(request: NextRequest) {
 
   if (path === '/api/admin/auth') return NextResponse.next();
 
+  // This exact POST endpoint performs its own Admin-session or short-lived
+  // one-time bearer validation. Keep its auth check in the route handler because
+  // Cloudflare's proxy isolate may not receive a newly-created secret binding.
+  if (path === '/api/admin/st-mode-test-send' && method === 'POST') {
+    return NextResponse.next();
+  }
+
   const adminPage = path === '/admin' || path.startsWith('/admin/');
   if (adminPage && !authenticated) {
     return NextResponse.redirect(new URL('/admin-login', request.url));
