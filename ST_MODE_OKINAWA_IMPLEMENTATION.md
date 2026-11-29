@@ -4,7 +4,7 @@
 - Shared information only: no individual itineraries, taxi-group paths, Kokusai-dori group paths, profile lookup, GPS, or CSAI.
 - LIFF route: `/liff/st-mode`.
 - ST preview starts on JST 2026-11-29 and is available before the trip.
-- The main `/liff` route opens the ST portal from 2026-11-29 through 2026-12-07. Before 12/4 the page labels itself as a preparation preview; on 12/4–12/7 it automatically changes to the active trip-day experience. After 12/7 the normal LIFF portal returns.
+- The normal `/liff` entry remains unchanged until 2026-12-03. The separate LIFF deep link `/liff/st-mode` is available as a preparation preview from 2026-11-29. During 2026-12-04–12-07, `/liff` automatically redirects to the ST portal; after 12/7 the normal LIFF portal remains the entry page.
 - Bot slots 6/7 are noted as future travel BOT slots. This one-time test still uses the currently active official account BOT, presently BOT2 in Supabase.
 - Daily 06:15 JST digest and no more than two additional reminders/day remain future work. This release does not turn on recurring ST messages.
 - Every ST outbound notification must be Flex. CSAI remains out of scope.
@@ -14,7 +14,7 @@
 - `lib/st-mode/okinawa-st.ts` now contains the detailed four-day schedule, 7組 A班 / 8組 B班 DAY 1 split, three DAY 2 bus-course plans, DAY 3 and DAY 4 timelines, packing rules, hotel rules, and ST link-collection reference.
 - Timetable content is grounded in the 2026-11-29 student booklet: DAY 1 p.13–17, DAY 2 p.18–23, DAY 3 p.24–27, DAY 4 p.28–31; pre-departure rules p.6–10; ST link collection p.2.
 - LIFF displays all four days before departure, allows day selection, and includes preparation checklist, airport and baggage rules, hotel conduct notes, and the shared Drive link collection.
-- The pre-trip landing state is visible before 12/4 instead of waiting for the active travel dates.
+- The dedicated `/liff/st-mode` preview is available before 12/4 while the existing `/liff` homepage remains unchanged until the trip begins.
 - Individual taxi group paths and Kokusai-dori routes remain intentionally excluded.
 
 ## DAY 1 test broadcast
@@ -24,7 +24,7 @@
   2. 7組 A班 detailed sequence and dinner slot.
   3. 8組 B班 detailed sequence and dinner slot.
   4. South-west Hotel arrival, dinner, room meeting and lights-out.
-  5. Pre-departure checklist, baggage and school booklet reminders, with a button to open the LIFF portal.
+  5. Pre-departure checklist, baggage and school booklet reminders, with a button to open the dedicated Okinawa ST LIFF deep link.
 - Uses only LINE `message/broadcast` for the current official account's friends. Does not call any group/room push helper or group/room API.
 - Requires a valid CampusSync Admin session. Uses a versioned, deterministic retry key to avoid duplicate acceptance of the revised five-card preview.
 - This endpoint is a one-time test only; the test has not been sent from this code change.
