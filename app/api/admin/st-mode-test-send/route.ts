@@ -34,17 +34,33 @@ function verifyTemporaryTestAuthorization(request: Request): boolean {
     return false;
   }
 
-  if (typeof config.key !== 'string' || config.key.length < 48) return false;
+  if (typeof config.key !== 'string' || config.key.length < 48) {
+    console.warn('ST Mode one-time auth rejected: invalid key configuration');
+    return false;
+  }
   const expiresAt = Number(config.expiresAt);
   const now = Math.floor(Date.now() / 1000);
-  if (!Number.isSafeInteger(expiresAt) || expiresAt <= now || expiresAt > now + 600) return false;
+  const remaining = expiresAt - now;
+  // Allow clock skew between the GitHub runner and Cloudflare edge while still
+  // rejecting expired credentials. CI deletes the random secret immediately.
+  if (!Number.isSafeInteger(expiresAt) || remaining <= 0 || remaining > 3600) {
+    console.warn('ST Mode one-time auth rejected: expiry window', Number.isFinite(remaining) ? remaining : 'invalid');
+    return false;
+  }
 
   const supplied = request.headers.get('x-campussync-st-mode-test') || '';
   const expectedBytes = Buffer.from(config.key);
   const suppliedBytes = Buffer.from(supplied);
-  return expectedBytes.length === suppliedBytes.length
+  const matches = expectedBytes.length === suppliedBytes.length
     && expectedBytes.length > 0
     && timingSafeEqual(expectedBytes, suppliedBytes);
+  if (!matches) {
+    console.warn('ST Mode one-time auth rejected: bearer header mismatch', {
+      expectedLength: expectedBytes.length,
+      receivedLength: suppliedBytes.length,
+    });
+  }
+  return matches;
 }
 
 function retryKey(): string {

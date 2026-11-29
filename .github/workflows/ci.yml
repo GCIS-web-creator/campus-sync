@@ -141,7 +141,7 @@ jobs:
           fi
 
           test_key="$(openssl rand -hex 32)"
-          expires_at="$(( $(date +%s) + 600 ))"
+          expires_at="$(( $(date +%s) + 1800 ))"
           echo "::add-mask::$test_key"
           test_auth="$(node -e 'process.stdout.write(JSON.stringify({ key: process.argv[1], expiresAt: Number(process.argv[2]) }))' "$test_key" "$expires_at")"
           response_file="$(mktemp)"
