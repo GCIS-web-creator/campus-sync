@@ -1,30 +1,39 @@
-# CampusSync Okinawa ST Mode implementation plan
+# CampusSync Okinawa ST Mode implementation
 
-- Target cohort: 2年7組・8組 only, which share the same LINE group.
-- No individual itinerary records, taxi-group route records, Kokusai-dori group route records, LIFF identity verification, or CSAI changes.
-- Common group-access LIFF route: `/liff/st-mode`.
-- Active dates: JST 2026-12-04 through 2026-12-07. Normal LIFF mode resumes after the end date.
-- Bot slots: 6 and 7. Do not change BOT1-5 rotation or normal digest behavior.
-- Main scheduled digest: 06:15 JST once/day, one Flex payload containing both class 7 and 8 class-specific sections together where relevant, and the common travel details.
-- All outbound ST-mode LINE notifications must use Flex messages.
-- Reminder limit: max two additional reminder sends per day. Budget reserve: 240 messaging units for reminder sends and digest overflow. A reminder-budget unit may be allocated to overflow when the 06:15 Flex is too large. Record the split/overflow decision in delivery audit.
-- CSAI is explicitly out of scope for this trip-mode build.
-- Offline-ready LIFF should cache common schedule and safety checklist, but not use GPS tracking.
-- Safety/aviation details must be checked against the airline's current policy and the official trip booklet before broadcast.
+- Target cohort: 2年7組・8組 only.
+- Shared information only: no individual itineraries, taxi-group paths, Kokusai-dori group paths, profile lookup, GPS, or CSAI.
+- LIFF route: `/liff/st-mode`.
+- ST preview starts on JST 2026-11-29 and is available before the trip.
+- The main `/liff` route opens the ST portal from 2026-11-29 through 2026-12-07. Before 12/4 the page labels itself as a preparation preview; on 12/4–12/7 it automatically changes to the active trip-day experience. After 12/7 the normal LIFF portal returns.
+- Bot slots 6/7 are noted as future travel BOT slots. This one-time test still uses the currently active official account BOT, presently BOT2 in Supabase.
+- Daily 06:15 JST digest and no more than two additional reminders/day remain future work. This release does not turn on recurring ST messages.
+- Every ST outbound notification must be Flex. CSAI remains out of scope.
+- Do not store or publish individual class bus-seat mappings, taxi itineraries, Kokusai-dori routes, emergency phone numbers, or student identity data.
 
-## Implemented initial UI
-- Static route `app/liff/st-mode/page.tsx`.
-- Common itinerary overview, JAL909/JAL914 overview, airline safety checklist, checklist UI.
-- Dates and common itinerary summary are sourced from `lib/st-mode/okinawa-st.ts`; timetable details marked as provisional and defer to the trip booklet.
+## Implemented UI and source data
+- `lib/st-mode/okinawa-st.ts` now contains the detailed four-day schedule, 7組 A班 / 8組 B班 DAY 1 split, three DAY 2 bus-course plans, DAY 3 and DAY 4 timelines, packing rules, hotel rules, and ST link-collection reference.
+- Timetable content is grounded in the 2026-11-29 student booklet: DAY 1 p.13–17, DAY 2 p.18–23, DAY 3 p.24–27, DAY 4 p.28–31; pre-departure rules p.6–10; ST link collection p.2.
+- LIFF displays all four days before departure, allows day selection, and includes preparation checklist, airport and baggage rules, hotel conduct notes, and the shared Drive link collection.
+- The pre-trip landing state is visible before 12/4 instead of waiting for the active travel dates.
+- Individual taxi group paths and Kokusai-dori routes remain intentionally excluded.
 
-## Remaining implementation
-1. Add ST-mode date routing to the existing LIFF top-level client without disturbing normal panels.
-2. Integrate live weather source with caching.
-3. Add authenticated/admin-configured ST-mode schedule payload and final booklet data once ST links are populated.
-4. Build Flex-only 06:15 scheduled sender and overflow split handling, BOT6/BOT7 token configuration, idempotency, delivery audit, and retry behavior.
-5. Add max-two daily reminders, budget accounting (400 total; 120 digest base, 240 reminder/overflow, 40 reserve) with confirmed LINE quota semantics.
-6. Verify LINE group membership for BOT6/BOT7 and webhook registration.
-7. Build test/preview, run CI, and only then merge/deploy. No production deployment in this feature branch.
+## DAY 1 test broadcast
+- Admin endpoint: `POST /api/admin/st-mode-test-send`.
+- Sends five separate FlexMessage bubbles in one LINE broadcast request:
+  1. Haneda Airport, JAL909, Naha arrival and charter bus.
+  2. 7組 A班 detailed sequence and dinner slot.
+  3. 8組 B班 detailed sequence and dinner slot.
+  4. South-west Hotel arrival, dinner, room meeting and lights-out.
+  5. Pre-departure checklist, baggage and school booklet reminders, with a button to open the LIFF portal.
+- Uses only LINE `message/broadcast` for the current official account's friends. Does not call any group/room push helper or group/room API.
+- Requires a valid CampusSync Admin session. Uses a versioned, deterministic retry key to avoid duplicate acceptance of the revised five-card preview.
+- This endpoint is a one-time test only; the test has not been sent from this code change.
 
-## Release history
-- 2026-11-29: ST Mode LIFF date switch and official-account-only DAY 1 test sender merged after successful GitHub CI. Production Worker deployment triggered from the Cloudflare migration branch.
+## Still to complete
+1. Run the Admin-authenticated five-Flex test and verify the official-account delivery (never group).
+2. Confirm and populate any later-added ST link collection items.
+3. Build the 06:15 JST scheduled sender for all four trip dates, with one digest per day, idempotency, delivery audit, and error recovery.
+4. Handle Flex payload overflow by splitting within the agreed daily message allowance, and log every split.
+5. Implement up to two additional daily collection/meeting reminders and reconcile the 400-unit budget against actual LINE billing/quota semantics.
+6. Add offline cache for the common schedule and safety pages, and live weather caching if still needed.
+7. Confirm BOT6/BOT7 credentials and webhook setup only when those BOTs are actually provisioned.
