@@ -26,7 +26,7 @@ export default function LiffPortalPage() {
 
   // The ST portal is available as a preparation/preview page before departure.
   // During Dec 4–7 the same route becomes the active trip-day portal.
-  if (today >= OKINAWA_ST_MODE.previewStartDate && today <= OKINAWA_ST_MODE.endDate) {
+  if (today >= OKINAWA_ST_MODE.startDate && today <= OKINAWA_ST_MODE.endDate) {
     redirect('/liff/st-mode');
   }
 
