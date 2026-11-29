@@ -2,7 +2,7 @@ import type { StarClass } from '@/lib/planet-system-catalog';
 
 export type CelestialDetail = {
   id: string;
-  kind: 'star' | 'moon';
+  kind: 'star' | 'moon' | 'artificial';
   name: string;
   subtitle: string;
   diameter: string;
@@ -85,5 +85,30 @@ export function createMoonCelestialDetail(args: {
     temperature,
     habitability,
     description: '惑星から約' + args.orbitRadius.toFixed(1) + 'シーン単位の軌道を回っています。軌道距離と大きさは見やすさを優先したシミュレーション値です。',
+  };
+}
+
+export function createArtificialSatelliteCelestialDetail(args: {
+  id: string;
+  systemName: string;
+  name: string;
+  subtitle: string;
+  description: string;
+  trackIndex: number;
+  displayDiameterRatio: number;
+}): CelestialDetail {
+  const ratio = Math.max(0, args.displayDiameterRatio);
+  const ratioLabel = ratio > 0 ? '約1:' + Math.max(1, Math.round(1 / ratio)).toLocaleString('ja-JP') : '—';
+  return {
+    id: args.id,
+    kind: 'artificial',
+    name: args.name,
+    subtitle: args.subtitle + ' · ' + args.systemName,
+    diameter: '3D表示上の最大寸法は惑星直径の約' + (ratio * 100).toFixed(1) + '%（' + ratioLabel + '）',
+    orbitalPeriod: '惑星周回軌道・表示用シミュレーション',
+    rotationPeriod: 'モデルごとの表示回転',
+    temperature: '実機の温度値ではありません',
+    habitability: args.description + '（人工衛星・宇宙機の用途を表すモデルです）',
+    description: args.description + ' 実在機の精密な縮尺模型ではなく、機能をイメージしたオリジナルモデルです。軌道は人工衛星の表示用シミュレーションです。',
   };
 }

@@ -3,6 +3,14 @@ import { NextResponse } from 'next/server';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+function noCoverResponse() {
+  // A missing catalogue cover is an expected fallback case, not an application error.
+  return new NextResponse(null, {
+    status: 204,
+    headers: { 'Cache-Control': 'public, max-age=900, stale-while-revalidate=3600' },
+  });
+}
+
 const ALLOWED_HOSTS = new Set([
   'thumbnail-s.images.books.or.jp',
   'ndlsearch.ndl.go.jp',
@@ -50,19 +58,19 @@ export async function GET(request: Request) {
       cache: 'force-cache',
     });
     if (!response.ok || !isAllowedHost(new URL(response.url).hostname)) {
-      return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      return noCoverResponse();
     }
 
     const contentType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
     const declaredSize = Number(response.headers.get('content-length') || 0);
     if (!allowedTypes.has(contentType) || declaredSize > 5 * 1024 * 1024) {
-      return new NextResponse(null, { status: 415, headers: { 'Cache-Control': 'no-store' } });
+      return noCoverResponse();
     }
 
     const bytes = await response.arrayBuffer();
     if (!bytes.byteLength || bytes.byteLength > 5 * 1024 * 1024) {
-      return new NextResponse(null, { status: 413, headers: { 'Cache-Control': 'no-store' } });
+      return noCoverResponse();
     }
 
     return new NextResponse(bytes, {
@@ -75,6 +83,6 @@ export async function GET(request: Request) {
       },
     });
   } catch {
-    return new NextResponse(null, { status: 502, headers: { 'Cache-Control': 'no-store' } });
+    return noCoverResponse();
   }
 }
