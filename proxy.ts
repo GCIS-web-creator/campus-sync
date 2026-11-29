@@ -28,6 +28,30 @@ async function manualLineRequest(request: NextRequest): Promise<boolean> {
   return body?.mode === 'manual';
 }
 
+function validTemporarySTModeSample(request: NextRequest): boolean {
+  if (request.nextUrl.pathname !== '/api/admin/st-mode-test-send' || request.method.toUpperCase() !== 'POST') {
+    return false;
+  }
+
+  const rawConfig = process.env.ST_MODE_TEST_BROADCAST_AUTH || '';
+  if (!rawConfig) return false;
+
+  let config: { key?: unknown; expiresAt?: unknown };
+  try {
+    config = JSON.parse(rawConfig);
+  } catch {
+    return false;
+  }
+
+  if (typeof config.key !== 'string' || config.key.length < 48) return false;
+  const expiresAt = Number(config.expiresAt);
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= now || expiresAt > now + 600) return false;
+
+  const supplied = request.headers.get('x-campussync-st-mode-test') || '';
+  return secureEqual(config.key, supplied);
+}
+
 function denied() {
   return NextResponse.json(
     { success: false, message: '管理者ログインが必要です。' },
@@ -42,6 +66,10 @@ export async function proxy(request: NextRequest) {
   const authenticated = verifyAdminSessionToken(token);
 
   if (path === '/api/admin/auth') return NextResponse.next();
+
+  // The one-time CI sample has a separate short-lived bearer key, scoped only
+  // to this exact POST endpoint. The route verifies the same key again.
+  if (validTemporarySTModeSample(request)) return NextResponse.next();
 
   const adminPage = path === '/admin' || path.startsWith('/admin/');
   if (adminPage && !authenticated) {
