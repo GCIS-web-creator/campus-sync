@@ -45,3 +45,12 @@
 - Expanded four-day schedule and 7組 A班 / 8組 B班 split; expanded DAY 1 one-time LINE preview to five separate Flex bubbles.
 - The revised LINE endpoint is Admin-session protected and uses only LINE official-account broadcast; no group or room send helper is called.
 - Recurring 06:15 digest and reminders are still not activated. The five-Flex one-time test is not yet sent.
+
+## 2026-11-30: Okinawa ST weather and first-day briefing
+
+- Added `GET /api/st-mode/weather`, a dedicated Okinawa forecast endpoint using Open-Meteo at Naha coordinates. It returns daily conditions, highs/lows, precipitation probability/total, maximum wind, and selected hourly temperature/precipitation values for 2026-12-04 through 2026-12-07. Existing school weather remains at its Kodaira coordinates and is not changed.
+- Added an Okinawa four-day forecast panel to the public ST LIFF page, with hourly readings and a visible update timestamp.
+- Expanded the Day 1 section with one consolidated baggage restriction card. It preserves the handbook's carry-on / separately shipped table and the detailed prohibited-item notes, including the mobile-battery rule.
+- Added a Day 1 Haneda / boarding information card based on handbook pages 8 and 12–13.
+- Simplified the Day 2 title to `体験学習`; the Churaumi Aquarium remains in the individual vehicle-course schedules.
+- The new weather forecast is an informational forecast only; school and activity staff instructions remain authoritative.
