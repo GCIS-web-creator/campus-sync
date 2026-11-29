@@ -23,16 +23,63 @@ function tokyoDateKey() {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+type OkinawaWeatherHour = { time: string; temperatureC: number | null; precipitationProbability: number | null; rainMm: number };
+type OkinawaWeatherDay = {
+  date: string; weatherCode: number; description: string; highC: number | null; lowC: number | null;
+  precipitationProbabilityMax: number | null; precipitationTotalMm: number; windMaxKmh: number | null;
+  hours: OkinawaWeatherHour[];
+};
+type OkinawaWeatherBundle = { location: string; updatedAt: string; source: string; days: OkinawaWeatherDay[] };
+
+function weatherEmoji(code: number): string {
+  if (code === 0) return '☀️';
+  if (code <= 2) return '🌤️';
+  if (code === 3) return '☁️';
+  if (code <= 48) return '🌫️';
+  if (code <= 67) return '🌧️';
+  if (code <= 77) return '🌨️';
+  if (code <= 82) return '🌦️';
+  if (code <= 86) return '🌨️';
+  return '⛈️';
+}
+function formatTemperature(value: number | null): string {
+  return value === null ? '—' : Math.round(value) + '°';
+}
+
 export default function OkinawaStudyTourPage() {
   const [today, setToday] = useState('');
   const [dayKey, setDayKey] = useState(ST_DAYS[0].date);
   const [checklist, setChecklist] = useState<Record<string, boolean>>({});
+  const [okinawaWeather, setOkinawaWeather] = useState<OkinawaWeatherBundle | null>(null);
+  const [weatherLoading, setWeatherLoading] = useState(true);
+  const [weatherError, setWeatherError] = useState('');
 
   useEffect(() => {
     const key = tokyoDateKey();
     setToday(key);
     const currentDay = ST_DAYS.find((item) => item.date === key);
     if (currentDay) setDayKey(currentDay.date);
+
+    let cancelled = false;
+    fetch('/api/st-mode/weather', { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('沖縄の天気予報を取得できませんでした。');
+        return await response.json() as OkinawaWeatherBundle;
+      })
+      .then((data) => {
+        if (!cancelled) {
+          setOkinawaWeather(data);
+          setWeatherError('');
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) setWeatherError(error instanceof Error ? error.message : '天気予報を取得できませんでした。');
+      })
+      .finally(() => {
+        if (!cancelled) setWeatherLoading(false);
+      });
+
+    return () => { cancelled = true; };
   }, []);
 
   const phase = useMemo(() => {
@@ -86,6 +133,66 @@ export default function OkinawaStudyTourPage() {
           ))}
         </section>
 
+
+        <section className="rounded-3xl border border-sky-200/20 bg-sky-300/10 p-4 shadow-xl sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold tracking-[.18em] text-sky-200">OKINAWA WEATHER · DEC 4–7</p>
+              <h2 className="mt-1 text-xl font-black">沖縄の4日間の天気</h2>
+              <p className="mt-1 text-xs text-slate-300">那覇周辺の予報 · 旅行中も最新情報に更新</p>
+            </div>
+            {okinawaWeather?.updatedAt && (
+              <span className="text-right text-[11px] text-slate-400">
+                更新 {new Date(okinawaWeather.updatedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+              </span>
+            )}
+          </div>
+          {weatherLoading && <p className="mt-4 text-sm text-slate-300">沖縄の予報を取得しています…</p>}
+          {!weatherLoading && weatherError && (
+            <p className="mt-4 rounded-xl bg-amber-200/10 p-3 text-sm text-amber-100">{weatherError} 時間をおいて再読み込みしてください。</p>
+          )}
+          {!weatherLoading && !weatherError && (
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {ST_DAYS.map((item) => {
+                const forecast = okinawaWeather?.days.find((entry) => entry.date === item.date);
+                const selectedHours = forecast?.hours.filter((hour) => ['06:00', '09:00', '12:00', '15:00', '18:00', '21:00'].includes(hour.time)) ?? [];
+                return (
+                  <article key={item.date} className="rounded-2xl border border-white/10 bg-slate-950/40 p-3">
+                    <p className="text-xs font-bold text-sky-200">12/{item.date.slice(8, 10)}（{['金','土','日','月'][item.day - 1]}） · DAY {item.day}</p>
+                    {forecast ? (
+                      <>
+                        <p className="mt-2 text-2xl">{weatherEmoji(forecast.weatherCode)}</p>
+                        <p className="mt-1 text-sm font-bold">{forecast.description}</p>
+                        <p className="mt-1 text-lg font-black">{formatTemperature(forecast.highC)} <span className="text-sm font-medium text-slate-400">/ {formatTemperature(forecast.lowC)}</span></p>
+                        <div className="mt-2 space-y-1 text-xs text-slate-300">
+                          <p>☔ 降水確率 最大 {forecast.precipitationProbabilityMax === null ? '—' : forecast.precipitationProbabilityMax + '%'}</p>
+                          <p>🌧 降水量 {forecast.precipitationTotalMm.toFixed(1)} mm</p>
+                          <p>💨 最大風速 {forecast.windMaxKmh === null ? '—' : Math.round(forecast.windMaxKmh) + ' km/h'}</p>
+                        </div>
+                        <div className="mt-3 border-t border-white/10 pt-2">
+                          <p className="mb-1 text-[10px] font-bold tracking-wider text-slate-400">時間別の気温</p>
+                          <div className="grid grid-cols-3 gap-1">
+                            {selectedHours.map((hour) => (
+                              <div key={hour.time} className="rounded-md bg-white/5 px-1 py-1 text-center">
+                                <p className="text-[10px] text-slate-400">{hour.time.slice(0, 2)}時</p>
+                                <p className="text-xs font-bold">{formatTemperature(hour.temperatureC)}</p>
+                                {hour.precipitationProbability !== null && <p className="text-[9px] text-sky-200">{hour.precipitationProbability}%</p>}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="mt-3 text-xs leading-5 text-amber-100">この日の予報はまだ取得できません。更新後に表示します。</p>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+          <p className="mt-3 text-[11px] leading-5 text-slate-400">予報は更新により変わります。体験活動の実施可否・服装・集合判断は、学校と現地スタッフの当日指示を優先してください。提供：Open-Meteo</p>
+        </section>
+
         <section className="rounded-3xl border border-white/10 bg-white/5 p-4 shadow-xl sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -137,6 +244,64 @@ export default function OkinawaStudyTourPage() {
                 <p className="font-bold text-amber-100">平和学習での注意</p>
                 <p className="mt-1 text-sm leading-6 text-slate-200">ひめゆりの塔・資料館では黙祷し、静かに見学します。平和の火前での写真はピースサインなし。売店でのお土産購入は禁止（自動販売機は可）です。</p>
               </div>
+              <section className="rounded-2xl border border-rose-200/30 bg-slate-900/80 p-4 sm:col-span-2">
+                <p className="text-xs font-bold tracking-[.18em] text-rose-200">DAY 1 · AIRPORT BAGGAGE RULES</p>
+                <h3 className="mt-1 text-xl font-black">その手荷物、危険物です！</h3>
+                <p className="mt-1 text-xs leading-5 text-slate-300">飛行機に持ち込めないもの・12月2日に発送する荷物へ入れられないものを確認してください。</p>
+                <div className="mt-3 overflow-hidden rounded-xl border border-white/10">
+                  <div className="grid grid-cols-[1fr_64px_64px] bg-white/10 px-3 py-2 text-xs font-bold"><span>品目</span><span className="text-center">手荷物</span><span className="text-center">別送</span></div>
+                  {[
+                    ['モバイルバッテリー', '○', '×'],
+                    ['コード付きヘアアイロン', '○', '○'],
+                    ['コードレスヘアアイロン', '×', '×'],
+                    ['はさみ・カッター・コンパス', '×', '○'],
+                    ['充電式電気シェーバー', '○', '×'],
+                    ['スプレー缶', '×', '×'],
+                  ].map(([name, cabin, shipment]) => (
+                    <div key={name} className="grid grid-cols-[1fr_64px_64px] border-t border-white/10 px-3 py-2 text-xs">
+                      <span className="font-medium">{name}</span>
+                      <span className={cabin === '○' ? 'text-center font-black text-emerald-300' : 'text-center font-black text-rose-300'}>{cabin}</span>
+                      <span className={shipment === '○' ? 'text-center font-black text-emerald-300' : 'text-center font-black text-rose-300'}>{shipment}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <div className="rounded-xl bg-rose-300/10 p-3">
+                    <p className="font-bold text-rose-100">手荷物に入れられないもの</p>
+                    <p className="mt-1 text-xs leading-5 text-slate-200">はさみ・ナイフ・カッター・製図用コンパス・刃の露出したカミソリ、コードレスヘアアイロン、ヘアスプレー・制汗剤などのスプレー缶、花火。</p>
+                    <p className="mt-2 text-xs leading-5 text-slate-300">T字カミソリ・爪切りは手荷物で可。羽田空港で刃物類の所持確認があります。</p>
+                  </div>
+                  <div className="rounded-xl bg-amber-200/10 p-3">
+                    <p className="font-bold text-amber-100">別送荷物に入れられないもの</p>
+                    <p className="mt-1 text-xs leading-5 text-slate-200">リチウム電池入り・充電式の製品、花火・クラッカー、ガス入りスプレー缶、揮発性の物。</p>
+                    <p className="mt-2 text-xs leading-5 text-slate-300">混入すると荷物が差し止めとなり、当日手荷物として持っていくことになります。</p>
+                  </div>
+                </div>
+                <div className="mt-3 rounded-xl bg-rose-500/20 p-3">
+                  <p className="font-black text-rose-100">モバイルバッテリーは必ず手荷物へ！</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-100">別送荷物には入れないこと。機内では手元に置き、機内での充電は禁止です。</p>
+                </div>
+                <p className="mt-2 text-[11px] leading-5 text-slate-400">出典：学校配布「58期 沖縄 Study Tour 生徒用しおり」P.7</p>
+              </section>
+              <section className="rounded-2xl border border-cyan-200/20 bg-slate-900/80 p-4 sm:col-span-2">
+                <p className="text-xs font-bold tracking-[.18em] text-cyan-200">DAY 1 · HANEDA AIRPORT GUIDE</p>
+                <h3 className="mt-1 text-xl font-black">羽田空港・搭乗前の確認</h3>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {[
+                    ['08:00 集合', '第1ターミナル B1「太陽の塔」前。クラスごとに点呼し、記名式搭乗券と機内弁当を受け取る。'],
+                    ['08:15 保安検査', '8組から順に搭乗口へ。上着・ブレザーを脱ぎ、金属付きベルトを外す。リュック・衣類をトレーへ。受取忘れに注意。'],
+                    ['09:40 JAL909便', '搭乗券に印字された座席に座る。座席交換は禁止。搭乗券のQRコードと座席番号を撮影しておく。'],
+                    ['12:40 那覇空港着', '荷物棚の忘れ物を確認し、前の人について移動。勝手にトイレなどへ行かない。'],
+                  ].map(([title, detail]) => (
+                    <div key={title} className="rounded-xl bg-white/5 p-3">
+                      <p className="font-bold text-cyan-100">{title}</p>
+                      <p className="mt-1 text-xs leading-5 text-slate-200">{detail}</p>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-3 text-xs leading-5 text-amber-100">電車等が遅延しても出発時刻は変わりません。遅れそうな場合はすぐに学校の緊急連絡先へ。携帯電話は機内モードにしてください。</p>
+                <p className="mt-2 text-[11px] leading-5 text-slate-400">出典：学校配布「58期 沖縄 Study Tour 生徒用しおり」P.8・P.12〜13</p>
+              </section>
             </div>
           )}
 
