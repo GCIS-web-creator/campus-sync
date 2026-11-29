@@ -121,7 +121,7 @@ export default function OkinawaStudyTourPage() {
               {ST_DAY_ONE_GROUP_SCHEDULES.map((group) => (
                 <section key={group.group} className="rounded-2xl border border-cyan-200/20 bg-slate-900/70 p-4">
                   <p className="text-xs font-bold tracking-widest text-cyan-300">{group.groupLabel}</p>
-                  <h3 className="mt-1 text-xl font-black">{group.group}の行程</h3>
+                  <h3 className="mt-1 text-xl font-black">{group.group}｜{group.groupLabel.startsWith('A班') ? 'A班' : 'B班'}の行程</h3>
                   <div className="mt-3 space-y-3">
                     {group.items.map((item) => (
                       <div key={item.time} className="border-l-2 border-cyan-300/50 pl-3">
