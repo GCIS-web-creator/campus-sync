@@ -77,16 +77,11 @@ export default function OkinawaStudyTourPage() {
 
       <div className="mx-auto max-w-5xl space-y-5 px-4 pb-12">
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[
-            ['DAY 1', '12/4', '平和学習'],
-            ['DAY 2', '12/5', '体験学習'],
-            ['DAY 3', '12/6', '研修道場'],
-            ['DAY 4', '12/7', '班別自主研修'],
-          ].map(([label, date, title]) => (
-            <button key={label} onClick={() => setDayKey(`2026-${date.replace('/', '-')}`)} className="rounded-2xl border border-white/10 bg-white/5 p-3 text-left transition hover:bg-white/10">
-              <span className="block text-xs font-bold tracking-widest text-cyan-300">{label}</span>
-              <span className="mt-1 block text-lg font-black">{date}</span>
-              <span className="block text-sm text-slate-300">{title}</span>
+          {ST_DAYS.map((item) => (
+            <button key={item.date} onClick={() => setDayKey(item.date)} className="rounded-2xl border border-white/10 bg-white/5 p-3 text-left transition hover:bg-white/10">
+              <span className="block text-xs font-bold tracking-widest text-cyan-300">DAY {item.day}</span>
+              <span className="mt-1 block text-lg font-black">{item.date.slice(5).replace('-', '/')}</span>
+              <span className="block text-sm text-slate-300">{item.title}</span>
             </button>
           ))}
         </section>
