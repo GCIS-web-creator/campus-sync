@@ -6,6 +6,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { buildFrontier } from '@/components/planet-world/frontier';
 import { getPlanetSky } from '@/lib/planet-ground-climate';
 import type { GroundSceneKind } from '@/lib/planet-ground-stage';
 import type { Disposable, GroundContext, GroundScene } from './kit';
@@ -15,7 +16,9 @@ import { buildTown } from './town';
 import { makeSkyTone } from './tone';
 import { buildVillage } from './village';
 
-const BUILDERS: Record<Exclude<GroundSceneKind, 'cyber'>, (context: GroundContext) => GroundScene> = {
+export type SceneKind = Exclude<GroundSceneKind, 'cyber'> | 'frontier';
+
+const BUILDERS: Record<Exclude<SceneKind, 'frontier'>, (context: GroundContext) => GroundScene> = {
   wilderness: (context) => buildVillage(context, false),
   village: (context) => buildVillage(context, true),
   town: buildTown,
@@ -24,7 +27,7 @@ const BUILDERS: Record<Exclude<GroundSceneKind, 'cyber'>, (context: GroundContex
 };
 
 type Props = {
-  kind: Exclude<GroundSceneKind, 'cyber'>;
+  kind: SceneKind;
   stage: number;
   stageName: string;
   planetId: string;
@@ -56,7 +59,7 @@ export default function SceneGroundView({ kind, stage, stageName, planetId, plan
 
     const resources: Disposable[] = [];
     const scene = new THREE.Scene();
-    const built = BUILDERS[kind]({
+    const context: GroundContext = {
       scene,
       renderer,
       resources,
@@ -65,7 +68,8 @@ export default function SceneGroundView({ kind, stage, stageName, planetId, plan
       tone: makeSkyTone(getPlanetSky(planetId)),
       pixels: { width: width() * pixelRatio, height: height() * pixelRatio },
       compact: mount.clientWidth < 700,
-    });
+    };
+    const built = kind === 'frontier' ? buildFrontier(context, planetId, stage) : BUILDERS[kind](context);
     renderer.toneMappingExposure = built.exposure;
     const camera = new THREE.PerspectiveCamera(built.camera.fov, width() / height(), 0.3, built.camera.far ?? 3_000);
     camera.position.set(...built.camera.position);
@@ -165,7 +169,7 @@ export default function SceneGroundView({ kind, stage, stageName, planetId, plan
       renderer.dispose();
       if (canvas.parentElement === mount) mount.removeChild(canvas);
     };
-  }, [kind, planetId, atmosphereColor]);
+  }, [kind, stage, planetId, atmosphereColor]);
 
   return (
     <div className="absolute inset-0 z-20 overflow-hidden bg-[#0a1030] text-white">
