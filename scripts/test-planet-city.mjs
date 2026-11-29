@@ -4,6 +4,7 @@ import test from 'node:test';
 import { CITY_STREET_HALF_WIDTH, CITY_VIEWPOINT, buildCityLayout } from '../lib/planet-city.ts';
 import { GROUND_STAGES, getGroundStage } from '../lib/planet-ground-stage.ts';
 import { getGroundClimate, getPlanetSky } from '../lib/planet-ground-climate.ts';
+import { FRONTIER_WORLDS } from '../lib/planet-frontier.ts';
 
 test('every planet gets a very dense city that keeps the street clear', () => {
   for (let planet = 1; planet <= 50; planet += 1) {
@@ -47,5 +48,16 @@ test('only temperate planets get stage views, each under its own sky', () => {
   assert.equal(new Set(temperate.map((id) => JSON.stringify(getPlanetSky(id)))).size, temperate.length);
   for (const id of ['planet-003', 'planet-004', 'planet-005', 'planet-007', 'planet-010']) assert.equal(getGroundClimate(id), 'unsuitable');
   const dispatch = readFileSync(new URL('../components/planet-world/StageGroundView.tsx', import.meta.url), 'utf8');
-  assert.match(dispatch, /!== 'temperate'\) return <CityGroundView/);
+  assert.match(dispatch, /kind="frontier"/);
+  const others = ids.filter((id) => getGroundClimate(id) !== 'temperate');
+  assert.deepEqual(Object.keys(FRONTIER_WORLDS).sort(), others);
+  const of = (number) => FRONTIER_WORLDS['planet-' + String(number).padStart(3, '0')];
+  for (const id of [5, 18, 19, 20, 21]) assert.deepEqual([of(id).landform, of(id).habitat], ['floating', 'heatpod']);
+  for (const id of [4, 13, 14, 25, 32, 39, 43, 47]) assert.equal(of(id).habitat, 'thermopod');
+  for (const id of [7, 8, 17, 22, 29, 35, 36]) assert.equal(of(id).landform, 'skydeck');
+  for (const id of [7, 8, 34, 36]) assert.ok(of(id).ring);
+  for (const id of [9, 12]) assert.equal(of(id).landform, 'cavern');
+  for (const id of [16, 45]) assert.equal(of(id).habitat, 'heavy');
+  assert.deepEqual([23, 28, 37, 40, 48, 30, 38].map((id) => of(id).landform), ['plateau', 'islands', 'rift', 'faults', 'basin', 'cloudsea', 'glow']);
+  assert.ok(of(26).aurora && of(26).landform === 'floating');
 });
