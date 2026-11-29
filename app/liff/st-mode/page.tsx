@@ -154,7 +154,7 @@ export default function OkinawaStudyTourPage() {
           {!weatherLoading && !weatherError && (
             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {ST_DAYS.map((item) => {
-                const forecast = okinawaWeather?.days.find((entry) => entry.date === item.date);
+                const forecast = okinawaWeather?.days?.find((entry) => entry.date === item.date);
                 const selectedHours = forecast?.hours.filter((hour) => ['06:00', '09:00', '12:00', '15:00', '18:00', '21:00'].includes(hour.time)) ?? [];
                 return (
                   <article key={item.date} className="rounded-2xl border border-white/10 bg-slate-950/40 p-3">
