@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { getActiveLineBot } from '@/lib/line-bot-rotation';
 import { applyCampusSyncFlexFooters } from '@/lib/line-flex-footer';
 import { recordLineDeliveryResponse } from '@/lib/line-delivery-audit';
@@ -13,7 +14,17 @@ type FlexLine = { time?: string; title: string; detail?: string };
 
 
 function verifyTemporaryTestAuthorization(request: Request): boolean {
-  const rawConfig = process.env.ST_MODE_TEST_BROADCAST_AUTH || '';
+  let rawConfig = process.env.ST_MODE_TEST_BROADCAST_AUTH || '';
+  try {
+    const workerEnv = (getCloudflareContext() as unknown as {
+      env?: { ST_MODE_TEST_BROADCAST_AUTH?: string };
+    }).env;
+    if (typeof workerEnv?.ST_MODE_TEST_BROADCAST_AUTH === 'string') {
+      rawConfig = workerEnv.ST_MODE_TEST_BROADCAST_AUTH;
+    }
+  } catch {
+    // Local test environments may not expose Cloudflare bindings; Admin auth still works.
+  }
   if (!rawConfig) return false;
 
   let config: { key?: unknown; expiresAt?: unknown };
