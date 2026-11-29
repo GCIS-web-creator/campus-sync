@@ -9,9 +9,12 @@ import { ST_MODE_LIFF_URL } from '@/lib/st-mode/okinawa-st';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+type FlexLine = { time?: string; title: string; detail?: string };
+
 function retryKey(): string {
+  // Versioned key: this expanded five-card preview is a new test payload.
   const chars = createHash('sha256')
-    .update('campussync:okinawa-st:day-1:official-account-test:2026-12-04')
+    .update('campussync:okinawa-st:day-1:official-account-test:v2:2026-12-04')
     .digest('hex')
     .slice(0, 32)
     .split('');
@@ -21,10 +24,51 @@ function retryKey(): string {
   return value.slice(0, 8) + '-' + value.slice(8, 12) + '-' + value.slice(12, 16) + '-' + value.slice(16, 20) + '-' + value.slice(20);
 }
 
-function buildDayOneFlex(): Record<string, unknown> {
+function buildFlex(input: {
+  altText: string;
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  rows: FlexLine[];
+  note?: string;
+  button?: { label: string; uri: string };
+}): Record<string, unknown> {
+  const rowContents: Record<string, unknown>[] = input.rows.map((row) => ({
+    type: 'box',
+    layout: 'vertical',
+    spacing: 'xs',
+    paddingAll: '10px',
+    cornerRadius: '10px',
+    backgroundColor: '#F1F5F9',
+    contents: [
+      {
+        type: 'box',
+        layout: 'horizontal',
+        spacing: 'sm',
+        alignItems: 'center',
+        contents: [
+          ...(row.time ? [{ type: 'text', text: row.time, size: 'sm', color: '#0E7490', weight: 'bold', flex: 0 }] : []),
+          { type: 'text', text: row.title, size: 'sm', color: '#0F172A', weight: 'bold', wrap: true, flex: 1 },
+        ],
+      },
+      ...(row.detail ? [{ type: 'text', text: row.detail, size: 'xs', color: '#475569', wrap: true }] : []),
+    ],
+  }));
+
+  if (input.note) {
+    rowContents.push({
+      type: 'box',
+      layout: 'vertical',
+      paddingAll: '11px',
+      cornerRadius: '10px',
+      backgroundColor: '#FFF7ED',
+      contents: [{ type: 'text', text: input.note, size: 'xs', color: '#9A3412', wrap: true }],
+    });
+  }
+
   return {
     type: 'flex',
-    altText: '沖縄研修旅行 DAY 1｜羽田集合・JAL909・平和学習',
+    altText: input.altText,
     contents: {
       type: 'bubble',
       size: 'mega',
@@ -32,91 +76,116 @@ function buildDayOneFlex(): Record<string, unknown> {
         type: 'box',
         layout: 'vertical',
         backgroundColor: '#082F49',
-        paddingAll: '20px',
+        paddingAll: '18px',
         spacing: 'sm',
         contents: [
-          { type: 'text', text: 'CAMPUSSYNC  /  OKINAWA ST', size: 'xs', color: '#67E8F9', weight: 'bold' },
-          { type: 'text', text: 'STUDY TOUR 2026', size: 'xxl', color: '#FFFFFF', weight: 'bold', wrap: true },
-          { type: 'text', text: 'DAY 1  ·  12/04 FRI', size: 'sm', color: '#BAE6FD', weight: 'bold' },
+          { type: 'text', text: input.eyebrow, size: 'xs', color: '#67E8F9', weight: 'bold', wrap: true },
+          { type: 'text', text: input.title, size: 'xl', color: '#FFFFFF', weight: 'bold', wrap: true },
+          { type: 'text', text: input.subtitle, size: 'xs', color: '#BAE6FD', wrap: true },
         ],
       },
       body: {
         type: 'box',
         layout: 'vertical',
-        paddingAll: '18px',
-        spacing: 'md',
-        contents: [
-          { type: 'text', text: '羽田から沖縄へ。1日目の共通予定を確認しましょう。', size: 'sm', color: '#334155', weight: 'bold', wrap: true },
-          {
-            type: 'box',
-            layout: 'horizontal',
-            spacing: 'md',
-            alignItems: 'center',
-            backgroundColor: '#E0F2FE',
-            cornerRadius: '12px',
-            paddingAll: '13px',
-            contents: [
-              { type: 'text', text: '08:00', size: 'xl', color: '#075985', weight: 'bold', flex: 0 },
-              { type: 'text', text: '羽田空港 集合', size: 'sm', color: '#0C4A6E', weight: 'bold', flex: 1, wrap: true },
-            ],
-          },
-          {
-            type: 'box',
-            layout: 'horizontal',
-            spacing: 'md',
-            alignItems: 'center',
-            backgroundColor: '#F1F5F9',
-            cornerRadius: '12px',
-            paddingAll: '13px',
-            contents: [
-              { type: 'text', text: '09:40', size: 'xl', color: '#0F172A', weight: 'bold', flex: 0 },
-              { type: 'box', layout: 'vertical', flex: 1, spacing: 'xs', contents: [
-                { type: 'text', text: 'JAL909 羽田発', size: 'sm', color: '#0F172A', weight: 'bold', wrap: true },
-                { type: 'text', text: '羽田 → 那覇', size: 'xs', color: '#64748B', wrap: true },
-              ] },
-            ],
-          },
-          {
-            type: 'box',
-            layout: 'vertical',
-            spacing: 'sm',
-            contents: [
-              { type: 'text', text: '沖縄到着後', size: 'xs', color: '#0891B2', weight: 'bold' },
-              { type: 'text', text: 'ひめゆりの塔・平和祈念公園で平和学習', size: 'sm', color: '#0F172A', weight: 'bold', wrap: true },
-              { type: 'text', text: '那覇国際高校との交流', size: 'sm', color: '#0F172A', weight: 'bold', wrap: true },
-              { type: 'text', text: '南西観光ホテルへ', size: 'sm', color: '#0F172A', weight: 'bold', wrap: true },
-            ],
-          },
-          {
-            type: 'box',
-            layout: 'vertical',
-            backgroundColor: '#FFF7ED',
-            cornerRadius: '10px',
-            paddingAll: '12px',
-            contents: [
-              { type: 'text', text: '時刻・号車別の詳細は学校の旅行のしおりを優先してください。', size: 'xs', color: '#9A3412', wrap: true },
-            ],
-          },
-        ],
-      },
-      footer: {
-        type: 'box',
-        layout: 'vertical',
-        paddingAll: '12px',
-        backgroundColor: '#F8FAFC',
+        paddingAll: '14px',
         spacing: 'sm',
-        contents: [
-          {
+        contents: rowContents,
+      },
+      ...(input.button ? {
+        footer: {
+          type: 'box',
+          layout: 'vertical',
+          paddingAll: '12px',
+          backgroundColor: '#F8FAFC',
+          contents: [{
             type: 'button',
             style: 'primary',
             color: '#0E7490',
-            action: { type: 'uri', label: '沖縄STモードを開く', uri: ST_MODE_LIFF_URL },
-          },
-          { type: 'text', text: '7組・8組 共通案内', size: 'xxs', color: '#64748B', align: 'center', wrap: true },
-        ],
-      },
+            action: { type: 'uri', label: input.button.label, uri: input.button.uri },
+          }],
+        },
+      } : {}),
     },
   };
+}
+
+function buildDayOneMessages(): Record<string, unknown>[] {
+  const messages: Record<string, unknown>[] = [];
+
+  messages.push(buildFlex({
+    altText: '沖縄ST DAY 1｜羽田集合・JAL909・那覇到着',
+    eyebrow: 'OKINAWA STUDY TOUR 2026  /  DAY 1',
+    title: '羽田から沖縄へ',
+    subtitle: '12月4日（金）｜空港・フライト',
+    rows: [
+      { time: '08:00', title: '羽田空港 第1ターミナル B1「太陽の塔」前 集合', detail: 'クラスごとに点呼。記名式の搭乗券と機内弁当を受け取る。' },
+      { time: '08:15', title: '保安検査 → 搭乗口へ', detail: '上着・ブレザーを脱ぎ、金属付きベルトを外す。寄り道せず搭乗口へ。' },
+      { time: '09:40', title: 'JAL909便 羽田発', detail: '機内で昼食（機内弁当）。搭乗券に印字された座席に座る。' },
+      { time: '12:40', title: '那覇空港 着', detail: '荷物棚の忘れ物を確認し、前の人について移動する。' },
+      { time: '13:20', title: '那覇空港 発（貸切バス・ガイド有）', detail: 'バス内点呼。元気にあいさつしよう。' },
+    ],
+    note: '搭乗券のQRコードと座席番号をスマホで撮影。羽田では刃物類の所持確認があります。',
+  }));
+
+  messages.push(buildFlex({
+    altText: '沖縄ST DAY 1｜7組 A班の初日行程',
+    eyebrow: 'DAY 1  /  CLASS 7',
+    title: '7組｜A班の平和学習',
+    subtitle: 'A班：1・3・5・7組',
+    rows: [
+      { time: '14:00〜15:10', title: 'ひめゆりの塔・ひめゆり平和祈念資料館', detail: 'クラスごとに黙祷。売店でのお土産購入は禁止（自動販売機は可）。' },
+      { time: '15:20〜16:30', title: '平和祈念公園・平和の礎・那覇国際高校との班別交流', detail: 'エントランス広場で合流し、グループで見学。平和の火の前で記念撮影。写真はピースサインなし。' },
+      { time: '17:30', title: '南西観光ホテル 到着', detail: '7組はA班の行程です。' },
+      { time: '18:30〜19:20', title: '夕食（1部・11階）', detail: '1部は1・3組が10階、5・7組が11階。' },
+    ],
+    note: '平和祈念公園・ひめゆりの塔は追悼と平和学習の場です。静かな心で見学しよう。',
+  }));
+
+  messages.push(buildFlex({
+    altText: '沖縄ST DAY 1｜8組 B班の初日行程',
+    eyebrow: 'DAY 1  /  CLASS 8',
+    title: '8組｜B班の平和学習',
+    subtitle: 'B班：2・4・6・8組',
+    rows: [
+      { time: '14:10〜15:20', title: '平和祈念公園・平和の礎・那覇国際高校との班別交流', detail: 'エントランス広場で合流し、グループで見学。平和の火の前で記念撮影。8組が千羽鶴を献納。写真はピースサインなし。' },
+      { time: '15:30〜16:40', title: 'ひめゆりの塔・ひめゆり平和祈念資料館', detail: 'クラスごとに黙祷。売店でのお土産購入は禁止（自動販売機は可）。' },
+      { time: '17:40', title: '南西観光ホテル 到着', detail: '8組はB班の行程です。' },
+      { time: '19:30〜20:20', title: '夕食（2部・11階）', detail: '2部は2・4組が10階、6・8組が11階。' },
+    ],
+    note: '7組（A班）とは見学順・ホテル到着・夕食時間が異なります。自分のクラスのカードを確認しよう。',
+  }));
+
+  messages.push(buildFlex({
+    altText: '沖縄ST DAY 1｜ホテル到着後・夕食・点呼',
+    eyebrow: 'DAY 1  /  HOTEL',
+    title: 'ホテル到着後の予定',
+    subtitle: '南西観光ホテル｜那覇市',
+    rows: [
+      { time: '着後', title: '別送荷物をロビーで受け取り、自室へ運ぶ', detail: 'カードキーは部屋に1枚。男子は階段、女子はエレベーター（部屋割り確定後）。' },
+      { time: '18:30 / 19:30', title: '夕食（ホテル・ビュッフェ）', detail: '7組：18:30〜19:20（1部・11階）。8組：19:30〜20:20（2部・11階）。' },
+      { time: '20:30', title: '室長会（会議室）', detail: '室長は筆記用具としおりを持参。' },
+      { time: '22:15', title: '部屋会議（部屋に全員集合）', detail: '室長が連絡を伝え、明日の予定を確認。副室長は整理整頓・ゴミ確認。' },
+      { time: '22:30 → 23:00', title: '点呼 → 消灯・就寝', detail: '部屋の移動は点呼まで。内鍵は絶対にかけない。体調不良は各階の先生へ。' },
+    ],
+    note: 'コンビニでの飲料水購入は18:30〜20:30。ホテルからの外出は禁止です。',
+  }));
+
+  messages.push(buildFlex({
+    altText: '沖縄ST DAY 1｜出発前の確認と沖縄ST LIFFリンク',
+    eyebrow: 'DAY 1  /  READY CHECK',
+    title: '出発前にもう一度確認',
+    subtitle: '学校配布の生徒用しおりに基づく案内',
+    rows: [
+      { title: '12月2日（水）朝', detail: '大きな荷物を1泊目のホテルへ発送。2〜4日目の私服などを準備。' },
+      { title: 'モバイルバッテリー', detail: '学校のしおりでは手荷物のみ（別送不可）。機内では手元に置き、充電しない。' },
+      { title: '手荷物にできないもの', detail: 'コードレスヘアアイロン・スプレー缶は手荷物・別送とも不可。はさみ・カッター・コンパスは手荷物不可。' },
+      { title: '行動ルール', detail: '集合は5分前。学校行事中のSNS投稿は禁止。体験中は携帯電話・カメラを持参しない指定があります。' },
+    ],
+    note: '号車別の座席・2日目の体験名簿・食事リスト・感想フォームはリンク集から確認できます。',
+    button: { label: '沖縄STモードを開く', uri: ST_MODE_LIFF_URL },
+  }));
+
+  return messages;
 }
 
 export async function POST(request: Request) {
@@ -129,12 +198,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, message: '現在使用中のLINE公式アカウントが設定されていません。' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
 
-  const messages = applyCampusSyncFlexFooters([buildDayOneFlex()]);
+  const messages = applyCampusSyncFlexFooters(buildDayOneMessages());
   const key = retryKey();
   let response: Response;
   try {
     // Deliberately use only the official-account broadcast endpoint.
-    // Do not call pushLineMessagesToRegisteredChats or any group/room API here.
+    // No group/room push helper or group/room destination API is called.
     response = await fetch('https://api.line.me/v2/bot/message/broadcast', {
       method: 'POST',
       headers: {
@@ -154,7 +223,7 @@ export async function POST(request: Request) {
   await recordLineDeliveryResponse(response, {
     channel: 'broadcast',
     destinationType: 'official_account',
-    kind: 'okinawa_st_day1_test',
+    kind: 'okinawa_st_day1_test_v2',
     botSlot: activeBot.slot,
     accessToken: activeBot.accessToken,
     retryKey: key,
@@ -163,13 +232,15 @@ export async function POST(request: Request) {
   });
 
   if (!response.ok && response.status !== 409) {
-    return NextResponse.json({ success: false, message: 'LINE APIがテスト配信を受け付けませんでした。', status: response.status }, { status: 502, headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ success: false, message: 'LINE APIが5枚のFlexテスト配信を受け付けませんでした。', status: response.status }, { status: 502, headers: { 'Cache-Control': 'no-store' } });
   }
 
   return NextResponse.json({
     success: true,
     alreadyAccepted: response.status === 409,
     botSlot: activeBot.slot,
-    message: '初日分Flexを現在の公式アカウントの友だち向けに送信しました。登録済みグループへの送信処理は実行していません。',
+    flexCount: messages.length,
+    destination: 'official_account_friends_only',
+    message: '初日分の5枚のFlexMessageを、現在の公式アカウントの友だち向けに送信しました。登録済みグループ・ルームへの送信処理は実行していません。',
   }, { headers: { 'Cache-Control': 'no-store' } });
 }
