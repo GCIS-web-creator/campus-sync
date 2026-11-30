@@ -84,6 +84,7 @@ function getExplicitDate(question: string): string | null {
   if (!match) return null;
   const day = Number(match[1]);
   return day >= 4 && day <= 7 ? '2026-12-' + String(day).padStart(2, '0') : null;
+}
 
 function getTripDay(question: string, now: Date) {
   const explicit = getExplicitDate(question);
