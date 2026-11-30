@@ -39,3 +39,26 @@ test('the visit API never reads real names', () => {
   const route = readFileSync(new URL('../app/api/planet-visits/route.ts', import.meta.url), 'utf8');
   assert.ok(!/student_name|student_id|user_class/.test(route));
 });
+
+test('the removed 360 degree Planet Kit view is not part of the production panel or build', () => {
+  const panel = readFileSync(new URL('../components/Planet3DPanel.tsx', import.meta.url), 'utf8');
+  const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.doesNotMatch(panel, /PlanetKitCanvas|360°惑星ビュー|planet-kit/);
+  assert.doesNotMatch(packageJson.scripts.build, /prepare-planet-kit/);
+  assert.doesNotMatch(packageJson.scripts['precloudflare:build'], /prepare-planet-kit/);
+});
+
+test('Auroria is a private-record sample NPC and is clearly labelled in planet visits', () => {
+  const migration = readFileSync(new URL('../supabase/migrations/20261130024427_campus_planet_sample_npc.sql', import.meta.url), 'utf8');
+  const route = readFileSync(new URL('../app/api/planet-visits/route.ts', import.meta.url), 'utf8');
+  const screen = readFileSync(new URL('../components/planet-world/PlanetVisit.tsx', import.meta.url), 'utf8');
+  assert.ok(migration.includes('private.campus_planet_sample_npcs'));
+  assert.ok(migration.includes("'オーロリア案内BOT'"));
+  assert.ok(migration.includes("'オーロリア'"));
+  assert.ok(migration.includes("'planet-026'"));
+  assert.ok(migration.includes('campus_list_planet_sample_npcs'));
+  assert.ok(!/auth\.users|public\.profiles|student_id/.test(migration), 'the sample NPC must not create a fake student or Auth account');
+  assert.ok(route.includes('campus_list_planet_sample_npcs'));
+  assert.ok(route.includes('isSampleBot: true'));
+  assert.ok(screen.includes('サンプルBOT'));
+});
