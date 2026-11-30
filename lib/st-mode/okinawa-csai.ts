@@ -589,6 +589,19 @@ function buildLostItemAnswer(): OkinawaCsaiReply {
   };
 }
 
+function buildBatteryAnswer(): OkinawaCsaiReply {
+  return {
+    text: [
+      '🔋 モバイルバッテリーについて',
+      '',
+      '学校のしおりでは「モバイルバッテリーは手荷物のみ」と指定されています。預ける大きな荷物には入れず、学校の指示に従ってください。',
+      'JALは2026年4月24日以降、機内持ち込み個数・容量・機内での充電に関するルールを変更しています。一般ルールでは1人2個まで・160Wh以下、機内での本体充電とバッテリーからの機器充電をしないこと、頭上の収納棚に入れないことなどが案内されています。学校の規則や当日の航空会社の案内がより厳しい場合は、そちらを優先してください。',
+      'JAL公式：' + RESOURCES.jalBattery,
+    ].join('\\n'),
+    quickReplies: [{ label: '飛行機・空港全体', text: 'CSAI 沖縄 飛行機と空港' }, { label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
+  };
+}
+
 function wantsOkinawaMode(question: string): boolean {
   const q = normalize(question);
   return /沖縄|修学旅行|STモード|那覇|美ら海|ひめゆり|国際通り|研修道場|JAL909|JAL914|南西観光ホテル|ロイヤルビューホテル美ら海|ホテルマハイナ|もとぶ元気村|ニライカナイ/.test(q);
@@ -607,19 +620,8 @@ export async function getOkinawaCsaiReply(question: string, now = new Date(), ba
   if (/天気|気温|雨|降水|風速|服装|上着|傘|台風|予報/.test(q)) {
     return buildWeatherAnswer(question, now, baseUrl);
   }
+  if (/バッテリー|充電|モバイル/.test(q)) return buildBatteryAnswer();
   if (/飛行機|航空|空港|搭乗|jal909|jal914|保安検査|搭乗口|手荷物/.test(q)) {
-    if (/バッテリー|充電|モバイル/.test(q)) {
-      return {
-        text: [
-          '🔋 モバイルバッテリーについて',
-          '',
-          '学校のしおりでは「モバイルバッテリーは手荷物のみ」と指定されています。預ける大きな荷物には入れず、学校の指示に従ってください。',
-          'JALは2026年4月24日以降、機内持ち込み個数・容量・機内での充電に関するルールを変更しています。一般ルールでは1人2個まで・160Wh以下、機内での本体充電とバッテリーからの機器充電をしないこと、頭上の収納棚に入れないことなどが案内されています。学校の規則や当日の航空会社の案内がより厳しい場合は、そちらを優先してください。',
-          'JAL公式：' + RESOURCES.jalBattery,
-        ].join('\n'),
-        quickReplies: [{ label: '飛行機・空港全体', text: 'CSAI 沖縄 飛行機と空港' }, { label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
-      };
-    }
     return buildFlightAnswer();
   }
   if (/持ち物|荷造り|準備|荷物|何を持|忘れず/.test(q)) {
