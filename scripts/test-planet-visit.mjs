@@ -50,6 +50,24 @@ test('planet visit API reads only explicitly public profile display names from t
   assert.doesNotMatch(route, /select\(['"]student_name/);
 });
 
+test('planet visits keep one 3D panel in place from departure through arrival', () => {
+  const screen = readFileSync(new URL('../components/planet-world/PlanetVisit.tsx', import.meta.url), 'utf8');
+  const panel = readFileSync(new URL('../components/Planet3DPanel.tsx', import.meta.url), 'utf8');
+  const civilization = readFileSync(new URL('../components/PlanetCivilization.tsx', import.meta.url), 'utf8');
+  assert.ok(screen.includes('data-testid="planet-visit-shared-view"'));
+  assert.ok(screen.includes('data-testid="planet-visit-planet-panel"'));
+  assert.ok(civilization.includes('myPlanetStage={stage}'));
+  assert.ok(screen.includes('planetAssetId={viewingDestination?.planetAssetId ?? myPlanetAssetId}'));
+  assert.ok(screen.includes('stage={viewingDestination?.stage ?? myPlanetStage}'));
+  assert.ok(screen.includes('arrival={panelArrival}'));
+  assert.ok(screen.includes('originAssetId={myPlanetAssetId}'), 'the warp film must show the home planet as its origin');
+  assert.doesNotMatch(screen, /key={journey\.destination\.planetId}/, 'the destination must reuse the existing 3D panel');
+  assert.doesNotMatch(screen, /scrollIntoView/, 'arrival must not jump to a separate destination screen');
+  assert.ok(panel.includes('arrivalRef.current = arrival;'), 'the reused panel must receive a new arrival callback');
+  assert.ok(civilization.includes('myPlanetStage={stage}'));
+});
+
+
 test('the removed 360 degree Planet Kit view is not part of the production panel or build', () => {
   const panel = readFileSync(new URL('../components/Planet3DPanel.tsx', import.meta.url), 'utf8');
   const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
