@@ -543,6 +543,8 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
 
   useEffect(() => {
     let active = true;
+    setPrivateMaterials([]);
+    setCustomMaterialStudySelection('');
     setPrivateMaterialsLoading(true);
     void supabase.from('student_private_study_materials')
       .select('id,user_id,title,subject_name,description,default_range,created_at,updated_at')
