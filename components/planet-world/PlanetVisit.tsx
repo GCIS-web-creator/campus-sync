@@ -162,7 +162,9 @@ export default function PlanetVisit({ isDarkMode, myPlanetAssetId, mpBalance, on
         ? <WarpSequence originAssetId={myPlanetAssetId} destination={journey.destination} onComplete={arrive} />
         : <>
             <div className="absolute inset-0 bg-[#f4f7ff] transition-opacity duration-1000 ease-out" style={{ opacity: journey.phase === 'arriving' ? 1 : 0 }} />
-            {journey.phase === 'revealed' && <span aria-hidden="true" className="absolute left-1/2 top-1/2 h-40 w-40 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-cyan-100/70 motion-safe:animate-[ping_1.1s_cubic-bezier(0,0,0.2,1)_0.45s_1_both]" />}
+            {journey.phase === 'revealed' && ['[animation-delay:350ms] border-cyan-100/80', '[animation-delay:620ms] border-violet-200/60'].map((tone) => (
+              <span key={tone} aria-hidden="true" className={'absolute left-1/2 top-1/2 h-48 w-48 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 opacity-0 motion-safe:animate-[ping_1.2s_cubic-bezier(0,0,0.2,1)_1_forwards] ' + tone} />
+            ))}
             {journey.phase === 'revealed' && <div className="absolute inset-x-0 bottom-[7%] px-4 text-center text-white [text-shadow:0_2px_18px_rgba(0,0,0,0.9)]">
               <p className="text-[10px] font-black tracking-[.35em] text-cyan-200">ARRIVAL</p>
               <p className="mt-2 text-3xl font-black sm:text-5xl">{journey.destination.planetName}</p>

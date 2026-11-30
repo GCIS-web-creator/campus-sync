@@ -15,7 +15,8 @@ test('the warp lasts about fifteen seconds and covers the distance implied by it
   assert.ok(Math.abs(WARP_DISTANCE_LIGHT_YEARS - 142.6) < 0.1);
   assert.equal(getWarpPhaseLabel(0), '空間歪曲リング展開');
   assert.equal(getWarpPhaseLabel(8), '8次元空間を航行中');
-  assert.equal(getWarpPhaseLabel(12.8), '通常空間へ復帰');
+  assert.equal(getWarpPhaseLabel(9.5), '出口の空間が裂ける');
+  assert.equal(getWarpPhaseLabel(13.2), '目的地を捕捉');
 });
 
 test('planet names are trimmed, bounded and free of invisible characters', () => {
