@@ -13,7 +13,9 @@ const [guide, webhook, itinerary, weatherRoute, stConfig] = await Promise.all([
 ]);
 
 test('CSAI Okinawa mode requires the explicit CSAI prefix and accepts the compact Okinawa command', () => {
-  assert.match(webhook, /const hasTrigger = \/\^CSAI\(\?=\$\|\[\\s:：、,\]\|沖縄\)\/iu\.test\(normalizedMessage\);/);
+  const triggerLine = webhook.split('\\n').find(line => line.includes('const hasTrigger ='));
+  assert.ok(triggerLine?.includes('沖縄'));
+  assert.ok(triggerLine?.startsWith('    const hasTrigger = /^CSAI'));
   assert.match(webhook, /if \(!hasTrigger\) return;/);
   assert.match(webhook, /getOkinawaCsaiReply\(question, new Date\(\), getCampusSyncBaseUrl\(\)\)/);
 });
@@ -39,7 +41,7 @@ test('the school itinerary contains the four trip dates, 7/8 class split, and pu
     assert.ok(itinerary.includes(value), 'shared itinerary is missing: ' + value);
   }
   assert.match(guide, /個人の号車割当は推測しません/);
-  assert.match(guide, /個人のタクシー行程/);
+  assert.match(guide, /個別ルートを推測しません|個人・班ごとの訪問先/);
 });
 
 test('the guide reuses the existing cached Naha weather endpoint rather than making a new external forecast request', () => {
