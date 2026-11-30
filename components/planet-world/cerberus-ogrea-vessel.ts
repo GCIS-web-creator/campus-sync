@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addSpaceBackdrop } from '@/components/planet-world/space-reflection';
 import { applyShipSelfLight, makeGlowFactory, type ShipSelfLight } from '@/components/planet-world/ship-self-lighting';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
 
@@ -21,6 +22,7 @@ export function makeReflectionMap(renderer: THREE.WebGLRenderer, resources: Reso
   const room = new THREE.Scene();
   room.background = new THREE.Color('#05060b');
   const owned: Resources = [];
+  addSpaceBackdrop(room, owned, accent[1]);
   const panel = (color: string, intensity: number, w: number, h: number, x: number, y: number, z: number) => {
     const geometry = new THREE.PlaneGeometry(w, h);
     const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity), side: THREE.DoubleSide });

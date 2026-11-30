@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addSpaceBackdrop } from '@/components/planet-world/space-reflection';
 import { applyShipSelfLight, makeGlowFactory, type ShipSelfLight } from '@/components/planet-world/ship-self-lighting';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
 
@@ -15,6 +16,7 @@ function makeReflectionMap(renderer: THREE.WebGLRenderer, resources: Array<{ dis
   const room = new THREE.Scene();
   room.background = new THREE.Color('#0a0f1c');
   const owned: Array<{ dispose: () => void }> = [];
+  addSpaceBackdrop(room, owned, '#8fa6d8');
   const panel = (color: string, intensity: number, w: number, h: number, x: number, y: number, z: number) => {
     const geometry = new THREE.PlaneGeometry(w, h);
     const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity), side: THREE.DoubleSide });
@@ -45,7 +47,7 @@ export function makeExplorationVessel(renderer: THREE.WebGLRenderer, resources: 
   const envMap = makeReflectionMap(renderer, resources);
   const paint = (color: string, metalness: number, roughness: number, glow = '#000000', selfLight: ShipSelfLight = {}) => {
     const material = new THREE.MeshPhysicalMaterial({
-      color, metalness, roughness, emissive: glow, envMap, envMapIntensity: 0.9,
+      color, metalness, roughness, emissive: glow, envMap, envMapIntensity: 1.5,
       clearcoat: 1, clearcoatRoughness: 0.08, flatShading: true,
     });
     applyShipSelfLight(material, selfLight);
@@ -53,9 +55,9 @@ export function makeExplorationVessel(renderer: THREE.WebGLRenderer, resources: 
     return material;
   };
   // The hull lights itself so the red and black read clearly even without a star.
-  const red = paint('#b80d1c', 0.55, 0.24, '#26020a', { fill: 0.3, key: 0.75, rim: '#ff5a46', rimStrength: 0.45 });
-  const deepRed = paint('#6c0711', 0.6, 0.28, '#160104', { fill: 0.34, key: 0.8, rim: '#ff4a3a', rimStrength: 0.35 });
-  const black = paint('#08090d', 0.7, 0.16, '#030406', { fill: 0.6, key: 1.6, rim: '#6f9dff', rimStrength: 0.3 });
+  const red = paint('#9c0b18', 0.82, 0.22, '#0c0103', { fill: 0.07, key: 0.5, rim: '#ff5a46', rimStrength: 0.4 });
+  const deepRed = paint('#580610', 0.82, 0.28, '#080002', { fill: 0.09, key: 0.55, rim: '#ff4a3a', rimStrength: 0.3 });
+  const black = paint('#08090d', 0.7, 0.16, '#030406', { fill: 0.3, key: 1.2, rim: '#6f9dff', rimStrength: 0.3 });
   const gunmetal = paint('#454952', 0.92, 0.26, '#08090b');
   const metal = (color: string, roughness: number, glow = '#000000', glowIntensity = 1) => {
     const material = new THREE.MeshStandardMaterial({
