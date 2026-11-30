@@ -51,10 +51,91 @@ function formatTemperature(value: number | null): string {
   return value === null ? '—' : Math.round(value) + '°';
 }
 
+type OutfitVariant = 'sunny' | 'windy' | 'rainy';
+
+function OutfitIllustration({ variant }: { variant: OutfitVariant }) {
+  const isWindy = variant === 'windy';
+  const isRainy = variant === 'rainy';
+  const topColor = isRainy ? '#168b91' : isWindy ? '#e5a65f' : '#e77d68';
+  const pantsColor = isRainy ? '#456d72' : '#647d70';
+  const shoesColor = isRainy ? '#315d67' : '#f5eee0';
+  const label = isRainy ? '雨の日の服装イラスト' : isWindy ? '風が強い日の服装イラスト' : '晴れ・暖かい日の服装イラスト';
+
+  return (
+    <svg viewBox="0 0 320 210" role="img" aria-label={label} className="h-40 w-full" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id={'outfit-sky-' + variant} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={isRainy ? '#d4e8e5' : isWindy ? '#e9eadb' : '#f8dfb7'} />
+          <stop offset="1" stopColor="#f7f0dc" />
+        </linearGradient>
+      </defs>
+      <rect width="320" height="210" rx="22" fill={'url(#outfit-sky-' + variant + ')'} />
+      <circle cx="265" cy="42" r="23" fill={isRainy ? '#b8d2d0' : '#f2c66f'} opacity={isRainy ? '.65' : '.95'} />
+      <path d="M0 154 Q52 140 105 154 T212 151 T320 146 V210 H0Z" fill="#c8e1d1" />
+      <path d="M0 179 Q70 163 138 179 T270 174 T320 173" fill="none" stroke="#8fc9bd" strokeWidth="3" opacity=".8" />
+      {isRainy ? (
+        <g stroke="#6ba7b2" strokeWidth="3" strokeLinecap="round">
+          <path d="M246 84 l-6 14 M273 101 l-6 14 M221 112 l-6 14 M295 129 l-6 14" />
+        </g>
+      ) : (
+        <g fill="none" stroke="#f3c77b" strokeWidth="2.5" strokeLinecap="round">
+          <path d="M265 8 v-5 M299 42 h5 M231 42 h-5 M289 18 l4 -4 M241 18 l-4 -4" />
+        </g>
+      )}
+      <ellipse cx="143" cy="190" rx="54" ry="8" fill="#729c8a" opacity=".28" />
+
+      {/* Hat or hood */}
+      <circle cx="143" cy="39" r="16" fill="#e9b995" />
+      <path d="M127 38 Q128 18 145 20 Q159 22 159 37 Q147 30 127 38Z" fill="#4c5148" />
+      {isRainy ? (
+        <path d="M120 44 Q117 16 143 12 Q169 16 166 49 L158 59 L126 58Z" fill="none" stroke="#168b91" strokeWidth="8" strokeLinecap="round" />
+      ) : (
+        <g>
+          <path d="M124 27 Q141 11 158 27 L164 34 L120 34Z" fill={isWindy ? '#e5a65f' : '#e77d68'} />
+          <path d="M118 35 Q143 31 168 36" fill="none" stroke={isWindy ? '#bd8549' : '#b75b50'} strokeWidth="4" strokeLinecap="round" />
+        </g>
+      )}
+
+      {/* Arms and top */}
+      <path d="M122 68 Q111 70 105 91 L96 112 M163 68 Q175 74 180 94 L186 112" fill="none" stroke="#e9b995" strokeWidth="10" strokeLinecap="round" />
+      <path d="M126 58 Q143 53 160 59 L174 77 L163 88 L169 119 Q143 128 116 119 L122 88 L111 77Z" fill={topColor} stroke={isRainy ? '#0d6e78' : isWindy ? '#bd8549' : '#c76459'} strokeWidth="2" strokeLinejoin="round" />
+      {(isWindy || isRainy) && <path d="M143 61 L143 120 M132 65 L143 77 L154 65" fill="none" stroke="#e3f0df" strokeWidth="3" strokeLinecap="round" />}
+      {!isWindy && !isRainy && <path d="M130 62 L143 74 L156 62" fill="none" stroke="#f7d6b6" strokeWidth="3" strokeLinecap="round" />}
+
+      {/* Trousers and sneakers */}
+      <path d="M118 117 Q143 123 168 117 L164 171 L150 171 L143 137 L135 171 L121 171Z" fill={pantsColor} stroke="#3e625f" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M143 128 L143 168" stroke="#d9e6d7" strokeWidth="2" opacity=".7" />
+      <path d="M120 168 L136 168 L139 179 Q129 185 112 180 Q112 174 120 168Z M150 168 L164 168 L174 178 Q174 184 151 181 Q146 178 150 168Z" fill={shoesColor} stroke="#496b68" strokeWidth="2" />
+      <path d="M118 178 L136 178 M153 178 L170 178" stroke="#6b9990" strokeWidth="2" strokeLinecap="round" />
+
+      {/* Rain gear or wind/sun accessory */}
+      {isRainy ? (
+        <g transform="translate(205 73)">
+          <path d="M0 30 Q22 -5 45 30 Q33 24 23 31 Q12 23 0 30Z" fill="#e77d68" stroke="#b95e59" strokeWidth="2" />
+          <path d="M23 30 V77 Q23 87 31 82" fill="none" stroke="#775c4c" strokeWidth="3" strokeLinecap="round" />
+          <path d="M8 31 Q23 12 38 31" fill="none" stroke="#f9d6af" strokeWidth="2" />
+        </g>
+      ) : isWindy ? (
+        <g transform="translate(210 75)" fill="none" stroke="#6aa9a0" strokeWidth="4" strokeLinecap="round">
+          <path d="M0 10 Q18 0 35 10 Q43 15 32 20 H7 M7 37 H42 Q52 37 45 46 H23" />
+        </g>
+      ) : (
+        <g transform="translate(211 79)">
+          <path d="M6 31 Q18 4 35 31Z" fill="#e77d68" stroke="#b95e50" strokeWidth="2" />
+          <path d="M20 31 V48 Q20 54 26 51" fill="none" stroke="#8b6c4e" strokeWidth="3" strokeLinecap="round" />
+          <path d="M9 31 H33" stroke="#f7d6b6" strokeWidth="2" />
+        </g>
+      )}
+      <text x="18" y="197" fill="#52736d" fontSize="9" fontWeight="700" letterSpacing="1.4">ISLAND OUTFIT</text>
+    </svg>
+  );
+}
+
 export default function OkinawaStudyTourPage() {
   const [today, setToday] = useState('');
   const [activeTab, setActiveTab] = useState<'home' | 'schedule' | 'weather' | 'prepare' | 'stay'>('home');
   const [prepareSection, setPrepareSection] = useState<'checklist' | 'flight' | 'baggage'>('checklist');
+  const [outfitDayKey, setOutfitDayKey] = useState(ST_DAYS[0].date);
   const [staySection, setStaySection] = useState<'hotel' | 'links'>('hotel');
   const [dayKey, setDayKey] = useState(ST_DAYS[0].date);
   const [checklist, setChecklist] = useState<Record<string, boolean>>({});
@@ -66,7 +147,10 @@ export default function OkinawaStudyTourPage() {
     const key = tokyoDateKey();
     setToday(key);
     const currentDay = ST_DAYS.find((item) => item.date === key);
-    if (currentDay) setDayKey(currentDay.date);
+    if (currentDay) {
+      setDayKey(currentDay.date);
+      setOutfitDayKey(currentDay.date);
+    }
 
     let cancelled = false;
     fetch('/api/st-mode/weather', { cache: 'no-store' })
@@ -97,6 +181,46 @@ export default function OkinawaStudyTourPage() {
     return 'archive';
   }, [today]);
   const day = ST_DAYS.find((item) => item.date === dayKey) ?? ST_DAYS[0];
+  const outfitForecast = okinawaWeather?.days?.find((item) => item.date === outfitDayKey) ?? null;
+  const outfitHasRain = !!outfitForecast && (
+    (outfitForecast.precipitationProbabilityMax ?? 0) >= 50
+    || outfitForecast.precipitationTotalMm >= 2
+    || (outfitForecast.weatherCode >= 51 && outfitForecast.weatherCode <= 67)
+    || (outfitForecast.weatherCode >= 80 && outfitForecast.weatherCode <= 82)
+    || outfitForecast.weatherCode === 85
+    || outfitForecast.weatherCode === 86
+    || outfitForecast.weatherCode >= 95
+  );
+  const outfitNeedsLayer = !!outfitForecast && (
+    (outfitForecast.lowC !== null && outfitForecast.lowC <= 18)
+    || (outfitForecast.highC !== null && outfitForecast.highC <= 21)
+    || (outfitForecast.windMaxKmh !== null && outfitForecast.windMaxKmh >= 22)
+  );
+  const recommendedOutfit: OutfitVariant = outfitHasRain ? 'rainy' : outfitNeedsLayer ? 'windy' : 'sunny';
+  const outfitOptions: { key: OutfitVariant; title: string; description: string; pieces: string[]; note: string }[] = [
+    {
+      key: 'sunny',
+      title: '晴れ・暖かい日のコーデ',
+      description: '風が穏やかで暖かい日は、動きやすく軽い服装に。',
+      pieces: ['半袖Tシャツ・薄手のトップス', '薄手の長ズボン', '帽子・歩きやすいスニーカー'],
+      note: '日差しが強い時間は帽子を。見学や移動が多いので、足元は歩き慣れた靴がおすすめ。',
+    },
+    {
+      key: 'windy',
+      title: '風が強い・涼しい日のコーデ',
+      description: '朝夕や海沿いに備えて、脱ぎ着できる羽織りを。',
+      pieces: ['Tシャツ＋薄手のパーカーやカーディガン', '長ズボン', 'スニーカー・必要なら薄手の帽子'],
+      note: '厚手の上着1枚より、薄手の羽織りを重ねて温度調節できる組み合わせが便利。',
+    },
+    {
+      key: 'rainy',
+      title: '雨の日のコーデ',
+      description: '濡れても乾きやすく、両手を空けやすい服装に。',
+      pieces: ['軽いレインジャケット', '乾きやすい長ズボン', '撥水スニーカー・折りたたみ傘'],
+      note: '傘だけでなく、フード付きの雨具もあると風のある雨に対応しやすい。',
+    },
+  ];
+
 
   const phaseText = phase === 'preview'
     ? '出発前プレビュー'
@@ -117,7 +241,7 @@ export default function OkinawaStudyTourPage() {
   const shortcuts = [
     { key: 'schedule' as const, title: '4日間の日程', description: '時間・集合・見学予定を確認', mark: '01', accent: 'bg-[#e3f2e9]' },
     { key: 'weather' as const, title: '沖縄の天気', description: '気温・雨・風と時間別予報', mark: '02', accent: 'bg-[#dff2f2]' },
-    { key: 'prepare' as const, title: '出発前の準備', description: '持ち物・航空便・手荷物ルール', mark: '03', accent: 'bg-[#fff0dc]' },
+    { key: 'prepare' as const, title: '出発前の準備', description: '持ち物・服装・航空便・手荷物ルール', mark: '03', accent: 'bg-[#fff0dc]' },
     { key: 'stay' as const, title: 'ホテル・資料', description: '宿泊時の注意と共有リンク', mark: '04', accent: 'bg-[#fbe9e9]' },
   ];
 
@@ -420,9 +544,10 @@ export default function OkinawaStudyTourPage() {
             <div>
               <p className="text-[10px] font-black tracking-[.2em] text-[#0b8585]">PREPARATION MENU</p>
               <h2 className="mt-1 text-xl font-black text-[#17494d]">出発準備</h2>
-              <div role="tablist" aria-label="出発準備の項目" className="mt-3 grid grid-cols-3 gap-2 rounded-2xl border border-[#dce7dc] bg-white p-2 shadow-sm">
+              <div role="tablist" aria-label="出発準備の項目" className="mt-3 grid grid-cols-2 gap-2 rounded-2xl border border-[#dce7dc] bg-white p-2 shadow-sm sm:grid-cols-4">
                 {[
                   {key:'checklist' as const,label:'持ち物'},
+                  {key:'outfit' as const,label:'服装'},
                   {key:'flight' as const,label:'航空便'},
                   {key:'baggage' as const,label:'空港・手荷物'},
                 ].map((item) => (
@@ -430,6 +555,97 @@ export default function OkinawaStudyTourPage() {
                 ))}
               </div>
             </div>
+            {prepareSection === 'outfit' && (
+              <section className="rounded-3xl border border-[#dce9e1] bg-[#f7fbf6] p-4 shadow-sm sm:p-5">
+                <p className="text-xs font-black tracking-[.18em] text-[#087e83]">ISLAND OUTFIT GUIDE</p>
+                <h2 className="mt-1 text-xl font-black text-[#17494d]">服装ガイド</h2>
+                <p className="mt-1 text-sm leading-6 text-[#617a78]">旅行日の天気・気温・風に合わせて、おすすめの服装を表示します。日付を選んで確認してください。</p>
+
+                <div className="mt-4 grid grid-cols-4 gap-2" role="group" aria-label="服装を確認する日">
+                  {ST_DAYS.map((item) => (
+                    <button
+                      key={item.date}
+                      type="button"
+                      aria-pressed={outfitDayKey === item.date}
+                      aria-label={`${item.date.slice(5).replace('-', '/')} DAY ${item.day}の予報を選択`}
+                      onClick={() => setOutfitDayKey(item.date)}
+                      className={'min-h-14 rounded-xl border px-1 py-2 text-center transition ' + (outfitDayKey === item.date ? 'border-[#0b7780] bg-[#0b7780] text-white shadow-sm' : 'border-[#dce7dc] bg-white text-[#47676a] hover:bg-[#e6f0e8]')}
+                    >
+                      <span className="block text-sm font-black">{item.date.slice(5).replace('-', '/')}</span>
+                      <span className="mt-0.5 block text-[10px] font-bold">DAY {item.day}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {weatherLoading && <p className="mt-3 rounded-xl bg-[#eaf3ed] p-3 text-sm text-[#536f72]">沖縄の予報を取得しています。予報が届くと、おすすめも自動で切り替わります。</p>}
+                {!weatherLoading && outfitForecast && (
+                  <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-[#dce7dc] bg-white p-3">
+                    <WeatherIcon icon={weatherIconName(outfitForecast.weatherCode)} className="h-12 w-12" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-[#71888a]">12/{outfitDayKey.slice(8, 10)}・那覇周辺の予報</p>
+                      <p className="text-sm font-black text-[#17494d]">{outfitForecast.description}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-lg font-black text-[#17494d]">{formatTemperature(outfitForecast.highC)} <span className="text-xs font-medium text-[#71888a]">/ {formatTemperature(outfitForecast.lowC)}</span></p>
+                      <p className="text-[10px] text-[#71888a]">最高 / 最低</p>
+                    </div>
+                    <div className="w-full border-t border-[#edf1e9] pt-2 text-xs text-[#617a78] sm:flex sm:justify-between">
+                      <span>降水確率 最大 {outfitForecast.precipitationProbabilityMax === null ? '—' : outfitForecast.precipitationProbabilityMax + '%'}</span>
+                      <span>最大風速 {outfitForecast.windMaxKmh === null ? '—' : Math.round(outfitForecast.windMaxKmh) + ' km/h'}</span>
+                    </div>
+                  </div>
+                )}
+                {!weatherLoading && !outfitForecast && (
+                  <p className="mt-3 rounded-xl bg-[#fff4d8] p-3 text-sm leading-6 text-[#8b5d1f]">この日の予報を取得できませんでした。下の3つの服装例を参考にし、出発前に最新の天気を確認してください。</p>
+                )}
+
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-[#0b7780] px-3 py-1 text-[11px] font-black text-white">この日のおすすめ</span>
+                  <span className="text-sm font-bold text-[#17494d]">{outfitOptions.find((item) => item.key === recommendedOutfit)?.title}</span>
+                </div>
+                <p className="mt-1 text-xs leading-5 text-[#71888a]">
+                  {!outfitForecast
+                    ? '予報が未取得のため、基本の服装例を表示しています。'
+                    : outfitHasRain
+                      ? '雨の予報をもとに、濡れにくい服装と雨具をおすすめしています。'
+                      : outfitNeedsLayer
+                        ? '最低気温または風速をもとに、薄手の羽織りをおすすめしています。'
+                        : '気温と風の予報をもとに、軽く動きやすい服装をおすすめしています。'}
+                </p>
+
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  {outfitOptions.map((option) => {
+                    const recommended = recommendedOutfit === option.key;
+                    return (
+                      <article
+                        key={option.key}
+                        data-outfit={option.key}
+                        data-recommended={recommended ? 'true' : 'false'}
+                        className={'overflow-hidden rounded-2xl border bg-white transition ' + (recommended ? 'border-[#0b7780] ring-2 ring-[#0b7780]/15 shadow-md' : 'border-[#dce7dc]')}
+                      >
+                        <div className={recommended ? 'bg-[#e1f1ec] px-3 pt-3' : 'bg-[#edf4ec] px-3 pt-3'}>
+                          <OutfitIllustration variant={option.key} />
+                        </div>
+                        <div className="p-3">
+                          {recommended && <span className="inline-flex rounded-full bg-[#d7eee5] px-2 py-1 text-[10px] font-black text-[#17686c]">この日のおすすめ</span>}
+                          <h3 className="mt-2 text-sm font-black leading-5 text-[#17494d]">{option.title}</h3>
+                          <p className="mt-1 text-xs leading-5 text-[#617a78]">{option.description}</p>
+                          <ul className="mt-2 space-y-1.5">
+                            {option.pieces.map((piece) => <li key={piece} className="flex gap-1.5 text-xs leading-5 text-[#294d50]"><span className="font-black text-[#0b8585]">✓</span><span>{piece}</span></li>)}
+                          </ul>
+                          <p className="mt-3 border-t border-[#edf1e9] pt-2 text-[11px] leading-5 text-[#71888a]">{option.note}</p>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-4 rounded-2xl bg-[#e8f2e7] p-3">
+                  <p className="text-xs font-black text-[#276756]">TRAVEL TIP</p>
+                  <p className="mt-1 text-xs leading-5 text-[#42665d]">見学や移動でたくさん歩くため、履き慣れたスニーカーがおすすめ。気温が高めでも、朝夕や海沿いで風を感じることがあるので、薄手の羽織りを1枚用意しておくと安心です。予報は更新されるため、出発前にも確認してください。</p>
+                </div>
+              </section>
+            )}
             {prepareSection === 'checklist' && (<section id="preparation" className="rounded-3xl border border-[#dce9e1] bg-[#f7fbf6] p-4 sm:p-5">
                       <p className="text-xs font-bold tracking-[.18em] text-[#087e83]">BEFORE DEPARTURE</p>
                       <h2 className="mt-1 text-xl font-black">出発前の準備・持ち物</h2>
