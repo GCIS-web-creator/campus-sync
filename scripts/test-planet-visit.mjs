@@ -32,7 +32,7 @@ test('the database charges the same price and requires the same stage as the scr
   assert.ok(sql.includes('civilization_stage < ' + VISIT_MIN_STAGE));
   assert.ok(sql.includes('not v_target.is_public'));
   assert.ok(sql.includes('alter column is_public set default false'), 'new planets remain private until their owner opts in');
-  assert.ok(!/update\\s+public\\.campus_planets\\s+set\\s+is_public\\s*=\\s*true/i.test(sql), 'migration must not publish existing planets in bulk');
+  assert.ok(!/update\s+public\.campus_planets\s+set\s+is_public\s*=\s*true/i.test(sql), 'migration must not publish existing planets in bulk');
 });
 
 test('the visit API never reads real names', () => {
