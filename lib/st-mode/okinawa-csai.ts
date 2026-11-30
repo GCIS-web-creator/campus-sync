@@ -1,0 +1,632 @@
+import {
+  OKINAWA_ST_MODE,
+  ST_CHECKLIST,
+  ST_DAYS,
+  ST_DAY_ONE_GROUP_SCHEDULES,
+  ST_DAY_TWO_COURSES,
+  ST_HOTEL_RULES,
+  ST_PRETRIP_GUIDANCE,
+  ST_TRIP_LINK_COLLECTION,
+} from './okinawa-st';
+
+export type OkinawaCsaiQuickReply = { label: string; text: string };
+export type OkinawaCsaiReply = { text: string; quickReplies: OkinawaCsaiQuickReply[] };
+
+type ForecastDay = {
+  date: string;
+  weatherCode: number;
+  highC: number | null;
+  lowC: number | null;
+  precipitationProbabilityMax: number | null;
+  precipitationTotalMm: number;
+  windMaxKmh: number | null;
+};
+
+const RESOURCES = {
+  jalBaggage: 'https://www.jal.co.jp/jp/ja/dom/baggage/limit/',
+  jalBattery: 'https://www.jal.co.jp/jp/ja/info/2026/other/260330/',
+  nahaFlights: 'https://www.naha-airport.co.jp/flight/today/',
+  jmaWarnings: 'https://www.jma.go.jp/bosai/warning/',
+  jmaOkinawa: 'https://www.data.jma.go.jp/okinawa/',
+  emergency: 'https://www.okinawastory.jp/about/knowledge/emergency_contact',
+  yuiRail: 'https://www.yui-rail.co.jp/',
+  materials: ST_TRIP_LINK_COLLECTION.url,
+} as const;
+
+const QUICK_REPLIES: OkinawaCsaiQuickReply[] = [
+  { label: '今日・明日の予定', text: 'CSAI 沖縄 今日の予定' },
+  { label: '4日間の行程', text: 'CSAI 沖縄 4日間の予定' },
+  { label: '天気・服装', text: 'CSAI 沖縄 天気と服装' },
+  { label: '持ち物・飛行機', text: 'CSAI 沖縄 持ち物と飛行機' },
+  { label: '号車別体験', text: 'CSAI 沖縄 2日目の号車別体験' },
+  { label: 'ホテル・食事', text: 'CSAI 沖縄 ホテルと食事' },
+  { label: '体調・緊急時', text: 'CSAI 沖縄 体調不良や緊急時' },
+  { label: '沖縄の豆知識', text: 'CSAI 沖縄 沖縄の文化と名物' },
+];
+
+const RESOURCE_TEXT = [
+  '公式情報',
+  '・気象庁（警報・注意報）：' + RESOURCES.jmaWarnings,
+  '・沖縄気象台（沖縄の防災・天気）：' + RESOURCES.jmaOkinawa,
+  '・那覇空港（当日の発着案内）：' + RESOURCES.nahaFlights,
+  '・JAL（手荷物の制限）：' + RESOURCES.jalBaggage,
+  '・JAL（モバイルバッテリーの2026年ルール）：' + RESOURCES.jalBattery,
+  '・沖縄の緊急連絡先：' + RESOURCES.emergency,
+].join('\n');
+
+function normalize(value: string): string {
+  return value.normalize('NFKC').replace(/[\s　]+/gu, '').toLowerCase();
+}
+
+function tokyoDateKey(now: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tokyo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return String(values.year) + '-' + String(values.month) + '-' + String(values.day);
+}
+
+function addDays(dateKey: string, days: number): string {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+function shortDate(dateKey: string): string {
+  const [, month, day] = dateKey.split('-').map(Number);
+  return month + '月' + day + '日';
+}
+
+function getExplicitDate(question: string): string | null {
+  const normalized = question.normalize('NFKC');
+  const match = normalized.match(/(?:2026[\/.-])?(12|12月)[\/.-]?(0?[4-7])日?/);
+  if (!match) return null;
+  const day = Number(match[2]);
+  return day >= 4 && day <= 7 ? '2026-12-' + String(day).padStart(2, '0') : null;
+}
+
+function getTripDay(question: string, now: Date) {
+  const explicit = getExplicitDate(question);
+  if (explicit) return ST_DAYS.find(day => day.date === explicit) ?? null;
+
+  const q = normalize(question);
+  const current = tokyoDateKey(now);
+  if (/4日目|四日目|最終日|帰京|国際通り|道の駅かでな/.test(q)) return ST_DAYS[3];
+  if (/3日目|三日目|タクシー|研修道場|58期生大会/.test(q)) return ST_DAYS[2];
+  if (/2日目|二日目|美ら海|もとぶ元気村|リバートレッキング|ニライカナイ|号車/.test(q)) return ST_DAYS[1];
+  if (/1日目|初日|ひめゆり|平和祈念|jal909/.test(q)) return ST_DAYS[0];
+
+  if (/明後日|あさって/.test(q)) {
+    return ST_DAYS.find(day => day.date === addDays(current, 2)) ?? null;
+  }
+  if (/明日|あした|あす|翌日/.test(q)) {
+    return ST_DAYS.find(day => day.date === addDays(current, 1)) ?? null;
+  }
+  if (/今日|本日|現在|いま/.test(q)) {
+    return ST_DAYS.find(day => day.date === current) ?? null;
+  }
+  return ST_DAYS.find(day => day.date >= current) ?? ST_DAYS[0];
+}
+
+function buildMenu(): OkinawaCsaiReply {
+  return {
+    text: [
+      '🌺 CSAI 沖縄モードを起動しました。',
+      '',
+      '修学旅行中に必要な情報を、行程表と学校の案内を優先して答えます。',
+      '',
+      '【案内できること】',
+      '・4日間の予定、集合・出発・帰着時刻',
+      '・飛行機、空港、荷物、機内ルール',
+      '・号車別の体験学習と必要な準備',
+      '・ホテル、食事、部屋会議、点呼',
+      '・沖縄の天気、服装、雨・風への備え',
+      '・体調不良、災害、迷子、忘れ物への対応',
+      '・沖縄の食べ物、文化、平和学習のマナー',
+      '',
+      '個人のタクシー行程や班別ルートは、誤案内防止のため推測しません。先生が確認した行程表を優先します。',
+      '',
+      '質問例：「CSAI 沖縄 4日目の集合時刻」「CSAI 沖縄 4号車の予定」「CSAI 沖縄 雨の日の持ち物」',
+    ].join('\n'),
+    quickReplies: QUICK_REPLIES,
+  };
+}
+
+function buildDayAnswer(day: (typeof ST_DAYS)[number], question: string): OkinawaCsaiReply {
+  const lines = [
+    '🗓️ ' + day.day + '日目｜' + shortDate(day.date) + '（' + day.title + '）',
+    day.subtitle,
+    '宿泊：' + day.hotel,
+    '',
+    ...day.items.map(item => (item.time ? '【' + item.time + '】' : '【時間未指定】') + item.title + (item.details ? '\n' + item.details : '')),
+  ];
+
+  if (day.day === 1 && /7組|8組|班別|夕食|ひめゆり|平和祈念/.test(question)) {
+    const requestedClass = /8組/.test(question) ? '8組' : /7組/.test(question) ? '7組' : '';
+    const groups = requestedClass
+      ? ST_DAY_ONE_GROUP_SCHEDULES.filter(group => group.group === requestedClass)
+      : ST_DAY_ONE_GROUP_SCHEDULES;
+    lines.push('', '【7・8組の共通行程内の順番】');
+    for (const group of groups) {
+      lines.push('', group.group + '｜' + group.groupLabel);
+      for (const item of group.items) {
+        lines.push('・' + item.time + ' ' + item.title + (item.details ? '：' + item.details : ''));
+      }
+    }
+  }
+
+  if (day.day === 2) {
+    lines.push('', '【号車別の体験コース】');
+    const carMatch = normalize(question).match(/([1-8])号車/);
+    const car = carMatch ? Number(carMatch[1]) : null;
+    const selected = car
+      ? ST_DAY_TWO_COURSES.filter(course => {
+          const range = course.vehicles.match(/(\d+)〜(\d+)/);
+          return range ? car >= Number(range[1]) && car <= Number(range[2]) : false;
+        })
+      : ST_DAY_TWO_COURSES;
+    for (const course of selected) {
+      lines.push('', '■ ' + course.vehicles + '｜' + course.title);
+      lines.push(...course.items.map(item => '・' + item));
+      lines.push(...course.notes.map(note => '注意：' + note));
+    }
+    if (!car) lines.push('', '自分の号車が分からない場合は、しおり・学校の名簿で確認してください。');
+  }
+
+  if (day.day === 3) {
+    lines.push(
+      '',
+      '【タクシー班別研修について】',
+      '12:30〜17:00の班別研修は、提出済みで担任の先生が確認した自分の行程表どおりに行動します。',
+      '個人・班ごとの訪問先や順番は、この共通案内には含まれていません。私から推測して案内することはできません。',
+    );
+  }
+
+  if (day.day === 4) {
+    lines.push(
+      '',
+      '【国際通りの班別自主研修について】',
+      '班別研修は学校が認めた班の行程・集合ルールに従ってください。個別の店回りルートは案内していません。',
+    );
+  }
+
+  return {
+    text: lines.join('\n').slice(0, 4400),
+    quickReplies: [
+      { label: '天気・服装', text: 'CSAI 沖縄 天気と服装' },
+      { label: '持ち物', text: 'CSAI 沖縄 持ち物' },
+      { label: 'ホテル', text: 'CSAI 沖縄 ホテルのルール' },
+      { label: '集合・移動', text: 'CSAI 沖縄 集合時刻と移動' },
+    ],
+  };
+}
+
+function buildPackingAnswer(): OkinawaCsaiReply {
+  const lines = [
+    '🎒 修学旅行の持ち物・準備',
+    '',
+    ...ST_PRETRIP_GUIDANCE.map(item => '■ ' + item.title + '\n' + item.detail),
+    '',
+    '【出発時のチェックリスト】',
+    ...ST_CHECKLIST.outbound.map(item => '□ ' + item),
+    '',
+    '【飛行機・荷物の注意】',
+    ...ST_CHECKLIST.airSafety.map(item => '・' + item),
+    '',
+    '学校のしおりに記載された規則を最優先してください。航空会社の最新ルールも出発前に確認してください。',
+    RESOURCE_TEXT,
+  ];
+  return {
+    text: lines.join('\n').slice(0, 4400),
+    quickReplies: [
+      { label: 'モバイルバッテリー', text: 'CSAI 沖縄 モバイルバッテリーのルール' },
+      { label: '2日目の体験持ち物', text: 'CSAI 沖縄 2日目の体験の持ち物' },
+      { label: '天気・服装', text: 'CSAI 沖縄 天気と服装' },
+    ],
+  };
+}
+
+function buildHotelAnswer(): OkinawaCsaiReply {
+  const hotelLines = ST_DAYS.map(day => day.day + '日目：' + day.hotel);
+  return {
+    text: [
+      '🏨 ホテル・宿泊の案内',
+      '',
+      ...hotelLines,
+      '',
+      '【学校からのホテルルール】',
+      ...ST_HOTEL_RULES.map(rule => '・' + rule),
+      '',
+      '【特に大切なこと】',
+      '・ホテルからの外出は禁止です。コンビニにも行かないでください。',
+      '・点呼後は部屋を出ず、内鍵はかけないでください。',
+      '・忘れ物や設備の困りごとは、先生またはホテルスタッフに相談してください。',
+      '',
+      '【食事について】',
+      '1日目は7組が18:30、8組が19:30の夕食です。3日目は7・8組が18:00入場です。2日目の夕食はクラス別時刻をしおりで確認してください。',
+      'アレルギーや食べられないものがある場合は、食べる前に先生・ホテルスタッフへ直接確認してください。',
+    ].join('\n'),
+    quickReplies: [
+      { label: '今日の予定', text: 'CSAI 沖縄 今日の予定' },
+      { label: '食事', text: 'CSAI 沖縄 食事の時間' },
+      { label: '忘れ物', text: 'CSAI 沖縄 忘れ物をした' },
+    ],
+  };
+}
+
+function buildFlightAnswer(): OkinawaCsaiReply {
+  return {
+    text: [
+      '✈️ 飛行機・空港の案内',
+      '',
+      '【往路｜12月4日】',
+      '・8:00 羽田空港 第1ターミナル B1「太陽の塔」前集合',
+      '・8:15ごろから保安検査・搭乗口へ移動',
+      '・JAL909便 9:40 羽田発 → 12:40 那覇着',
+      '',
+      '【復路｜12月7日】',
+      '・14:20を目安に那覇空港3階出発ロビーへ集合',
+      '・14:30 点呼完了',
+      '・JAL914便 15:45 那覇発 → 18:00 羽田着予定',
+      '',
+      '【空港で気を付けること】',
+      '・搭乗券に書かれた自分の座席に座ってください。',
+      '・保安検査や集合は先生・添乗員の案内に従い、単独で別行動しないでください。',
+      '・到着時や降機時は、座席周辺と荷物棚の忘れ物を確認してください。',
+      '・便の時刻や搭乗口は変更されることがあります。空港・航空会社の当日表示と先生の指示を優先してください。',
+      '',
+      '那覇空港の当日フライト情報：' + RESOURCES.nahaFlights,
+      'JALの手荷物ルール：' + RESOURCES.jalBaggage,
+    ].join('\n'),
+    quickReplies: [
+      { label: '持ち物・荷物', text: 'CSAI 沖縄 持ち物と飛行機' },
+      { label: 'モバイルバッテリー', text: 'CSAI 沖縄 モバイルバッテリーのルール' },
+      { label: '帰りの集合', text: 'CSAI 沖縄 12月7日の集合時刻' },
+    ],
+  };
+}
+
+async function fetchTripForecast(): Promise<ForecastDay[] | null> {
+  const url = new URL('https://api.open-meteo.com/v1/forecast');
+  url.search = new URLSearchParams({
+    latitude: '26.2124',
+    longitude: '127.6809',
+    timezone: 'Asia/Tokyo',
+    forecast_days: '16',
+    daily: [
+      'weather_code',
+      'temperature_2m_max',
+      'temperature_2m_min',
+      'precipitation_probability_max',
+      'precipitation_sum',
+      'wind_speed_10m_max',
+    ].join(','),
+  }).toString();
+
+  try {
+    const response = await fetch(url, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!response.ok) return null;
+    const payload = await response.json() as { daily?: Record<string, unknown> };
+    const daily = payload.daily || {};
+    const dates = Array.isArray(daily.time) ? daily.time.map(String) : [];
+    const valueAt = (key: string, index: number): number | null => {
+      const values = daily[key];
+      const value = Array.isArray(values) ? values[index] : null;
+      return typeof value === 'number' && Number.isFinite(value) ? value : null;
+    };
+
+    return ST_DAYS.flatMap(day => {
+      const index = dates.indexOf(day.date);
+      if (index < 0) return [];
+      return [{
+        date: day.date,
+        weatherCode: valueAt('weather_code', index) ?? 3,
+        highC: valueAt('temperature_2m_max', index),
+        lowC: valueAt('temperature_2m_min', index),
+        precipitationProbabilityMax: valueAt('precipitation_probability_max', index),
+        precipitationTotalMm: valueAt('precipitation_sum', index) ?? 0,
+        windMaxKmh: valueAt('wind_speed_10m_max', index),
+      }];
+    });
+  } catch {
+    return null;
+  }
+}
+
+function weatherLabel(code: number): string {
+  if (code === 0) return '快晴';
+  if (code <= 2) return '晴れ・くもり';
+  if (code === 3) return 'くもり';
+  if (code === 45 || code === 48) return '霧';
+  if (code >= 51 && code <= 67) return '雨';
+  if (code >= 80 && code <= 82) return 'にわか雨';
+  if (code >= 95) return '雷雨';
+  return '天気情報';
+}
+
+async function buildWeatherAnswer(question: string, now: Date): Promise<OkinawaCsaiReply> {
+  const forecast = await fetchTripForecast();
+  if (!forecast?.length) {
+    return {
+      text: '沖縄の旅行日予報を今は取得できませんでした。最新の気象警報・注意報は気象庁で確認し、当日の活動可否や服装は先生・ガイドの案内を優先してください。\n' + RESOURCE_TEXT,
+      quickReplies: [{ label: '4日間の行程', text: 'CSAI 沖縄 4日間の予定' }],
+    };
+  }
+
+  const day = getTripDay(question, now);
+  const selected = day ? forecast.filter(item => item.date === day.date) : forecast;
+  const lines = [
+    '🌤️ 沖縄の旅行日天気予報',
+    '地点：那覇市周辺の予報です。北部・海沿いなど場所によって実際の天気は異なります。',
+    '取得時刻：' + new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) + '（日本時間）',
+    '',
+    ...selected.map(item => [
+      '■ ' + shortDate(item.date) + '｜' + weatherLabel(item.weatherCode),
+      '最高 ' + (item.highC === null ? '—' : Math.round(item.highC) + '℃')
+        + '／最低 ' + (item.lowC === null ? '—' : Math.round(item.lowC) + '℃'),
+      '降水確率 ' + (item.precipitationProbabilityMax === null ? '—' : Math.round(item.precipitationProbabilityMax) + '%')
+        + '／降水量 ' + item.precipitationTotalMm.toFixed(1) + 'mm',
+      '最大風速 ' + (item.windMaxKmh === null ? '—' : Math.round(item.windMaxKmh) + 'km/h'),
+    ].join('\n')),
+    '',
+    '服装の目安：薄手の上着、雨具、歩きやすく滑りにくい靴を準備。川や屋外体験は、コース指定の靴・着替え・タオルを優先してください。',
+    '予報は変わります。警報・注意報や台風情報は気象庁、活動を実施するかどうかは先生・ガイドの最新案内を確認してください。',
+    '気象庁：' + RESOURCES.jmaWarnings,
+  ];
+  return {
+    text: lines.join('\n').slice(0, 4300),
+    quickReplies: [
+      { label: '持ち物・服装', text: 'CSAI 沖縄 持ち物と服装' },
+      { label: '2日目の体験', text: 'CSAI 沖縄 2日目の体験学習' },
+      { label: '雨・台風のとき', text: 'CSAI 沖縄 雨や台風のとき' },
+    ],
+  };
+}
+
+function buildEmergencyAnswer(): OkinawaCsaiReply {
+  return {
+    text: [
+      '🆘 体調不良・事故・災害のとき',
+      '',
+      '【まず行うこと】',
+      '1. 近くの先生・添乗員・ガイド・ホテルスタッフにすぐ伝える。',
+      '2. その場で勝手に移動せず、安全な場所で指示を待つ。班から離れない。',
+      '3. 緊急の危険があり、大人の助けをすぐ得られないときは、状況に応じて緊急通報する。',
+      '',
+      '【緊急通報】',
+      '・119：救急車・消防',
+      '・110：事件・事故・警察',
+      '・118：海の事故・海上保安庁',
+      '',
+      '【地震・津波・台風・大雨】',
+      '・先生や施設スタッフの案内に従い、海岸・川・崖など危険な場所へ近づかない。',
+      '・津波のおそれがあるときは、海岸に様子を見に行かず、先生・自治体の避難指示に従って高い安全な場所へ。',
+      '・警報や活動変更は、気象庁と先生・ガイドの最新情報を確認する。',
+      '',
+      '沖縄県の緊急連絡先：' + RESOURCES.emergency,
+      '気象庁：' + RESOURCES.jmaWarnings,
+      '',
+      '薬の量や飲み方は自己判断で変えず、保護者・先生から指示された方法に従ってください。',
+    ].join('\n'),
+    quickReplies: [
+      { label: 'ホテルのルール', text: 'CSAI 沖縄 ホテルのルール' },
+      { label: '忘れ物・紛失', text: 'CSAI 沖縄 忘れ物をした' },
+      { label: '今日の予定', text: 'CSAI 沖縄 今日の予定' },
+    ],
+  };
+}
+
+function buildMealAnswer(question: string, now: Date): OkinawaCsaiReply {
+  const day = getTripDay(question, now);
+  if (day) {
+    const mealItems = day.items.filter(item => /朝食|昼食|昼ご飯|昼食|夕食|機内弁当/.test(item.title + ' ' + (item.details || '')));
+    return {
+      text: [
+        '🍽️ ' + day.day + '日目の食事',
+        '',
+        ...(mealItems.length ? mealItems.map(item => (item.time ? '【' + item.time + '】' : '') + item.title + (item.details ? '\n' + item.details : '')) : ['行程表には食事時間の詳細がありません。しおり・先生の案内を確認してください。']),
+        '',
+        '食物アレルギーや食べられないものがある場合は、食べる前に先生・ホテル・食事会場のスタッフへ直接確認してください。AIの回答だけで食べてよいと判断しないでください。',
+        '3日目・4日目の昼食代と交通費は各自で準備する案内ですが、必要な金額は学校・家庭で確認してください。',
+      ].join('\n'),
+      quickReplies: [{ label: '今日の行程', text: 'CSAI 沖縄 今日の予定' }, { label: 'お金', text: 'CSAI 沖縄 お金はいくら必要' }],
+    };
+  }
+  return {
+    text: [
+      '食事の時間は日によって異なります。',
+      '1日目：機内弁当、夕食は7組18:30・8組19:30。',
+      '2日目：号車別に昼食時間・場所が異なります。夕食はクラス別時刻をしおりで確認。',
+      '3日目：昼食は各自、7・8組の夕食は18:00入場。',
+      '4日目：国際通りで班別研修中に昼食各自。14:20那覇空港集合を忘れないでください。',
+      '',
+      'アレルギーは、食べる前に先生・会場スタッフへ確認してください。',
+    ].join('\n'),
+    quickReplies: [{ label: '1日目', text: 'CSAI 沖縄 1日目の食事' }, { label: '2日目', text: 'CSAI 沖縄 2日目の食事' }, { label: '3日目', text: 'CSAI 沖縄 3日目の食事' }, { label: '4日目', text: 'CSAI 沖縄 4日目の食事' }],
+  };
+}
+
+function buildActivityAnswer(question: string): OkinawaCsaiReply {
+  const q = normalize(question);
+  if (/かわ|川|リバー|トレッキング/.test(q)) {
+    return {
+      text: [
+        '🌿 清流リバートレッキング（4号車）',
+        '・9:30〜12:30の予定です。',
+        '・つま先とかかとを覆う、濡れてもよい靴を準備します。ビーチサンダルは不可。',
+        '・濡れてもよい服、着替え、替えの靴下を準備します。',
+        '・川は滑りやすいため、ガイドの指示に従い、指定された範囲から出ないでください。',
+        '・雷や天候による変更は、現地スタッフと先生の判断に従ってください。',
+      ].join('\n'),
+      quickReplies: [{ label: '天気・服装', text: 'CSAI 沖縄 天気と服装' }, { label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
+    };
+  }
+  if (/美ら海|水族館/.test(q)) {
+    return {
+      text: '🐠 美ら海水族館は2日目の号車別コースに組み込まれています。1〜3号車は午前、4号車は午後、5〜8号車も午後の予定です。集合場所・集合時刻に遅れないよう、バスを降りた場所と先生・ガイドの指示を確認してください。',
+      quickReplies: [{ label: '2日目の号車別予定', text: 'CSAI 沖縄 2日目の号車別体験' }],
+    };
+  }
+  if (/もとぶ元気村/.test(q)) {
+    const course = ST_DAY_TWO_COURSES.find(item => item.title === 'もとぶ元気村');
+    return {
+      text: ['1〜3号車の予定です。', ...(course?.items || []).map(item => '・' + item), '', ...(course?.notes || []).map(item => '注意：' + item)].join('\n'),
+      quickReplies: [{ label: '天気・服装', text: 'CSAI 沖縄 天気と服装' }],
+    };
+  }
+  if (/ニライカナイ/.test(q)) {
+    const course = ST_DAY_TWO_COURSES.find(item => item.title === 'ニライカナイ');
+    return {
+      text: ['5〜8号車の予定です。', ...(course?.items || []).map(item => '・' + item), '', ...(course?.notes || []).map(item => '注意：' + item)].join('\n'),
+      quickReplies: [{ label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
+    };
+  }
+  return {
+    text: '体験学習は号車ごとに内容・時間が異なります。自分の号車を学校のしおりや名簿で確認してください。号車を教えてくれれば、公開されている共通コースの時間を整理します。個人の名簿や割当は推測しません。',
+    quickReplies: [{ label: '号車別コース', text: 'CSAI 沖縄 2日目の号車別体験' }],
+  };
+}
+
+function buildSafetyEtiquetteAnswer(): OkinawaCsaiReply {
+  return {
+    text: [
+      '🌺 沖縄での行動・マナーのポイント',
+      '',
+      '・ひめゆり平和祈念資料館や平和祈念公園では、学校の平和学習の案内に沿って静かに見学し、展示や祈りの場を尊重してください。',
+      '・写真撮影は場所ごとの掲示と先生の指示を守ってください。学校行事中のSNS投稿は禁止されています。',
+      '・体験学習中は、携帯電話・スマートフォン・カメラを持参しない指定のコースがあります。コースの指示を優先してください。',
+      '・海・川・崖・道路では、先生やガイドから離れず、指定された場所・時間・ルールを守ってください。',
+      '・沖縄そば、ゴーヤーチャンプルー、タコライス、紅いも菓子などがよく知られています。食物アレルギーがある場合は食べる前に必ずスタッフへ確認してください。',
+      '・買い物や自由行動は、学校が認めた時間と班のルール内で行ってください。ホテルからの外出は禁止です。',
+    ].join('\n'),
+    quickReplies: [{ label: '食事', text: 'CSAI 沖縄 食事の時間' }, { label: 'ホテルのルール', text: 'CSAI 沖縄 ホテルのルール' }, { label: '今日の予定', text: 'CSAI 沖縄 今日の予定' }],
+  };
+}
+
+function buildMoneyAnswer(): OkinawaCsaiReply {
+  return {
+    text: [
+      '💴 お金の準備',
+      '',
+      '学校の案内では、羽田空港までの往復交通費、3日目・4日目の昼食代と交通費、お小遣いを準備します。お小遣いは高額にならないように、という指定です。',
+      '必要な金額や支払い方法は個人の出発地・班の行程によって異なるため、AIから金額を決めつけません。家庭と先生に確認してください。',
+      '',
+      '紛失防止のため、財布は普段から決めた場所にしまい、使う分だけ取り出してください。',
+    ].join('\n'),
+    quickReplies: [{ label: '4日目の予定', text: 'CSAI 沖縄 4日目の予定' }, { label: '食事の時間', text: 'CSAI 沖縄 食事の時間' }],
+  };
+}
+
+function buildTransportAnswer(question: string, now: Date): OkinawaCsaiReply {
+  const q = normalize(question);
+  if (/迷子|はぐれ|はぐれた|集合に遅れ|遅刻|バスに乗り遅れ/.test(q)) {
+    return {
+      text: [
+        '📍 班やバスから離れてしまったとき',
+        '',
+        '・走り回って探さず、近くの安全な施設スタッフ・駅員・空港係員に助けを求めてください。',
+        '・すぐに先生・添乗員・ガイドへ連絡してください。最後に確認できた場所と目印を伝えます。',
+        '・知らない人の車に乗ったり、別の場所へついて行ったりしないでください。',
+        '・差し迫った危険がある場合は110または119へ。海の事故は118です。',
+      ].join('\n'),
+      quickReplies: [{ label: '緊急時', text: 'CSAI 沖縄 体調不良や緊急時' }],
+    };
+  }
+
+  const day = getTripDay(question, now);
+  return {
+    text: [
+      '🚌 沖縄での移動について',
+      ...(day ? ['', day.day + '日目の共通移動予定：', ...day.items.filter(item => /発|着|出発|集合|空港|バス|タクシー/.test(item.title + ' ' + (item.details || ''))).map(item => '・' + (item.time ? item.time + ' ' : '') + item.title)] : []),
+      '',
+      'この旅行は貸切バスや、学校が確認した班別行程に沿って移動します。個人で別の交通手段へ変更したり、班から離れて移動したりしないでください。',
+      '一般の運行情報が必要な場合は、公式サイトで確認できます。',
+      '那覇空港：' + RESOURCES.nahaFlights,
+      'ゆいレール：' + RESOURCES.yuiRail,
+      '',
+      '班別タクシーの訪問先・経路は、担任確認済みの自分の行程表を使ってください。ここでは個別ルートを推測しません。',
+    ].join('\n'),
+    quickReplies: [{ label: '今日の行程', text: 'CSAI 沖縄 今日の予定' }, { label: '迷子・遅刻', text: 'CSAI 沖縄 班とはぐれた' }],
+  };
+}
+
+function buildLostItemAnswer(): OkinawaCsaiReply {
+  return {
+    text: [
+      '🔎 忘れ物・紛失したとき',
+      '',
+      '・まず先生・添乗員・ガイドへすぐに伝えてください。',
+      '・バスを降りた直後なら、勝手にバスへ戻らず先生・乗務員に確認してください。',
+      '・ホテル内なら先生またはフロントに相談してください。',
+      '・空港・施設なら、先生と一緒に案内所や施設スタッフへ確認してください。',
+      '・財布、スマートフォン、生徒証など大切な物をなくした場合も、まず先生に伝えてください。',
+    ].join('\n'),
+    quickReplies: [{ label: '緊急時', text: 'CSAI 沖縄 体調不良や緊急時' }, { label: '今日の予定', text: 'CSAI 沖縄 今日の予定' }],
+  };
+}
+
+function wantsOkinawaMode(question: string): boolean {
+  const q = normalize(question);
+  return /沖縄|修学旅行|STモード|那覇|美ら海|ひめゆり|国際通り|研修道場|JAL909|JAL914|南西観光ホテル|ロイヤルビューホテル美ら海|ホテルマハイナ|もとぶ元気村|ニライカナイ/.test(q);
+}
+
+export async function getOkinawaCsaiReply(question: string, now = new Date()): Promise<OkinawaCsaiReply | null> {
+  if (!wantsOkinawaMode(question)) return null;
+  const q = normalize(question);
+  if (!q || /沖縄モード|モード起動|沖縄のこと教えて|沖縄で必要|何が必要|できること|案内して|全部教えて/.test(q) && q.length <= 30) {
+    return buildMenu();
+  }
+
+  if (/体調|具合|気分が悪い|熱|熱中症|けが|怪我|事故|救急|病院|緊急|地震|津波|台風|大雨|雷|災害|避難/.test(q)) {
+    return buildEmergencyAnswer();
+  }
+  if (/天気|気温|雨|降水|風速|服装|上着|傘|台風|予報/.test(q)) {
+    return buildWeatherAnswer(question, now);
+  }
+  if (/飛行機|航空|空港|搭乗|jal909|jal914|保安検査|搭乗口|手荷物/.test(q)) {
+    if (/バッテリー|充電|モバイル/.test(q)) {
+      return {
+        text: [
+          '🔋 モバイルバッテリーについて',
+          '',
+          '学校のしおりでは「モバイルバッテリーは手荷物のみ」と指定されています。預ける大きな荷物には入れず、学校の指示に従ってください。',
+          'JALは2026年4月24日以降、機内持ち込み個数・容量・機内での充電に関するルールを変更しています。一般ルールでは1人2個まで・160Wh以下、機内での本体充電とバッテリーからの機器充電をしないこと、頭上の収納棚に入れないことなどが案内されています。学校の規則や当日の航空会社の案内がより厳しい場合は、そちらを優先してください。',
+          'JAL公式：' + RESOURCES.jalBattery,
+        ].join('\n'),
+        quickReplies: [{ label: '飛行機・空港全体', text: 'CSAI 沖縄 飛行機と空港' }, { label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
+      };
+    }
+    return buildFlightAnswer();
+  }
+  if (/持ち物|荷造り|準備|荷物|何を持|忘れず/.test(q)) {
+    if (/2日目|体験|号車|川|トレッキング/.test(q)) return buildActivityAnswer(question);
+    return buildPackingAnswer();
+  }
+  if (/ホテル|宿泊|部屋|点呼|消灯|内鍵|外出|コンビニ/.test(q)) return buildHotelAnswer();
+  if (/食事|夕食|朝食|昼食|昼ご飯|昼ごはん|ランチ|アレルギー|沖縄料理|名物|グルメ|何を食べ/.test(q)) {
+    if (/沖縄料理|名物|グルメ|何を食べ/.test(q) && !/時間|いつ|食事|夕食|朝食|昼食/.test(q)) return buildSafetyEtiquetteAnswer();
+    return buildMealAnswer(question, now);
+  }
+  if (/いくら|お金|現金|小遣い|お小遣い|交通費|昼食代|予算|支払い/.test(q)) return buildMoneyAnswer();
+  if (/忘れ物|落とし物|なくした|失くした|紛失|忘れた/.test(q)) return buildLostItemAnswer();
+  if (/迷子|はぐれ|遅刻|乗り遅れ|交通|移動|バス|タクシー|モノレール|ゆいレール|行き方|道順|ルート/.test(q)) return buildTransportAnswer(question, now);
+  if (/文化|マナー|方言|言葉|沖縄そば|ゴーヤ|紅いも|お土産|買い物|写真|撮影|sns|投稿|平和学習|ひめゆり/.test(q)) return buildSafetyEtiquetteAnswer();
+  if (/号車|体験|美ら海|水族館|もとぶ元気村|ニライカナイ|川|リバー|トレッキング/.test(q)) return buildActivityAnswer(question);
+  if (/予定|行程|スケジュール|集合|出発|到着|何時|何日目|初日|帰り|何日に/.test(q)) {
+    const day = getTripDay(question, now);
+    if (!day) {
+      return {
+        text: '沖縄の修学旅行は2026年12月4日〜7日です。今日は旅行期間外なので、旅行当日の行程は「CSAI 沖縄 12月4日の予定」のように日付を指定してください。出発前の準備なら「CSAI 沖縄 持ち物」と聞いてください。',
+        quickReplies: [{ label: '初日の予定', text: 'CSAI 沖縄 12月4日の予定' }, { label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
+      };
+    }
+    return buildDayAnswer(day, question);
+  }
+  if (/交通|行き方|移動|ゆいレール|バス/.test(q)) return buildTransportAnswer(question, now);
+  return buildMenu();
+}
