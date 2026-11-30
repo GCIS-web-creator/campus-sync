@@ -15,6 +15,7 @@ const transpileFile = async (sourceUrl, outputName, replacements = []) => {
   let source = await readFile(sourceUrl, 'utf8');
   for (const [from, to] of replacements) source = source.replaceAll(from, to);
   const result = ts.transpileModule(source, {
+    fileName: sourceUrl.pathname,
     compilerOptions: {
       target: ts.ScriptTarget.ES2022,
       module: ts.ModuleKind.ESNext,
@@ -23,7 +24,14 @@ const transpileFile = async (sourceUrl, outputName, replacements = []) => {
     reportDiagnostics: true,
   });
   const errors = (result.diagnostics || []).filter(item => item.category === ts.DiagnosticCategory.Error);
-  assert.equal(errors.length, 0, errors.map(item => ts.flattenDiagnosticMessageText(item.messageText, '\\n')).join('\\n'));
+  const diagnostics = errors.map(item => {
+    const position = item.file && item.start !== undefined
+      ? item.file.getLineAndCharacterOfPosition(item.start)
+      : null;
+    const where = position ? ':' + (position.line + 1) + ':' + (position.character + 1) : '';
+    return sourceUrl.pathname + where + ' ' + ts.flattenDiagnosticMessageText(item.messageText, '\\n');
+  });
+  assert.equal(errors.length, 0, diagnostics.join('\\n'));
   const destination = join(tempDir, outputName);
   await writeFile(destination, result.outputText, 'utf8');
   return destination;
