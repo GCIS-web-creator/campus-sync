@@ -2151,7 +2151,7 @@ async function handleLineEvents(
     if (!hasTrigger) return;
 
     // 沖縄モードは共有のST行程・学校案内・天気を根拠にする。個人の班別行程は扱わない。
-    const okinawaReply = await getOkinawaCsaiReply(question);
+    const okinawaReply = await getOkinawaCsaiReply(question, new Date(), getCampusSyncBaseUrl());
     if (okinawaReply) {
       const okinawaDestinationType: 'user' | 'group' | 'room' = event.source?.type === 'room'
         ? 'room' : event.source?.type === 'group' ? 'group' : 'user';
