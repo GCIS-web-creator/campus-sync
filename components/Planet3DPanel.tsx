@@ -189,7 +189,9 @@ type ViewMode = 'orbit' | 'ground' | 'voyage' | 'free-flight' | 'satellites';
 export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpBalance, onStartStarTravel, visiting = false, arrival }: Props) {
   // Read once on the first render of the orbit view: the planet rushes in after a warp.
   const arrivalRef = useRef(arrival);
-  useEffect(() => { if (arrivalRef.current) arrivalRef.current = arrival; }, [arrival]);
+  // The same planet panel is reused for a visit; accept arrival callbacks when
+  // switching from the home planet to a destination, even if none existed before.
+  useEffect(() => { arrivalRef.current = arrival; }, [arrival]);
   const mountRef = useRef<HTMLDivElement>(null);
   const [rendererFailed, setRendererFailed] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('orbit');
