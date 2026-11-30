@@ -1,3 +1,4 @@
+import { getCampusSyncBaseUrl } from '@/lib/site-url';
 import {
   ST_CHECKLIST,
   ST_DAYS,
@@ -287,48 +288,33 @@ function buildFlightAnswer(): OkinawaCsaiReply {
 }
 
 async function fetchTripForecast(): Promise<ForecastDay[] | null> {
-  const url = new URL('https://api.open-meteo.com/v1/forecast');
-  url.search = new URLSearchParams({
-    latitude: '26.2124',
-    longitude: '127.6809',
-    timezone: 'Asia/Tokyo',
-    forecast_days: '16',
-    daily: [
-      'weather_code',
-      'temperature_2m_max',
-      'temperature_2m_min',
-      'precipitation_probability_max',
-      'precipitation_sum',
-      'wind_speed_10m_max',
-    ].join(','),
-  }).toString();
-
+  const url = new URL('/api/st-mode/weather', getCampusSyncBaseUrl());
   try {
     const response = await fetch(url, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(6000),
     });
     if (!response.ok) return null;
-    const payload = await response.json() as { daily?: Record<string, unknown> };
-    const daily = payload.daily || {};
-    const dates = Array.isArray(daily.time) ? daily.time.map(String) : [];
-    const valueAt = (key: string, index: number): number | null => {
-      const values = daily[key];
-      const value = Array.isArray(values) ? values[index] : null;
-      return typeof value === 'number' && Number.isFinite(value) ? value : null;
-    };
-
-    return ST_DAYS.flatMap(day => {
-      const index = dates.indexOf(day.date);
-      if (index < 0) return [];
+    const payload = await response.json() as { days?: unknown };
+    if (!Array.isArray(payload.days)) return null;
+    const targetDates = new Set(ST_DAYS.map(day => day.date));
+    return payload.days.flatMap(value => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
+      const item = value as Record<string, unknown>;
+      const date = typeof item.date === 'string' ? item.date : '';
+      if (!targetDates.has(date)) return [];
+      const numeric = (key: string): number | null => {
+        const value = item[key];
+        return typeof value === 'number' && Number.isFinite(value) ? value : null;
+      };
       return [{
-        date: day.date,
-        weatherCode: valueAt('weather_code', index) ?? 3,
-        highC: valueAt('temperature_2m_max', index),
-        lowC: valueAt('temperature_2m_min', index),
-        precipitationProbabilityMax: valueAt('precipitation_probability_max', index),
-        precipitationTotalMm: valueAt('precipitation_sum', index) ?? 0,
-        windMaxKmh: valueAt('wind_speed_10m_max', index),
+        date,
+        weatherCode: numeric('weatherCode') ?? 3,
+        highC: numeric('highC'),
+        lowC: numeric('lowC'),
+        precipitationProbabilityMax: numeric('precipitationProbabilityMax'),
+        precipitationTotalMm: numeric('precipitationTotalMm') ?? 0,
+        windMaxKmh: numeric('windMaxKmh'),
       }];
     });
   } catch {
