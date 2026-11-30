@@ -5,9 +5,10 @@ import { DEFAULT_SHIP_ID, SHIPS, parseShipId, readSelectedShip, subscribeSelecte
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('two vessels are offered and unknown values fall back to the red explorer', () => {
-  assert.deepEqual(SHIPS.map((ship) => ship.id), ['crimson', 'cerberus']);
+test('three vessels are offered and unknown values fall back to the red explorer', () => {
+  assert.deepEqual(SHIPS.map((ship) => ship.id), ['crimson', 'cerberus', 'stella']);
   assert.equal(SHIPS[1].name, 'ケルベロス・オウガレア');
+  assert.equal(SHIPS[2].name, 'コンカラニステラ');
   assert.equal(parseShipId('cerberus'), 'cerberus');
   assert.equal(parseShipId('unknown'), DEFAULT_SHIP_ID);
   assert.equal(parseShipId(null), 'crimson');
@@ -29,5 +30,7 @@ test('free flight, star voyage and warp all build the chosen vessel', () => {
     assert.match(read(`components/planet-world/${name}.tsx`), /makeVessel\(renderer, resources\)/);
   }
   assert.match(read('components/Planet3DPanel.tsx'), /<ShipSelector \/>/);
-  assert.match(read('components/planet-world/cerberus-ogrea-vessel.ts'), /userData\.setThrust/);
+  for (const model of ['cerberus-ogrea', 'conquerani-stella']) {
+    assert.match(read(`components/planet-world/${model}-vessel.ts`), /userData\.setThrust/);
+  }
 });

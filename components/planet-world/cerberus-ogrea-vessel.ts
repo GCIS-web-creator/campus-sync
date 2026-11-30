@@ -2,21 +2,22 @@ import * as THREE from 'three';
 import { applyShipSelfLight, makeGlowFactory, type ShipSelfLight } from '@/components/planet-world/ship-self-lighting';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
 
-// ケルベロス・オウガレア — original CampusSync design. A three-headed warship with
+// ケルベロス・オウガレア — original CampusSync design. A slender, horned warship with
 // ogre horns, a flowing liquid-metal skin under obsidian armour, gun ports on
 // every face, a red gravity drive held in four claws and eight thrusters.
 // Everything is modelled in ship lengths (nose at z = -0.5, tail at z = +0.5,
 // nose toward -Z) inside a group that is scaled to the voyage spacecraft length.
 
-type Resources = Array<{ dispose: () => void }>;
+export type Resources = Array<{ dispose: () => void }>;
 type Vec = [number, number, number];
 /** One cross-section of a hull part: [z, centre x, centre y, half width, half height]. */
-type Section = [number, number, number, number, number];
+export type Section = [number, number, number, number, number];
 
 const FORWARD = new THREE.Vector3(0, 0, -1);
+const SLIM = 0.62;
 
 // Dark surroundings crossed by bright strips: this is what the liquid metal mirrors.
-function makeReflectionMap(renderer: THREE.WebGLRenderer, resources: Resources) {
+export function makeReflectionMap(renderer: THREE.WebGLRenderer, resources: Resources, accent = ['#ff2a1c', '#ff5038']) {
   const room = new THREE.Scene();
   room.background = new THREE.Color('#05060b');
   const owned: Resources = [];
@@ -33,7 +34,7 @@ function makeReflectionMap(renderer: THREE.WebGLRenderer, resources: Resources) 
   panel('#cfe0ff', 1.8, 8, 0.35, 2, 6, 5);
   panel('#9dbbff', 3, 0.8, 11, 8, 1, 1);
   panel('#ffffff', 2.2, 0.35, 9, -8, 3, -3);
-  panel('#ff2a1c', 1.5, 0.8, 8, -7, -2, 4);
+  panel(accent[0], 1.5, 0.8, 8, -7, -2, 4);
   panel('#e8f0ff', 2.4, 0.5, 10, -8, 0, 0);
   panel('#6f86b0', 0.45, 12, 1.2, 0, 3, -8);
   // Thin hoops of light: they become the running streaks on the mercury.
@@ -41,7 +42,7 @@ function makeReflectionMap(renderer: THREE.WebGLRenderer, resources: Resources) 
     panel(color, 2.6, 0.16, 9, x, y, z);
     panel(color, 1.4, 7, 0.12, z, x, y);
   }
-  panel('#ff5038', 1.0, 11, 0.5, 0, -6, 4);
+  panel(accent[1], 1.0, 11, 0.5, 0, -6, 4);
   panel('#8ea4c8', 0.8, 9, 0.9, 0, -7, -3);
   panel('#ffffff', 1.5, 7, 0.45, 0, 1.5, -9);
   panel('#7a5cff', 1.3, 6, 1.2, 3, -2, 8);
@@ -70,12 +71,14 @@ const NOISE = /* glsl */ `
 `;
 
 // Mercury-like skin: slow ripples bend the reflections and red veins run below.
-function applyLiquidMetal(material: THREE.MeshStandardMaterial, time: { value: number }) {
-  applyShipSelfLight(material, { fill: 0.04, key: 0.17, rim: '#9cc4ff', rimStrength: 0.35 });
+export function applyLiquidMetal(material: THREE.MeshStandardMaterial, time: { value: number }, accent = { rim: '#9cc4ff', vein: '#ff0804' }) {
+  const vein = new THREE.Color(accent.vein);
+  applyShipSelfLight(material, { fill: 0.04, key: 0.17, rim: accent.rim, rimStrength: 0.35 });
   const selfLight = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     selfLight.call(material, shader, renderer);
     shader.uniforms.uFlow = time;
+    shader.uniforms.uVein = { value: vein };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vLiquid;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLiquid = position;');
@@ -83,6 +86,7 @@ function applyLiquidMetal(material: THREE.MeshStandardMaterial, time: { value: n
       .replace('#include <common>', [
         '#include <common>',
         'uniform float uFlow;',
+        'uniform vec3 uVein;',
         'uniform mat3 normalMatrix;',
         'varying vec3 vLiquid;',
         NOISE,
@@ -105,7 +109,7 @@ function applyLiquidMetal(material: THREE.MeshStandardMaterial, time: { value: n
         '#include <emissivemap_fragment>',
         'float vein = pow(1.0 - abs(cNoise(vLiquid * vec3(46.0, 46.0, 21.0) + vec3(0.0, 0.0, -uFlow * 0.7) + cNoise(vLiquid * 18.0) * 3.0) * 2.0 - 1.0), 22.0);',
         'float pulse = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(vLiquid.z * 24.0 + uFlow * 2.6), 3.0);',
-        'totalEmissiveRadiance += vec3(1.0, 0.03, 0.015) * vein * pulse * 0.9;',
+        'totalEmissiveRadiance += uVein * vein * pulse * 0.9;',
       ].join('\n'));
   };
   material.customProgramCacheKey = () => 'campus-sync-cerberus-liquid';
@@ -125,7 +129,7 @@ function sectionAt(sections: Section[], z: number): Section {
 }
 
 // A point of the hull surface. `power` below 1 squares the section off into facets.
-function surfacePoint(sections: Section[], z: number, angle: number, power: number, lift = 0) {
+export function surfacePoint(sections: Section[], z: number, angle: number, power: number, lift = 0) {
   const [, cx, cy, w, h] = sectionAt(sections, z);
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
@@ -136,7 +140,7 @@ function surfacePoint(sections: Section[], z: number, angle: number, power: numb
   );
 }
 
-function surfaceNormal(sections: Section[], z: number, angle: number, power: number) {
+export function surfaceNormal(sections: Section[], z: number, angle: number, power: number) {
   const along = surfacePoint(sections, z + 0.004, angle, power).sub(surfacePoint(sections, z - 0.004, angle, power));
   const around = surfacePoint(sections, z, angle + 0.03, power).sub(surfacePoint(sections, z, angle - 0.03, power));
   const normal = around.cross(along).normalize();
@@ -146,7 +150,7 @@ function surfaceNormal(sections: Section[], z: number, angle: number, power: num
 }
 
 // Grid surface over [z0, z1] x [a0, a1]. A full turn is welded so it has no seam.
-function skin(sections: Section[], power: number, z0: number, z1: number, a0: number, a1: number, rows: number, columns: number, lift = 0) {
+export function skin(sections: Section[], power: number, z0: number, z1: number, a0: number, a1: number, rows: number, columns: number, lift = 0) {
   const closed = Math.abs(a1 - a0 - Math.PI * 2) < 1e-6;
   const stride = closed ? columns : columns + 1;
   const positions: number[] = [];
@@ -210,7 +214,8 @@ export function makeCerberusOgrea(renderer: THREE.WebGLRenderer, resources: Reso
   const ship = new THREE.Group();
   ship.name = 'CampusSync Cerberus Ogrea';
   const hull = new THREE.Group();
-  hull.scale.setScalar(VOYAGE_SCALE.spacecraftLength);
+  // Narrower than it is modelled: the whole warship is drawn in toward its keel.
+  hull.scale.set(VOYAGE_SCALE.spacecraftLength * SLIM, VOYAGE_SCALE.spacecraftLength * 0.9, VOYAGE_SCALE.spacecraftLength);
   ship.add(hull);
 
   const envMap = makeReflectionMap(renderer, resources);
@@ -258,6 +263,7 @@ export function makeCerberusOgrea(renderer: THREE.WebGLRenderer, resources: Reso
   const halo = (color: string, diameter: number, opacity: number, position: Vec, throttled = false) => {
     const sprite = glow(color, diameter, opacity);
     sprite.position.set(...position);
+    sprite.scale.set(diameter / SLIM * 0.8, diameter * 0.9, 1); // stays round in the narrowed hull
     hull.add(sprite);
     if (throttled) halos.push({ material: sprite.material, opacity });
     return sprite;
@@ -397,33 +403,19 @@ export function makeCerberusOgrea(renderer: THREE.WebGLRenderer, resources: Reso
     portsOn(upper, 0.62, [tipZ + length * 0.72, tipZ + length * 0.86], mirrorAngles([0.02]), 0.0046 * scale, 0.9);
   };
 
-  const middleNeck: Section[] = [
-    [-0.37, 0, 0.034, 0.018, 0.014], [-0.31, 0, 0.034, 0.023, 0.021], [-0.24, 0, 0.022, 0.025, 0.025],
-    [-0.16, 0, 0.012, 0.036, 0.032], [-0.08, 0, 0.006, 0.052, 0.038],
+  const neck: Section[] = [
+    [-0.37, 0, 0.026, 0.017, 0.014], [-0.31, 0, 0.027, 0.021, 0.021], [-0.24, 0, 0.018, 0.023, 0.025],
+    [-0.16, 0, 0.01, 0.034, 0.032], [-0.08, 0, 0.006, 0.05, 0.038],
   ];
-  head(middleNeck, 1.12, -0.5, 0, 0.036);
-  armour(middleNeck, 0.72, -0.33, -0.25, 0.7, 2.44);
-  armour(middleNeck, 0.72, -0.235, -0.14, 0.6, 2.54);
-  portsOn(middleNeck, 0.72, [-0.31, -0.27, -0.23, -0.19, -0.15], mirrorAngles([0.05, -0.65]), 0.0052);
-
-  for (const side of [-1, 1]) {
-    const neck: Section[] = [
-      [-0.3, side * 0.172, -0.012, 0.015, 0.012], [-0.24, side * 0.17, -0.016, 0.021, 0.019], [-0.17, side * 0.148, -0.018, 0.022, 0.022],
-      [-0.09, side * 0.106, -0.012, 0.028, 0.026], [-0.01, side * 0.07, -0.004, 0.038, 0.03], [0.05, side * 0.05, 0, 0.03, 0.025],
-    ];
-    head(neck, 0.84, -0.41, side * 0.172, -0.01);
-    armour(neck, 0.72, -0.27, -0.185, 0.65, 2.5);
-    armour(neck, 0.72, -0.165, -0.08, 0.65, 2.5);
-    armour(neck, 0.72, -0.14, -0.04, -2.3, -0.84);
-    portsOn(neck, 0.72, [-0.25, -0.21, -0.17, -0.13, -0.09], mirrorAngles([0.05, -0.6]), 0.0048);
-    // Liquid-metal sinews joining the outer necks to the middle one.
-    for (const [z, sag] of [[-0.17, 0.028], [-0.1, 0.022]]) {
-      const [, x, y] = sectionAt(neck, z);
-      const sinew = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(x, y, z), new THREE.Vector3(x * 0.55, y - sag, z + 0.035), new THREE.Vector3(side * 0.015, -0.004, z + 0.06),
-      ]);
-      add(new THREE.TubeGeometry(sinew, 48, 0.0075, 14, false), liquid);
-    }
+  head(neck, 1.18, -0.5, 0, 0.028);
+  armour(neck, 0.72, -0.33, -0.25, 0.7, 2.44);
+  armour(neck, 0.72, -0.235, -0.14, 0.6, 2.54);
+  armour(neck, 0.72, -0.3, -0.12, -2.25, -0.89, crimson);
+  portsOn(neck, 0.72, [-0.31, -0.28, -0.25, -0.22, -0.19, -0.16, -0.13], mirrorAngles([0.05, -0.65]), 0.0054);
+  // A spinal ridge of small blades running down the long neck.
+  for (const [z, height] of [[-0.29, 0.024], [-0.235, 0.032], [-0.18, 0.04]]) {
+    const base = surfacePoint(neck, z, Math.PI / 2, 0.72).y - 0.002;
+    horn([[0, base, z], [0, base + height * 0.6, z + 0.025], [0, base + height, z + 0.07]], 0.008, obsidian, 0.24);
   }
 
   // ---- shoulders, wings and heavy guns ---------------------------------------
@@ -504,6 +496,10 @@ export function makeCerberusOgrea(renderer: THREE.WebGLRenderer, resources: Reso
   // ---- red gravity drive -----------------------------------------------------
   const DRIVE: Vec = [0, 0, 0.405];
   const drivePower = { value: 1 };
+  const driveRoot = new THREE.Group();
+  driveRoot.position.set(...DRIVE);
+  driveRoot.scale.set(0.74 / SLIM, 0.74 / 0.9, 0.74);
+  hull.add(driveRoot);
   const energy = (fragment: string) => keep(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     uniforms: { uTime: time, uPower: drivePower },
@@ -529,14 +525,14 @@ export function makeCerberusOgrea(renderer: THREE.WebGLRenderer, resources: Reso
     ].join('\n'),
   }));
   // Event horizon, the churning shell around it and the disk that feeds it.
-  add(new THREE.SphereGeometry(0.027, 40, 28), voidBlack, DRIVE);
+  add(new THREE.SphereGeometry(0.027, 40, 28), voidBlack, [0, 0, 0], driveRoot);
   add(new THREE.SphereGeometry(0.037, 56, 40), energy(/* glsl */ `
     vec3 p = vLocal * 95.0;
     float swirl = cNoise(p + vec3(0.0, uTime * 1.4, 0.0));
     float veins = pow(1.0 - abs(cNoise(p * 1.7 + swirl * 3.0 - uTime * 0.9) * 2.0 - 1.0), 6.0);
     float rim = pow(1.0 - vFacing, 1.6);
     vec3 color = vec3(1.0, 0.04, 0.02) * (rim * 1.5 + veins * 1.1) + vec3(1.0, 0.55, 0.35) * pow(veins, 3.0) * 0.8;
-    gl_FragColor = vec4(color * uPower, 1.0);`), DRIVE);
+    gl_FragColor = vec4(color * uPower, 1.0);`), [0, 0, 0], driveRoot);
   const disk = add(new THREE.RingGeometry(0.03, 0.088, 96, 4), energy(/* glsl */ `
     float r = length(vLocal.xy);
     float t = clamp((r - 0.03) / 0.058, 0.0, 1.0);
@@ -544,12 +540,11 @@ export function makeCerberusOgrea(renderer: THREE.WebGLRenderer, resources: Reso
     float lanes = cNoise(vec3(cos(angle) * 3.0, sin(angle) * 3.0, t * 14.0));
     float glowing = pow(1.0 - t, 1.7) * (0.35 + 1.5 * lanes * lanes) * smoothstep(0.0, 0.08, t);
     vec3 color = mix(vec3(1.0, 0.02, 0.03), vec3(1.0, 0.6, 0.4), pow(1.0 - t, 4.0));
-    gl_FragColor = vec4(color * glowing * uPower, 1.0);`), DRIVE);
+    gl_FragColor = vec4(color * glowing * uPower, 1.0);`), [0, 0, 0], driveRoot);
   disk.rotation.set(-0.28, 0.12, 0);
   const gimbals = [0.049, 0.06, 0.073].map((radius, index) => {
     const gimbal = new THREE.Group();
-    gimbal.position.set(...DRIVE);
-    hull.add(gimbal);
+    driveRoot.add(gimbal);
     ring(radius, 0.0034 - index * 0.0004, index === 1 ? crimson : obsidian, [0, 0, 0], gimbal);
     ring(radius, 0.0008, ember, [0, 0, 0.0036], gimbal);
     for (let node = 0; node < 6; node += 1) {
