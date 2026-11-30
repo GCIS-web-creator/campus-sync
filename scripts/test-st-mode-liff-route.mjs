@@ -31,6 +31,7 @@ test('Okinawa ST outfit guide provides illustrated weather-based recommendations
   assert.ok(page.includes("type OutfitVariant"));
   assert.match(page, /function OutfitIllustration/);
   assert.match(page, /outfitForecast/);
+  assert.match(page, /!!outfitForecast && recommendedOutfit === option.key/);
   assert.match(page, /outfitNeedsLayer/);
   assert.match(page, /撥水スニーカー・折りたたみ傘/);
 });
