@@ -24,6 +24,17 @@ test('Okinawa ST page separates information into focused tabs', async () => {
   assert.match(page, /STAY & MATERIALS/);
 });
 
+test('Okinawa ST outfit guide provides illustrated weather-based recommendations', async () => {
+  const page = await readFile(new URL('../app/liff/st-mode/page.tsx', import.meta.url), 'utf8');
+
+  assert.match(page, /服装ガイド/);
+  assert.match(page, /type OutfitVariant = 'sunny' \\| 'windy' \\| 'rainy'/);
+  assert.match(page, /function OutfitIllustration/);
+  assert.match(page, /outfitForecast/);
+  assert.match(page, /outfitNeedsLayer/);
+  assert.match(page, /撥水スニーカー・折りたたみ傘/);
+});
+
 test('Okinawa forecast uses CampusSync weather SVG assets, not emoji weather icons', async () => {
   const page = await readFile(new URL('../app/liff/st-mode/page.tsx', import.meta.url), 'utf8');
 
