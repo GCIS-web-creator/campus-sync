@@ -181,7 +181,7 @@ try {
   await page.getByRole('heading', { name: 'OKINAWA ST', exact: true }).waitFor({ state: 'visible', timeout: 30000 });
   await page.getByText('出発前プレビュー', { exact: true }).waitFor({ state: 'visible' });
   await page.getByText('旅行開始前から、4日間の情報を確認できます。', { exact: true }).waitFor({ state: 'visible' });
-  for (const label of ['平和学習・那覇へ', '体験学習・美ら海水族館', '沖縄研修道場・タクシー班別研修', '道の駅かでな・国際通り・帰京']) {
+  for (const label of ['平和学習・那覇へ', '体験学習', '沖縄研修道場・タクシー班別研修', '道の駅かでな・国際通り・帰京']) {
     await page.getByText(label, { exact: true }).first().waitFor({ state: 'visible' });
   }
   await page.getByText('08:00', { exact: true }).first().waitFor({ state: 'visible' });

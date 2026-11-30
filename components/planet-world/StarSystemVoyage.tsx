@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { applyMoonSurfaceDetail, applyPlanetSurfaceDetail } from '@/components/planet-world/celestial-surface-detail';
+import { applyCityLights, makeCityLightsTexture } from '@/components/planet-world/city-lights';
+import { getPlanetCivilizationMap } from '@/lib/planet-cities';
+import { getPlanetSurfaceTextureUrl } from '@/lib/planet-world/planet-catalog-v50';
 import { makeExplorationVessel } from '@/components/planet-world/crimson-exploration-vessel';
 import { makeAtmosphereShell, makeDeepSky, makeStarCorona, makeStarSurfaceMaterial } from '@/components/planet-world/space-effects';
 import type { PlanetSystemSpec, StarClass } from '@/lib/planet-system-catalog';
@@ -28,6 +31,7 @@ type ViewMode = 'cockpit' | 'chase' | 'inspection';
 type Props = {
   system: PlanetSystemSpec;
   starClass: StarClass | null;
+  stage: number;
   mpBalance: number;
   onPurchase: (travelId: string) => Promise<PurchaseResult>;
   onExit: () => void;
@@ -107,94 +111,6 @@ function makePlanetSurfaceTexture(seed: number, atmosphereColor: string) {
   texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.anisotropy = 8;
   return texture;
-}
-
-function makeNightLightsTexture(seed: number) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 2048;
-  canvas.height = 1024;
-  const context = canvas.getContext('2d');
-  if (!context) return new THREE.CanvasTexture(canvas);
-  const random = seeded(seed + 2_071);
-  const clusters = [
-    [0.18, 0.37, 0.105, 0.19], [0.31, 0.63, 0.075, 0.17],
-    [0.47, 0.33, 0.14, 0.22], [0.63, 0.62, 0.12, 0.2],
-    [0.79, 0.36, 0.12, 0.18], [0.9, 0.7, 0.06, 0.12],
-    [0.54, 0.79, 0.08, 0.1],
-  ];
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  for (const [cx, cy, rx, ry] of clusters) {
-    const centerX = cx * canvas.width;
-    const centerY = cy * canvas.height;
-    for (let city = 0; city < 58; city++) {
-      const angle = random() * Math.PI * 2;
-      const radius = Math.sqrt(random());
-      const x = centerX + Math.cos(angle) * rx * canvas.width * radius;
-      const y = centerY + Math.sin(angle) * ry * canvas.height * radius;
-      const glow = 1.5 + random() * 4.5;
-      const gradient = context.createRadialGradient(x, y, 0, x, y, glow * 4);
-      gradient.addColorStop(0, 'rgba(255,239,185,0.95)');
-      gradient.addColorStop(0.24, 'rgba(255,177,91,0.62)');
-      gradient.addColorStop(1, 'rgba(255,136,54,0)');
-      context.fillStyle = gradient;
-      context.beginPath();
-      context.arc(x, y, glow * 4, 0, Math.PI * 2);
-      context.fill();
-      context.fillStyle = random() > 0.25 ? 'rgba(255,230,174,0.88)' : 'rgba(255,177,128,0.8)';
-      context.beginPath();
-      context.arc(x, y, 0.6 + random() * 1.1, 0, Math.PI * 2);
-      context.fill();
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.anisotropy = 4;
-  return texture;
-}
-
-
-function makeNightLightsOverlay(radius: number, texture: THREE.Texture, sunDirection: THREE.Vector3) {
-  const geometry = new THREE.SphereGeometry(radius * 1.002, 256, 128);
-  const material = new THREE.ShaderMaterial({
-    uniforms: {
-      uNightMap: { value: texture },
-      uSunDirection: { value: sunDirection.clone().normalize() },
-    },
-    vertexShader: [
-      'varying vec2 vUv;',
-      'varying vec3 vWorldNormal;',
-      'void main(){',
-      '  vUv = uv;',
-      '  vWorldNormal = normalize(mat3(modelMatrix) * normal);',
-      '  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);',
-      '}',
-    ].join('\n'),
-    fragmentShader: [
-      'uniform sampler2D uNightMap;',
-      'uniform vec3 uSunDirection;',
-      'varying vec2 vUv;',
-      'varying vec3 vWorldNormal;',
-      'void main(){',
-      '  float daylight = dot(normalize(vWorldNormal), normalize(uSunDirection));',
-      '  float night = 1.0 - smoothstep(-0.12, 0.10, daylight);',
-      '  float city = texture2D(uNightMap, vUv).a;',
-      '  float glow = city * night * 0.96;',
-      '  if (glow < 0.008) discard;',
-      '  gl_FragColor = vec4(vec3(1.0, 0.66, 0.34), glow);',
-      '}',
-    ].join('\n'),
-    transparent: true,
-    depthTest: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    toneMapped: false,
-    side: THREE.FrontSide,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-  });
-  return { geometry, material, mesh: new THREE.Mesh(geometry, material) };
 }
 
 function makeWarpOverlay() {
@@ -363,7 +279,7 @@ function formatClock(milliseconds: number) {
   return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
 }
 
-export default function StarSystemVoyage({ system, starClass, mpBalance, onPurchase, onExit }: Props) {
+export default function StarSystemVoyage({ system, starClass, stage, mpBalance, onPurchase, onExit }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const displayStarRadius = starClass ? getVoyageStarRadius(starClass) : 0;
   const coronaClearanceKm = starClass ? getStarCoronaClearanceKm(displayStarRadius) : 0;
@@ -557,10 +473,10 @@ export default function StarSystemVoyage({ system, starClass, mpBalance, onPurch
     const planetGeometry = new THREE.SphereGeometry(VOYAGE_SCALE.earthRadius, 512, 256);
     const loader = new THREE.TextureLoader();
     const fallbackPlanetTexture = makePlanetSurfaceTexture(Number.parseInt(system.id.slice(-3), 10) || 1, system.atmosphereColor);
-    const nightLightsTexture = makeNightLightsTexture(Number.parseInt(system.id.slice(-3), 10) || 1);
+    const nightLightsTexture = makeCityLightsTexture(getPlanetCivilizationMap(system.id, system.name, stage).cities);
     let planetMaterial: THREE.MeshStandardMaterial;
     const planetTexture = loader.load(
-      '/planet-assets/planets/' + system.id + (Number.parseInt(system.id.slice(-3), 10) >= 11 && Number.parseInt(system.id.slice(-3), 10) <= 20 ? '/surface.webp' : '/surface.jpg'),
+      getPlanetSurfaceTextureUrl(system.id),
       (loaded) => {
         loaded.colorSpace = THREE.SRGBColorSpace;
         loaded.wrapS = THREE.RepeatWrapping;
@@ -581,17 +497,12 @@ export default function StarSystemVoyage({ system, starClass, mpBalance, onPurch
       metalness: 0,
     });
     applyPlanetSurfaceDetail(planetMaterial, Number.parseInt(system.id.slice(-3), 10) || 1);
+    // The star sits at the origin, so it lies from the planet toward -planetPosition.
+    applyCityLights(planetMaterial, nightLightsTexture, [planetPosition.clone().negate()]);
     const planet = new THREE.Mesh(planetGeometry, planetMaterial);
     planet.position.copy(planetPosition);
     scene.add(planet);
-    const nightOverlay = makeNightLightsOverlay(
-      VOYAGE_SCALE.earthRadius,
-      nightLightsTexture,
-      new THREE.Vector3().sub(planetPosition),
-    );
-    nightOverlay.mesh.position.copy(planetPosition);
-    scene.add(nightOverlay.mesh);
-    resources.push(planetGeometry, planetMaterial, planetTexture, fallbackPlanetTexture, nightLightsTexture, nightOverlay.geometry, nightOverlay.material);
+    resources.push(planetGeometry, planetMaterial, planetTexture, fallbackPlanetTexture, nightLightsTexture);
 
     const atmosphere = makeAtmosphereShell(VOYAGE_SCALE.earthRadius, system.atmosphereColor, planetPosition.clone().negate(), resources);
     atmosphere.position.copy(planetPosition);
@@ -628,8 +539,8 @@ export default function StarSystemVoyage({ system, starClass, mpBalance, onPurch
     sunlight.target.position.copy(planetPosition);
     scene.add(sunlight, sunlight.target);
     // Keep a restrained fill so the day/night terminator remains obvious.
-    scene.add(new THREE.HemisphereLight('#b6c9e3', '#18263b', 0.14));
-    scene.add(new THREE.AmbientLight('#64758e', 0.11));
+    scene.add(new THREE.HemisphereLight('#b6c9e3', '#18263b', 0.012));
+    scene.add(new THREE.AmbientLight('#64758e', 0.01));
 
     const explorationVessel = makeExplorationVessel(renderer, resources);
     explorationVessel.visible = false;
@@ -946,7 +857,7 @@ export default function StarSystemVoyage({ system, starClass, mpBalance, onPurch
       renderer.dispose();
       if (renderer.domElement.parentElement === mount) mount.removeChild(renderer.domElement);
     };
-  }, [started, starClass, starProfile, system]);
+  }, [started, starClass, starProfile, system, stage]);
 
   const activePhase = STAR_SYSTEM_VOYAGE_PHASES[phaseIndex];
   const remaining = Math.max(0, STAR_SYSTEM_VOYAGE_DURATION_MS - elapsed);

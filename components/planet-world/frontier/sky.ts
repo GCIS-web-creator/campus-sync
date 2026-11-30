@@ -49,7 +49,7 @@ export function addFrontierSky(frontier: Frontier) {
       ${NOISE_GLSL}
       vec3 sunLight(vec3 d, vec3 dir, vec3 tone, float disc) {
         float s = max(dot(d, dir), 0.0);
-        return tone * (pow(s, 8.0) * 0.28 + pow(s, 120.0) * 0.8 + smoothstep(disc, disc + 0.0003, s) * 5.0);
+        return tone * (pow(s, 8.0) * 0.2 + pow(s, 900.0) * 0.6 + smoothstep(disc, disc + 0.000012, s) * 6.0);
       }
       void main() {
         vec3 d = normalize(vDirection);
@@ -100,8 +100,8 @@ export function addFrontierSky(frontier: Frontier) {
         float clouds = smoothstep(start, start + 0.24, body) * smoothstep(0.0, 0.1, d.y) * step(0.001, uCover);
         float lit = clamp(0.55 + (body - fbm(plane + uSun.xz * 0.16 + fbm(plane * 2.3) * 0.7)) * 3.5, 0.0, 1.0);
         color = mix(color, mix(mix(uHorizon, uZenith, 0.45), uCloud, lit), clouds * 0.92);
-        color += sunLight(d, uSun, uSunColor, 0.9991) * uSunPower * (1.0 - clouds * 0.75);
-        color += sunLight(d, uSecond, uSecondColor, 0.9995) * (1.0 - clouds * 0.75);
+        color += sunLight(d, uSun, uSunColor, 0.999975) * uSunPower * (1.0 - clouds * 0.75);
+        color += sunLight(d, uSecond, uSecondColor, 0.999988) * (1.0 - clouds * 0.75);
         color = mix(color, uHorizon, 1.0 - smoothstep(-0.06, 0.06, d.y));
         gl_FragColor = vec4(color, 1.0);
       }`,

@@ -236,7 +236,7 @@ export function addSky(context: GroundContext, options: SkyOptions, radius: numb
         float sun = max(dot(d, uSun), 0.0);
         vec3 cloudColor = mix(uShade, uLight, lit) + uSunColor * pow(sun, 6.0) * 0.45 * uSunStrength;
         color = mix(color, cloudColor, cloud * smoothstep(-0.01, 0.09, d.y));
-        color += uSunColor * (pow(sun, 7.0) * 0.28 + pow(sun, 90.0) * 0.7 + smoothstep(0.9992, 0.9996, sun) * 4.0 * (1.0 - cloud)) * uSunStrength;
+        color += uSunColor * (pow(sun, 7.0) * 0.18 + pow(sun, 700.0) * 0.55 + smoothstep(0.999975, 0.999988, sun) * 5.0 * (1.0 - cloud)) * uSunStrength;
         vec2 cell = floor(d.xz / (abs(d.y) + 0.35) * 460.0);
         color += vec3(step(0.9972, hash21(cell))) * hash21(cell + 5.0) * uStars * (1.0 - cloud) * smoothstep(0.08, 0.4, d.y);
         gl_FragColor = vec4(color, 1.0);

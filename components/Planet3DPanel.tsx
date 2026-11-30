@@ -6,9 +6,14 @@ import { applyMoonSurfaceDetail, applyPlanetSurfaceDetail } from '@/components/p
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { getPlanetSystemSpec, STAR_PROFILES } from '@/lib/planet-system-catalog';
 import { getPlanetCatalogV50TextureUrl, getPlanetSurfaceTextureUrl, hasPlanetCatalogV50Texture } from '@/lib/planet-world/planet-catalog-v50';
+import { applyCityLights, makeCityLightsTexture, surfaceDirection, surfaceLatLon } from '@/components/planet-world/city-lights';
+import PlanetInfoCard, { type PlanetInfo } from '@/components/planet-world/PlanetInfoCard';
+import SatelliteViewer from '@/components/planet-world/SatelliteViewer';
+import { getPlanetCivilizationMap, surfaceAngle } from '@/lib/planet-cities';
+import { getStarRadiusAtDistance } from '@/lib/planet-apparent-size';
 import { createArtificialSatelliteCelestialDetail, createMoonCelestialDetail, createStarCelestialDetail, type CelestialDetail } from '@/lib/planet-celestial-details';
 import { createSatelliteModels } from '@/components/satellites/models';
-import { getArtificialSatelliteDisplayDiameterRatio, getArtificialSatelliteOrbitRadius, getArtificialSatelliteOrbitSpeed, getArtificialSatelliteWorldScale, getUnlockedArtificialSatelliteCount } from '@/lib/planet-satellite-catalog';
+import { formatSatelliteLength, formatSatelliteRatio, getArtificialSatelliteLengthMeters, getArtificialSatelliteOrbitRadius, getArtificialSatelliteOrbitSpeed, getUnlockedArtificialSatelliteCount } from '@/lib/planet-satellite-catalog';
 import StageGroundView from '@/components/planet-world/StageGroundView';
 import StarSystemVoyage from '@/components/planet-world/StarSystemVoyage';
 import FreeFlightSimulator from '@/components/planet-world/FreeFlightSimulator';
@@ -45,29 +50,6 @@ function createCloudTexture(seed: number) {
   return texture;
 }
 
-function createCityLightsTexture(seed: number) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 2048; canvas.height = 1024;
-  const context = canvas.getContext('2d');
-  if (!context) return new THREE.CanvasTexture(canvas);
-  const random = seeded(seed + 191);
-  const clusters = 12 + Math.floor(random() * 14);
-  for (let cluster = 0; cluster < clusters; cluster += 1) {
-    const centerX = random() * canvas.width; const centerY = canvas.height * (0.2 + random() * 0.6);
-    const count = 18 + Math.floor(random() * 62);
-    for (let light = 0; light < count; light += 1) {
-      const angle = random() * Math.PI * 2; const distance = Math.pow(random(), 1.6) * (18 + random() * 80);
-      const x = (centerX + Math.cos(angle) * distance + canvas.width) % canvas.width;
-      const y = Math.max(0, Math.min(canvas.height, centerY + Math.sin(angle) * distance * 0.55));
-      context.fillStyle = 'rgba(255,' + Math.floor(165 + random() * 78) + ',105,' + (0.35 + random() * 0.65).toFixed(2) + ')';
-      context.beginPath(); context.arc(x, y, 0.7 + random() * 1.7, 0, Math.PI * 2); context.fill();
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace; texture.wrapS = THREE.RepeatWrapping; texture.needsUpdate = true;
-  return texture;
-}
-
 function createFallbackSurfaceTexture(seed: number, atmosphereColor: string) {
   const canvas = document.createElement('canvas');
   canvas.width = 1024; canvas.height = 512;
@@ -84,34 +66,6 @@ function createFallbackSurfaceTexture(seed: number, atmosphereColor: string) {
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace; texture.wrapS = THREE.RepeatWrapping; texture.needsUpdate = true;
-  return texture;
-}
-
-function createSatelliteEnvironmentTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const context = canvas.getContext('2d');
-  if (!context) return new THREE.CanvasTexture(canvas);
-  const sky = context.createLinearGradient(0, 0, 0, canvas.height);
-  sky.addColorStop(0, '#071326');
-  sky.addColorStop(0.42, '#25384a');
-  sky.addColorStop(0.58, '#66717a');
-  sky.addColorStop(1, '#101827');
-  context.fillStyle = sky;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  for (const [x, y, radius, alpha] of [[74, 92, 52, 0.9], [262, 46, 36, 0.65], [426, 142, 66, 0.82]]) {
-    const glow = context.createRadialGradient(x, y, 0, x, y, radius);
-    glow.addColorStop(0, 'rgba(255,249,226,' + alpha + ')');
-    glow.addColorStop(0.25, 'rgba(160,194,225,' + (alpha * 0.55) + ')');
-    glow.addColorStop(1, 'rgba(80,115,155,0)');
-    context.fillStyle = glow;
-    context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.mapping = THREE.EquirectangularReflectionMapping;
-  texture.needsUpdate = true;
   return texture;
 }
 
@@ -133,13 +87,13 @@ function addArtificialSatellites(
   const definitions = createSatelliteModels(THREE);
   const unlockedCount = getUnlockedArtificialSatelliteCount(civilizationStage);
   const tracks: ArtificialSatelliteTrack[] = [];
-  const satelliteRoots: THREE.Object3D[] = [];
   const trackByIndex = new Map<number, ArtificialSatelliteTrack>();
-  const satelliteGeometries = new Set<THREE.BufferGeometry>();
-  const satelliteMaterials = new Set<THREE.Material>();
-  const satelliteTextures = new Set<THREE.Texture>();
+  const dotGeometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+  const dotMaterial = new THREE.PointsMaterial({ color: '#bfe6ff', size: 3, sizeAttenuation: false, transparent: true, opacity: 0.85, depthWrite: false });
+  resources.push(dotGeometry, dotMaterial);
+  let count = 0;
 
-  definitions.slice(0, unlockedCount).forEach(([name, subtitle, description, unlockStage, createModel], index) => {
+  definitions.slice(0, unlockedCount).forEach(([name, subtitle, description, unlockStage], index) => {
     if (unlockStage > civilizationStage) return;
     const trackIndex = Math.floor(index / 3);
     let track = trackByIndex.get(trackIndex);
@@ -170,24 +124,16 @@ function addArtificialSatellites(
     holder.rotation.set(0.15 + index * 0.09, index * 0.31, 0.08 + index * 0.13);
     track.plane.add(holder);
 
-    const model = createModel() as THREE.Group;
-    model.updateMatrixWorld(true);
-    const bounds = new THREE.Box3().setFromObject(model);
-    const dimensions = bounds.getSize(new THREE.Vector3());
-    const maxDimension = Math.max(dimensions.x, dimensions.y, dimensions.z, 0.0001);
-    const scale = getArtificialSatelliteWorldScale(planetRadius);
-    const displayExtent = maxDimension * scale;
-    const center = bounds.getCenter(new THREE.Vector3());
-    model.scale.setScalar(scale);
-    model.position.copy(center.multiplyScalar(-scale));
-    holder.add(model);
+    // At true scale a spacecraft is far smaller than a pixel, so only its position is marked.
+    holder.add(new THREE.Points(dotGeometry, dotMaterial));
     track.models.push(holder);
-    satelliteRoots.push(model);
+    count += 1;
 
     const hitTarget = new THREE.Mesh(
-      new THREE.SphereGeometry(Math.max(0.035, displayExtent * 0.62), 16, 12),
+      new THREE.SphereGeometry(0.045, 12, 8),
       new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }),
     );
+    const meters = getArtificialSatelliteLengthMeters(index);
     hitTarget.userData.celestialInfo = createArtificialSatelliteCelestialDetail({
       id: 'artificial-satellite-' + index,
       systemName: getPlanetSystemSpec('planet-' + String(planetId).padStart(3, '0')).name,
@@ -195,36 +141,14 @@ function addArtificialSatellites(
       subtitle,
       description,
       trackIndex,
-      displayDiameterRatio: getArtificialSatelliteDisplayDiameterRatio(maxDimension, planetRadius),
+      sizeLabel: formatSatelliteLength(meters) + '（惑星の直径の' + formatSatelliteRatio(meters) + '）',
     });
     holder.add(hitTarget);
     interactiveTargets.push(hitTarget);
     resources.push(hitTarget.geometry, hitTarget.material);
   });
 
-  satelliteRoots.forEach((root) => root.traverse((object) => {
-    const mesh = object as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    satelliteGeometries.add(mesh.geometry);
-    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    materials.forEach((material) => {
-      satelliteMaterials.add(material);
-      Object.values(material).forEach((value) => {
-        if (value && typeof value === 'object' && (value as THREE.Texture).isTexture) {
-          satelliteTextures.add(value as THREE.Texture);
-        }
-      });
-    });
-  }));
-  resources.push({
-    dispose: () => {
-      satelliteGeometries.forEach((geometry) => geometry.dispose());
-      satelliteMaterials.forEach((material) => material.dispose());
-      satelliteTextures.forEach((texture) => texture.dispose());
-    },
-  });
-
-  return { tracks, count: satelliteRoots.length };
+  return { tracks, count };
 }
 
 function addOrbitAndMoon(scene: THREE.Scene, index: number, seed: number, moonColor: string, resources: Array<{ dispose: () => void }>) {
@@ -255,14 +179,19 @@ function addOrbitAndMoon(scene: THREE.Scene, index: number, seed: number, moonCo
   return { plane, moon, speed: 0.16 / (1 + index * 0.58) * (index % 2 === 0 ? 1 : -1), orbitRadius, moonRadius };
 }
 
+type ViewMode = 'orbit' | 'ground' | 'voyage' | 'free-flight' | 'satellites';
+
 export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpBalance, onStartStarTravel }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [rendererFailed, setRendererFailed] = useState(false);
-  const [viewMode, setViewMode] = useState<'orbit'|'ground'|'voyage'|'free-flight'>('orbit');
-  const viewModeRef = useRef<'orbit'|'ground'|'voyage'|'free-flight'>('orbit');
+  const [viewMode, setViewMode] = useState<ViewMode>('orbit');
+  const viewModeRef = useRef<ViewMode>('orbit');
   useEffect(() => { viewModeRef.current = viewMode; }, [viewMode]);
   const [selectedCelestial, setSelectedCelestial] = useState<CelestialDetail | null>(null);
+  const [info, setInfo] = useState<PlanetInfo>(null);
+  const [satelliteIndex, setSatelliteIndex] = useState(0);
   const returnToPlanetRef = useRef<() => void>(() => {});
+  const focusCityRef = useRef<(cityId: string | null) => void>(() => {});
   const spec = getPlanetSystemSpec(planetAssetId);
   const numericId = Number.parseInt(spec.id.slice(-3), 10) || 1;
 
@@ -274,6 +203,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
     if (!mount) return;
     setRendererFailed(false);
     setSelectedCelestial(null);
+    setInfo(null);
     const width = Math.max(1, mount.clientWidth);
     const height = Math.max(1, mount.clientHeight);
     let renderer: THREE.WebGLRenderer;
@@ -298,7 +228,8 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#050914');
     const camera = new THREE.PerspectiveCamera(50, width / height, 0.01, 6500);
-    const defaultCameraPosition = new THREE.Vector3(0.1, 0.42, 10.5);
+    // To the side of the sunlight, so both the day side and the city lights are in view.
+    const defaultCameraPosition = spec.rogue ? new THREE.Vector3(0.1, 0.42, 8.2) : new THREE.Vector3(-0.9, 0.16, -0.4).setLength(8.2);
     camera.position.copy(defaultCameraPosition);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, 0, 0);
@@ -311,9 +242,6 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
     controls.autoRotate = false;
 
     const resources: Array<{ dispose: () => void }> = [];
-    const satelliteEnvironment = createSatelliteEnvironmentTexture();
-    scene.environment = satelliteEnvironment;
-    resources.push(satelliteEnvironment);
     let active = true;
     const stellarEffects: Array<{ update: (seconds: number) => void }> = [];
     const interactiveTargets: THREE.Object3D[] = [];
@@ -351,7 +279,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
 
     const system = new THREE.Group();
     scene.add(system);
-    scene.add(new THREE.AmbientLight('#8298bd', spec.rogue ? 0.42 : 0.22));
+    scene.add(new THREE.AmbientLight('#8298bd', spec.rogue ? 0.05 : 0.012));
 
     const planetRadius = 1.52;
     const surfaceGeometry = new THREE.SphereGeometry(planetRadius, 256, 192);
@@ -374,12 +302,12 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
     surfaceTexture.wrapS = THREE.RepeatWrapping;
     surfaceTexture.wrapT = THREE.ClampToEdgeWrapping;
 
-    const cityTexture = createCityLightsTexture(numericId);
-    let cityLightsTexture: THREE.Texture = cityTexture;
+    const civilization = getPlanetCivilizationMap(spec.id, spec.name, stage);
+    const cityTexture = makeCityLightsTexture(civilization.cities);
     surfaceMaterial = new THREE.MeshStandardMaterial({
       map: surfaceTexture, roughness: 0.9, metalness: 0.025,
       emissive: spec.rogue ? '#291c48' : '#000000',
-      emissiveIntensity: spec.rogue ? 0.12 : 0,
+      emissiveIntensity: spec.rogue ? 0.025 : 0,
     });
 
     const sunPositions: THREE.Vector3[] = [];
@@ -395,9 +323,9 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
         sunPositions.push(direction.clone());
 
         // 惑星軌道画面でも航行画面と同じ自発光・粒状斑シェーダーを使う。
-        // 表面に昼夜境界を作らず、画面上でも対流模様を視認できる大きさにする。
-        const starCoreRadius = 36 * profile.radius;
-        const starGeometry = new THREE.SphereGeometry(starCoreRadius, 256, 192);
+        // 大きさは惑星（ハビタブルゾーン）から見た実際の見かけの大きさにする。
+        const starCoreRadius = getStarRadiusAtDistance(starClass, stellarDistance);
+        const starGeometry = new THREE.SphereGeometry(starCoreRadius, 96, 64);
         const starSurface = makeStarSurfaceMaterial(profile.lightColor, numericId * 37 + index, resources);
         const star = new THREE.Mesh(starGeometry, starSurface.material);
         star.name = 'Self-luminous stellar photosphere';
@@ -406,13 +334,13 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
         scene.add(star);
         resources.push(starGeometry);
 
-        const corona = makeStarCorona(starCoreRadius, starCoreRadius * 2.9, profile.color, numericId * 53 + index, resources);
+        const corona = makeStarCorona(starCoreRadius, starCoreRadius * 2.4, profile.color, numericId * 53 + index, resources);
         corona.mesh.position.copy(position);
         scene.add(corona.mesh);
         stellarEffects.push(starSurface, corona);
 
         const starHit = new THREE.Mesh(
-          new THREE.SphereGeometry(Math.max(24, starCoreRadius * 2.2), 24, 18),
+          new THREE.SphereGeometry(24, 24, 18),
           new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }),
         );
         starHit.position.copy(position);
@@ -439,48 +367,8 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
 
     const primarySunDirection = sunPositions[0] || new THREE.Vector3(0, 0, 0);
     const secondarySunDirection = sunPositions[1] || primarySunDirection;
-    surfaceMaterial.onBeforeCompile = (shader) => {
-      shader.uniforms.uCampusSunDirectionA = { value: primarySunDirection.clone() };
-      shader.uniforms.uCampusSunDirectionB = { value: secondarySunDirection.clone() };
-      shader.uniforms.uCampusHasSecondSun = { value: sunPositions.length > 1 ? 1 : 0 };
-      shader.uniforms.uCampusCityLights = { value: cityLightsTexture };
-      surfaceMaterial.userData.campusShader = shader;
-      shader.uniforms.uCampusNightGlow = { value: spec.rogue ? 0 : Math.max(0, Math.min(1.5, stage * 0.22)) };
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCampusWorldNormal;');
-      shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvCampusWorldNormal = normalize(mat3(modelMatrix) * normal);');
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <common>',
-        '#include <common>\nuniform vec3 uCampusSunDirectionA;\nuniform vec3 uCampusSunDirectionB;\nuniform float uCampusHasSecondSun;\nuniform sampler2D uCampusCityLights;\nuniform float uCampusNightGlow;\nvarying vec3 vCampusWorldNormal;',
-      );
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        [
-          '#include <emissivemap_fragment>',
-          'float campusSunA = dot(normalize(vCampusWorldNormal), normalize(uCampusSunDirectionA));',
-          'float campusSunB = dot(normalize(vCampusWorldNormal), normalize(uCampusSunDirectionB));',
-          'float campusSunFacing = max(campusSunA, mix(-1.0, campusSunB, uCampusHasSecondSun));',
-          'float campusNightMask = 1.0 - smoothstep(-0.11, 0.13, campusSunFacing);',
-          'vec4 campusCity = texture2D(uCampusCityLights, vMapUv);',
-          'totalEmissiveRadiance += campusCity.rgb * campusCity.a * campusNightMask * uCampusNightGlow;',
-        ].join('\n'),
-      );
-    };
-    surfaceMaterial.customProgramCacheKey = () => 'campussync-distant-star-corona-wide-moon-orbits-v2';
-
-    if (hasPlanetCatalogV50Texture(spec.id, 'emissive')) {
-      loader.load(getPlanetCatalogV50TextureUrl(spec.id, 'emissive'), (loaded) => {
-        if (!active) { loaded.dispose(); return; }
-        loaded.colorSpace = THREE.SRGBColorSpace;
-        loaded.wrapS = THREE.RepeatWrapping;
-        loaded.wrapT = THREE.ClampToEdgeWrapping;
-        cityLightsTexture = loaded;
-        const compiled = surfaceMaterial.userData.campusShader as { uniforms?: Record<string, { value: unknown }> } | undefined;
-        if (compiled?.uniforms?.uCampusCityLights) compiled.uniforms.uCampusCityLights.value = loaded;
-        resources.push(loaded);
-      }, undefined, () => {});
-    }
-
     applyPlanetSurfaceDetail(surfaceMaterial, numericId);
+    applyCityLights(surfaceMaterial, cityTexture, sunPositions);
     const surface = new THREE.Mesh(surfaceGeometry, surfaceMaterial);
     system.add(surface);
     resources.push(surfaceGeometry, surfaceMaterial, surfaceTexture, fallbackTexture, cityTexture);
@@ -550,6 +438,31 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
       system.add(internalGlow);
     }
 
+    // A ring marks the chosen city. It rides on the surface, which stops turning meanwhile.
+    const markerGeometry = new THREE.RingGeometry(0.7, 1, 48);
+    const markerMaterial = new THREE.MeshBasicMaterial({ color: '#7ff0ff', transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false, depthWrite: false });
+    const marker = new THREE.Mesh(markerGeometry, markerMaterial);
+    marker.visible = false;
+    marker.renderOrder = 5;
+    surface.add(marker);
+    resources.push(markerGeometry, markerMaterial);
+    let selectedCity: (typeof civilization.cities)[number] | null = null;
+    const focusCity = (cityId: string | null, move: boolean) => {
+      selectedCity = civilization.cities.find((city) => city.id === cityId) ?? null;
+      marker.visible = Boolean(selectedCity);
+      if (!selectedCity) return;
+      const direction = surfaceDirection(selectedCity.lat, selectedCity.lon);
+      marker.position.copy(direction).multiplyScalar(planetRadius * 1.016);
+      marker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction);
+      marker.userData.size = planetRadius * Math.max(0.035, selectedCity.radius * Math.PI / 180 * 1.5);
+      if (move) {
+        scene.updateMatrixWorld(true);
+        const outward = direction.clone().applyQuaternion(surface.getWorldQuaternion(new THREE.Quaternion()));
+        moveCameraSmoothly(new THREE.Vector3(0, 0, 0), outward.multiplyScalar(planetRadius * 3.2));
+      }
+    };
+    focusCityRef.current = (cityId) => focusCity(cityId, true);
+
     const raycaster = new THREE.Raycaster();
     const pointerStart = new THREE.Vector2();
     const pointerEnd = new THREE.Vector2();
@@ -573,7 +486,18 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
       const planetOcclusion = raycaster.intersectObject(surface, false)[0];
       const intersections = raycaster.intersectObjects(interactiveTargets, true);
       const hit = intersections.find(item => item.object.userData.celestialInfo && (!planetOcclusion || item.distance < planetOcclusion.distance));
-      if (!hit) return;
+      if (!hit) {
+        if (!planetOcclusion) return;
+        const spot = surfaceLatLon(surface.worldToLocal(planetOcclusion.point.clone()));
+        const nearest = civilization.cities
+          .map((city) => ({ city, angle: surfaceAngle(spot, city) }))
+          .filter(({ city, angle }) => angle < Math.max(4.5, city.radius + 2.5))
+          .sort((a, b) => a.angle - b.angle)[0];
+        setSelectedCelestial(null);
+        setInfo(nearest ? { kind: 'city', cityId: nearest.city.id } : { kind: 'planet' });
+        focusCity(nearest?.city.id ?? null, false);
+        return;
+      }
       const detail = hit.object.userData.celestialInfo as CelestialDetail | undefined;
       if (!detail) return;
       const bodyPosition = hit.object.getWorldPosition(new THREE.Vector3());
@@ -581,13 +505,18 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
       const cameraPosition = detail.kind === 'star'
         ? bodyPosition.clone().sub(radial.multiplyScalar(22))
         : bodyPosition.clone().add(radial.multiplyScalar( Math.max(0.85, bodyPosition.distanceTo(new THREE.Vector3()) * 0.025) ));
+      setInfo(null);
+      focusCity(null, false);
       setSelectedCelestial(detail);
-      moveCameraSmoothly(bodyPosition, cameraPosition);
+      // A satellite is only a dot here; its model is shown in the satellite tab.
+      if (detail.kind !== 'artificial') moveCameraSmoothly(bodyPosition, cameraPosition);
     };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
     const restorePlanetView = () => {
       setSelectedCelestial(null);
+      setInfo(null);
+      focusCity(null, false);
       moveCameraSmoothly(new THREE.Vector3(0, 0, 0), defaultCameraPosition);
     };
     returnToPlanetRef.current = restorePlanetView;
@@ -600,8 +529,9 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
       const effectTime = performance.now() / 1_000;
       stellarEffects.forEach(effect => effect.update(effectTime));
       // 自転は惑星自身の座標系で進み、太陽光源の座標は変えない。
-      system.rotation.y += delta * (spec.rogue ? 0.006 : 0.012);
-      clouds.rotation.y += delta * 0.017;
+      if (!selectedCity) system.rotation.y += delta * (spec.rogue ? 0.006 : 0.012);
+      clouds.rotation.y += delta * (selectedCity ? 0.004 : 0.017);
+      if (marker.visible) marker.scale.setScalar((marker.userData.size as number) * (1 + Math.sin(effectTime * 4) * 0.12));
       moons.forEach((moon) => {
         moon.plane.rotation.y += delta * moon.speed;
         moon.moon.rotation.y += delta * 0.12;
@@ -649,6 +579,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
       window.cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       returnToPlanetRef.current = () => {};
+      focusCityRef.current = () => {};
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
@@ -661,10 +592,23 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
   const closeCelestialDetails = () => setSelectedCelestial(null);
   const returnToPlanet = () => returnToPlanetRef.current();
 
+  const civilizationMap = getPlanetCivilizationMap(spec.id, spec.name, stage);
+  const openInfo = (next: PlanetInfo) => {
+    setSelectedCelestial(null);
+    setInfo(next);
+    focusCityRef.current(next?.kind === 'city' ? next.cityId : null);
+  };
+  const openSatellites = (index: number) => {
+    setSatelliteIndex(index);
+    setSelectedCelestial(null);
+    setInfo(null);
+    setViewMode('satellites');
+  };
+
   const starSummary = spec.rogue ? '自由浮遊惑星 · 近傍恒星なし' : spec.starClasses.map((starClass) => STAR_PROFILES[starClass].label).join(' ＋ ');
 
   return (
-    <section className={'relative '+(viewMode==='free-flight'||viewMode==='ground'?'h-[min(82vh,900px)] min-h-[560px] ':'min-h-[340px] ')+'overflow-hidden rounded-[26px] border border-slate-700/80 bg-[#050914] text-white shadow-[0_18px_60px_rgba(2,6,23,0.26)]'}>
+    <section className={'relative '+(viewMode==='orbit'||viewMode==='voyage'?'h-[min(74vh,760px)] min-h-[520px] ':'h-[min(82vh,900px)] min-h-[560px] ')+'overflow-hidden rounded-[26px] border border-slate-700/80 bg-[#050914] text-white shadow-[0_18px_60px_rgba(2,6,23,0.26)]'}>
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4">
         <div className="rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2 backdrop-blur-md">
           <p className="text-[9px] font-black tracking-[.2em] text-cyan-300">STELLAR SYSTEM</p>
@@ -672,6 +616,8 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
           <div className="mt-2 flex flex-wrap items-center gap-1.5 pointer-events-auto">
             <button type="button" onClick={()=>{setViewMode('orbit');}} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='orbit'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>惑星視点</button>
             <button type="button" onClick={()=>{setViewMode('ground');}} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='ground'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>地上視点</button>
+            <button type="button" onClick={()=>openSatellites(0)} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='satellites'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>人工衛星</button>
+            <button type="button" onClick={()=>openInfo({ kind: 'planet' })} className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-white">概要・都市</button>
             <button type="button" onClick={()=>{setSelectedCelestial(null);setViewMode('free-flight');}} className={'rounded-lg px-2 py-1 text-[10px] font-black '+(viewMode==='free-flight'?'bg-emerald-300 text-slate-950':'bg-emerald-300/15 text-emerald-100')}>自由航行 · 無料</button>
             <button type="button" onClick={()=>{setSelectedCelestial(null);setViewMode('voyage');}} className={'rounded-lg px-2 py-1 text-[10px] font-black '+(viewMode==='voyage'?'bg-cyan-300 text-slate-950':'bg-cyan-300/15 text-cyan-100')}>星系旅行 · 30MP</button>
             <span className="rounded-lg border border-white/10 bg-slate-950/50 px-2 py-1 text-[9px] font-bold text-cyan-100">所持 {mpBalance.toLocaleString('ja-JP')} MP</span>
@@ -685,8 +631,10 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
       </div>
       <div ref={mountRef} className="absolute inset-0" aria-label="太陽光源・自然衛星・人工衛星を含む3D惑星表示" />
       {viewMode==='ground' && <StageGroundView planetId={spec.id} planetName={spec.name} atmosphereColor={spec.atmosphereColor} stage={stage} onBack={()=>setViewMode('orbit')}/>}
-      {viewMode==='voyage' && <StarSystemVoyage system={spec} starClass={spec.starClasses[0] ?? null} mpBalance={mpBalance} onPurchase={onStartStarTravel} onExit={()=>setViewMode('orbit')}/>}
-      {viewMode==='free-flight' && <FreeFlightSimulator system={spec} starClass={spec.starClasses[0] ?? null} onExit={()=>setViewMode('orbit')} />}
+      {viewMode==='voyage' && <StarSystemVoyage system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} mpBalance={mpBalance} onPurchase={onStartStarTravel} onExit={()=>setViewMode('orbit')}/>}
+      {viewMode==='free-flight' && <FreeFlightSimulator system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} onExit={()=>setViewMode('orbit')} />}
+      {viewMode==='satellites' && <SatelliteViewer stage={stage} planetName={spec.name} initialIndex={satelliteIndex} onBack={()=>setViewMode('orbit')} />}
+      {viewMode==='orbit' && info && <PlanetInfoCard info={info} planet={spec} stage={stage} map={civilizationMap} onSelect={openInfo} onClose={()=>openInfo(null)} />}
       {rendererFailed && <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-slate-300">この端末では3D表示を初期化できませんでした。ブラウザのWebGL設定を確認してください。</div>}
       {selectedCelestial && <div className="absolute bottom-3 left-3 right-3 z-20 max-h-[62%] overflow-y-auto rounded-2xl border border-white/15 bg-slate-950/90 p-3 text-white shadow-2xl backdrop-blur-xl sm:bottom-4 sm:left-4 sm:right-auto sm:w-[min(440px,calc(100%-2rem))] sm:p-4">
         <div className="flex items-start justify-between gap-3">
@@ -699,10 +647,11 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
         <div className="mt-2 rounded-xl border border-cyan-300/15 bg-cyan-300/5 p-2.5"><p className="text-[9px] font-black text-cyan-200">{selectedCelestial.kind === 'artificial' ? '用途・特徴' : '人が住める可能性'}</p><p className="mt-1 text-[10px] leading-5 text-slate-200">{selectedCelestial.habitability}</p></div>
         <p className="mt-2 text-[10px] leading-5 text-slate-300">{selectedCelestial.description}</p>
         <p className="mt-2 text-[9px] leading-4 text-slate-500">表示値は架空の惑星系シミュレーション用推定値です。実在する天体の観測データではありません。</p>
+        {selectedCelestial.kind === 'artificial' && <button type="button" onClick={() => openSatellites(Number(selectedCelestial.id.split('-').pop()) || 0)} className="mt-3 w-full rounded-xl bg-cyan-400 px-3 py-2 text-[11px] font-black text-slate-950">3Dモデルを見る</button>}
         <button type="button" onClick={returnToPlanet} className="mt-3 w-full rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-[11px] font-bold text-white hover:bg-white/15">惑星全体に戻る</button>
       </div>}
-      {!selectedCelestial && <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-end p-4">
-        <p className="rounded-lg bg-slate-950/55 px-2.5 py-1.5 text-[9px] text-slate-400 backdrop-blur-md">天体をタップ：詳細表示・接近 · ドラッグ：視点変更 · ホイール：ズーム</p>
+      {viewMode==='orbit' && !selectedCelestial && !info && <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-end p-4">
+        <p className="rounded-lg bg-slate-950/55 px-2.5 py-1.5 text-[9px] text-slate-400 backdrop-blur-md">惑星・都市の光・天体をタップ：詳細 · ドラッグ：視点変更 · ホイール：ズーム</p>
       </div>}
     </section>
   );
