@@ -65,7 +65,7 @@ try {
     await page.getByRole('tab', { name: '服装' }).click();
   await page.getByRole('heading', { name: '服装ガイド' }).waitFor({ state: 'visible' });
   await page.locator('[data-outfit="sunny"][data-recommended="true"]').waitFor({ state: 'visible' });
-  await page.getByRole('button', { name: /12\\/06 DAY 3/ }).click();
+  await page.getByRole('button', { name: /12\/06 DAY 3/ }).click();
   await page.locator('[data-outfit="rainy"][data-recommended="true"]').waitFor({ state: 'visible' });
   await page.locator('svg[aria-label="雨の日の服装イラスト"]').waitFor({ state: 'visible' });
 
