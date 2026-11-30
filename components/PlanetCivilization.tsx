@@ -222,6 +222,7 @@ export default function PlanetCivilization({ isDarkMode = false }: Props) {
         {activePanel === 'technology' ? <PlanetTechnologyTree isDarkMode={isDarkMode}/> : activePanel === 'visit' ? <PlanetVisit
           isDarkMode={isDarkMode}
           myPlanetAssetId={planet.planet_asset_id}
+          myPlanetStage={stage}
           mpBalance={mpBalance}
           onBalance={setMpBalance}
           onRenamed={(planetName, isPublic) => setPlanet((current) => current && { ...current, planet_name: planetName, is_public: isPublic })}

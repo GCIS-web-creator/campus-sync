@@ -1,19 +1,10 @@
--- Planet visits: every planet can be visited unless its owner opts out,
--- and each warp to another planet costs 30 MP.
+-- Planet visits are opt-in: newly created planets remain private unless
+-- their owner explicitly enables visits in the planet settings.
+-- Existing per-user visibility choices are preserved without mass updates.
+-- Each warp to another planet costs 30 MP.
 
--- Flip the default once. Running this file again must not undo later opt-outs.
-do $block$
-begin
-  if exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'campus_planets'
-      and column_name = 'is_public' and column_default = 'false'
-  ) then
-    alter table public.campus_planets alter column is_public set default true;
-    update public.campus_planets set is_public = true where is_public = false;
-  end if;
-end;
-$block$;
+alter table public.campus_planets
+  alter column is_public set default false;
 
 -- The MP ledger keeps its existing 'travel_spend' shape (exactly -30 MP).
 -- The idempotency key prevents double charges when a client retries.

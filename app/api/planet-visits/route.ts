@@ -45,19 +45,27 @@ type PlanetRow = {
   civilization_stage: number;
   is_public: boolean;
 };
+type SamplePlanetNpcRow = {
+  id: string;
+  owner_name: string;
+  planet_name: string;
+  planet_asset_id: string;
+  civilization_stage: number;
+};
 const PLANET_COLUMNS = 'id,user_id,planet_name,planet_asset_id,civilization_stage,is_public';
 
-/** Only the chat display name is ever shown to other students, never the real name. */
+/** Only a student's explicitly public profile display name may be shown; never expose the real name. */
 async function getDisplayNames(admin: Admin, userIds: string[]) {
   const names = new Map<string, string>();
   for (let offset = 0; offset < userIds.length; offset += 200) {
-    const { data, error } = await admin.from('profiles')
-      .select('auth_user_id,chat_display_name')
-      .in('auth_user_id', userIds.slice(offset, offset + 200));
+    const { data, error } = await admin.from('student_profile_customizations')
+      .select('user_id,display_name')
+      .eq('is_public', true)
+      .in('user_id', userIds.slice(offset, offset + 200));
     if (error) throw error;
     for (const row of data || []) {
-      const name = String(row.chat_display_name || '').trim();
-      if (row.auth_user_id && name) names.set(row.auth_user_id, name);
+      const name = String(row.display_name || '').trim();
+      if (row.user_id && name) names.set(row.user_id, name);
     }
   }
   return names;
@@ -69,7 +77,21 @@ const toDestination = (planet: PlanetRow, names: Map<string, string>): VisitDest
   ownerName: names.get(planet.user_id) || '表示名未設定',
   stage: planet.civilization_stage,
   planetAssetId: planet.planet_asset_id,
+  isSampleBot: false,
 });
+
+async function getSampleNpcDestinations(admin: Admin): Promise<VisitDestination[]> {
+  const { data, error } = await admin.rpc('campus_list_planet_sample_npcs');
+  if (error) throw error;
+  return ((data || []) as SamplePlanetNpcRow[]).map((npc) => ({
+    planetId: npc.id,
+    planetName: npc.planet_name,
+    ownerName: npc.owner_name,
+    stage: npc.civilization_stage,
+    planetAssetId: npc.planet_asset_id,
+    isSampleBot: true,
+  }));
+}
 
 async function getOwnPlanet(admin: Admin, userId: string) {
   const { data, error } = await admin.from('campus_planets').select(PLANET_COLUMNS).eq('user_id', userId).maybeSingle();
@@ -102,9 +124,12 @@ export async function GET(request: NextRequest) {
       planets.push(...((data || []) as PlanetRow[]));
       if ((data || []).length < 1000) break;
     }
-    const names = await getDisplayNames(admin, planets.map((planet) => planet.user_id));
+    const [names, sampleNpcs] = await Promise.all([
+      getDisplayNames(admin, planets.map((planet) => planet.user_id)),
+      getSampleNpcDestinations(admin),
+    ]);
     const query = (request.nextUrl.searchParams.get('q') || '').trim().toLowerCase().slice(0, 60);
-    const matched = planets.map((planet) => toDestination(planet, names))
+    const matched = [...planets.map((planet) => toDestination(planet, names)), ...sampleNpcs]
       .filter((item) => !query || (item.planetName + ' ' + item.ownerName).toLowerCase().includes(query));
     return json({ success: true, eligible, me, destinations: matched.slice(0, LIST_LIMIT), total: matched.length });
   } catch (error) {
@@ -164,11 +189,20 @@ export async function POST(request: NextRequest) {
       return json({ success: false, message: 'ワープを開始できませんでした。再読み込みしてからお試しください。' }, 500);
     }
     const { data: planet, error: planetError } = await admin.from('campus_planets')
-      .select(PLANET_COLUMNS).eq('id', body.planet_id).single();
+      .select(PLANET_COLUMNS).eq('id', body.planet_id).maybeSingle();
     if (planetError) throw planetError;
-    const names = await getDisplayNames(admin, [(planet as PlanetRow).user_id]);
+
+    let destination: VisitDestination | undefined;
+    if (planet) {
+      const names = await getDisplayNames(admin, [(planet as PlanetRow).user_id]);
+      destination = toDestination(planet as PlanetRow, names);
+    } else {
+      destination = (await getSampleNpcDestinations(admin)).find((item) => item.planetId === body.planet_id);
+    }
+    if (!destination) return json({ success: false, message: '訪問先が見つかりません。' }, 404);
+
     const result = data as { balance?: number } | null;
-    return json({ success: true, destination: toDestination(planet as PlanetRow, names), balance: Number(result?.balance || 0), price: VISIT_PRICE_MP });
+    return json({ success: true, destination, balance: Number(result?.balance || 0), price: VISIT_PRICE_MP });
   } catch (error) {
     console.error('[planet-visits] POST failed:', error);
     return json({ success: false, message: 'ワープを開始できませんでした。' }, 500);

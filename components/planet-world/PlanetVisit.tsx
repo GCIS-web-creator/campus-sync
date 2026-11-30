@@ -13,6 +13,7 @@ import { PLANET_NAME_MAX_LENGTH, VISIT_PRICE_MP, type VisitDestination } from '@
 type Props = {
   isDarkMode: boolean;
   myPlanetAssetId: string;
+  myPlanetStage: number;
   mpBalance: number;
   onBalance: (balance: number) => void;
   onRenamed: (planetName: string, isPublic: boolean) => void;
@@ -55,7 +56,7 @@ function useControlLock(locked: boolean) {
   }, [locked]);
 }
 
-export default function PlanetVisit({ isDarkMode, myPlanetAssetId, mpBalance, onBalance, onRenamed }: Props) {
+export default function PlanetVisit({ isDarkMode, myPlanetAssetId, myPlanetStage, mpBalance, onBalance, onRenamed }: Props) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [eligible, setEligible] = useState(false);
   const [destinations, setDestinations] = useState<VisitDestination[]>([]);
@@ -69,7 +70,6 @@ export default function PlanetVisit({ isDarkMode, myPlanetAssetId, mpBalance, on
   const [journey, setJourney] = useState<Journey | null>(null);
   // Reused when a request is retried, so one warp is never charged twice.
   const visitIds = useRef(new Map<string, string>());
-  const viewRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef('');
 
   const load = useCallback(async (search: string) => {
@@ -135,11 +135,6 @@ export default function PlanetVisit({ isDarkMode, myPlanetAssetId, mpBalance, on
   useControlLock(locked);
 
   const arrive = useCallback(() => setJourney((current) => current && { ...current, phase: 'arriving' }), []);
-  // The destination view is behind the overlay now; bring it into the middle of the screen.
-  const arriving = journey?.phase === 'arriving';
-  useEffect(() => {
-    if (arriving) viewRef.current?.scrollIntoView({ block: 'center' });
-  }, [arriving]);
   const reveal = useCallback(() => setJourney((current) => current && current.phase === 'arriving' ? { ...current, phase: 'revealed' } : current), []);
   const settle = useCallback(() => setJourney((current) => current && { ...current, phase: 'view' }), []);
 
@@ -154,7 +149,11 @@ export default function PlanetVisit({ isDarkMode, myPlanetAssetId, mpBalance, on
   const panel = isDarkMode ? 'border-slate-700 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-900';
   const subText = isDarkMode ? 'text-slate-400' : 'text-slate-500';
   const field = isDarkMode ? 'border-slate-700 bg-slate-800 text-white' : 'border-slate-200 bg-white text-slate-900';
-  const showDestination = journey && journey.phase !== 'warp';
+  const viewingDestination = journey && journey.phase !== 'warp' ? journey.destination : null;
+  const showDestination = Boolean(viewingDestination);
+  const panelArrival = journey && (journey.phase === 'arriving' || journey.phase === 'revealed')
+    ? { onReveal: reveal, onDone: settle }
+    : undefined;
 
   const overlay = locked && journey ? createPortal(
     <div data-warp-layer="true" data-warp-phase={journey.phase} className="fixed inset-0 z-[2147483000] touch-none select-none">
@@ -168,7 +167,7 @@ export default function PlanetVisit({ isDarkMode, myPlanetAssetId, mpBalance, on
             {journey.phase === 'revealed' && <div className="absolute inset-x-0 bottom-[7%] px-4 text-center text-white [text-shadow:0_2px_18px_rgba(0,0,0,0.9)]">
               <p className="text-[10px] font-black tracking-[.35em] text-cyan-200">ARRIVAL</p>
               <p className="mt-2 text-3xl font-black sm:text-5xl">{journey.destination.planetName}</p>
-              <p className="mt-2 text-xs font-bold">{journey.destination.ownerName}さんの惑星</p>
+              <p className="mt-2 text-xs font-bold">{journey.destination.isSampleBot ? `${journey.destination.ownerName}（サンプルBOT）の惑星` : `${journey.destination.ownerName}さんの惑星`}</p>
             </div>}
           </>}
     </div>,
@@ -178,24 +177,32 @@ export default function PlanetVisit({ isDarkMode, myPlanetAssetId, mpBalance, on
   return (
     <div className="space-y-4">
       {overlay}
-      {showDestination && journey && <div ref={viewRef} className="space-y-3">
-        <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${panel}`}>
-          <div className="min-w-0">
-            <p className="text-[9px] font-black tracking-[.2em] text-cyan-600">VISITING</p>
-            <h2 className="mt-1 text-base font-black">{journey.destination.planetName}</h2>
-            <p className={`mt-1 text-[10px] ${subText}`}>{journey.destination.ownerName}さんの惑星 · {getGroundStage(journey.destination.stage).name} · {getPlanetSystemSpec(journey.destination.planetAssetId).name}型</p>
-          </div>
-          <button type="button" onClick={() => { setJourney(null); void load(query.trim()); }} className="rounded-xl bg-cyan-700 px-4 py-2 text-xs font-black text-white">自分の惑星へ帰る</button>
+
+      <section data-testid="planet-visit-shared-view" className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${panel}`}>
+        <div className="min-w-0">
+          <p className={`text-[9px] font-black tracking-[.2em] ${showDestination ? 'text-cyan-600' : 'text-emerald-600'}`}>{showDestination ? 'VISITING' : 'DEPARTURE POINT'}</p>
+          <h2 className="mt-1 text-base font-black">{viewingDestination?.planetName ?? settings?.planetName ?? '自分の惑星'}</h2>
+          <p className={`mt-1 text-[10px] ${subText}`}>
+            {viewingDestination
+              ? `${viewingDestination.isSampleBot ? viewingDestination.ownerName + '（サンプルBOT）の惑星' : viewingDestination.ownerName + 'さんの惑星'} · ${getGroundStage(viewingDestination.stage).name} · ${getPlanetSystemSpec(viewingDestination.planetAssetId).name}型`
+              : 'この惑星から出発します。下の訪問先一覧から目的地を選べます。'}
+          </p>
         </div>
+        {showDestination
+          ? <button type="button" onClick={() => { setJourney(null); void load(query.trim()); }} className="rounded-xl bg-cyan-700 px-4 py-2 text-xs font-black text-white">自分の惑星へ帰る</button>
+          : <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-black text-emerald-600">出発地点</span>}
+      </section>
+
+      <div data-testid="planet-visit-planet-panel">
         <Planet3DPanel
-          key={journey.destination.planetId}
-          stage={journey.destination.stage}
-          planetAssetId={journey.destination.planetAssetId}
+          stage={viewingDestination?.stage ?? myPlanetStage}
+          planetAssetId={viewingDestination?.planetAssetId ?? myPlanetAssetId}
           mpBalance={mpBalance}
           visiting
-          arrival={{ onReveal: reveal, onDone: settle }}
+          visitKey={viewingDestination?.planetId ?? ''}
+          arrival={panelArrival}
         />
-      </div>}
+      </div>
 
       {!showDestination && <>
         {error && <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-800">{error}<button type="button" onClick={() => void load(query.trim())} className="ml-3 font-black underline">再読み込み</button></p>}
@@ -226,8 +233,11 @@ export default function PlanetVisit({ isDarkMode, myPlanetAssetId, mpBalance, on
               {destinations.length ? <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {destinations.map((item) => <li key={item.planetId} className={`flex flex-col gap-3 rounded-xl border p-3 ${isDarkMode ? 'border-slate-700' : 'border-slate-200'}`}>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-black">{item.planetName}</p>
-                    <p className={`mt-1 truncate text-[10px] ${subText}`}>{item.ownerName} · {getGroundStage(item.stage).name} · {getPlanetSystemSpec(item.planetAssetId).name}型</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-sm font-black">{item.planetName}</p>
+                      {item.isSampleBot && <span className="rounded-full border border-violet-400/30 bg-violet-500/10 px-2 py-0.5 text-[9px] font-black text-violet-500">サンプルBOT</span>}
+                    </div>
+                    <p className={`mt-1 truncate text-[10px] ${subText}`}>{item.isSampleBot ? `${item.ownerName} · サンプルBOT` : item.ownerName} · {getGroundStage(item.stage).name} · {getPlanetSystemSpec(item.planetAssetId).name}型</p>
                   </div>
                   <button type="button" disabled={busy || mpBalance < VISIT_PRICE_MP} onClick={() => void depart(item)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-3 py-2 text-xs font-black text-white disabled:opacity-40"><Rocket size={14} />{VISIT_PRICE_MP}MPでワープ</button>
                 </li>)}

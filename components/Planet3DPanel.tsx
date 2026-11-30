@@ -29,6 +29,8 @@ type Props = {
   visiting?: boolean;
   /** Plays the arrival after a warp: onReveal once the planet is ready, onDone when it has settled. */
   arrival?: { onReveal: () => void; onDone: () => void };
+  /** Changes whenever the panel shows another planet of a visit, even one that looks the same. */
+  visitKey?: string;
 };
 
 function seeded(seed: number) {
@@ -186,15 +188,23 @@ function addOrbitAndMoon(scene: THREE.Scene, index: number, seed: number, moonCo
 
 type ViewMode = 'orbit' | 'ground' | 'voyage' | 'free-flight' | 'satellites';
 
-export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpBalance, onStartStarTravel, visiting = false, arrival }: Props) {
+export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpBalance, onStartStarTravel, visiting = false, visitKey = '', arrival }: Props) {
   // Read once on the first render of the orbit view: the planet rushes in after a warp.
   const arrivalRef = useRef(arrival);
-  useEffect(() => { if (arrivalRef.current) arrivalRef.current = arrival; }, [arrival]);
+  // The same planet panel is reused for a visit; accept arrival callbacks when
+  // switching from the home planet to a destination, even if none existed before.
+  useEffect(() => { arrivalRef.current = arrival; }, [arrival]);
   const mountRef = useRef<HTMLDivElement>(null);
   const [rendererFailed, setRendererFailed] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('orbit');
   const viewModeRef = useRef<ViewMode>('orbit');
   useEffect(() => { viewModeRef.current = viewMode; }, [viewMode]);
+  // A warp always arrives in front of the planet, whichever view was open at departure.
+  const [shownVisit, setShownVisit] = useState(visitKey);
+  if (shownVisit !== visitKey) {
+    setShownVisit(visitKey);
+    setViewMode('orbit');
+  }
   const [selectedCelestial, setSelectedCelestial] = useState<CelestialDetail | null>(null);
   const [info, setInfo] = useState<PlanetInfo>(null);
   const [satelliteIndex, setSatelliteIndex] = useState(0);
@@ -628,7 +638,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
       renderer.dispose();
       if (renderer.domElement.parentElement === mount) mount.removeChild(renderer.domElement);
     };
-  }, [numericId, spec, stage, planetAssetId, viewMode]);
+  }, [numericId, spec, stage, planetAssetId, viewMode, visitKey]);
 
   const closeCelestialDetails = () => setSelectedCelestial(null);
   const returnToPlanet = () => returnToPlanetRef.current();
@@ -655,7 +665,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
           <p className="text-[9px] font-black tracking-[.2em] text-cyan-300">STELLAR SYSTEM</p>
           <p className="mt-1 text-xs font-bold text-white">{spec.name}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5 pointer-events-auto">
-            <button type="button" onClick={()=>{setViewMode('orbit');}} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='orbit'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>惑星視点</button>
+            <button type="button" onClick={()=>{setViewMode('orbit');}} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='orbit'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>星系ビュー</button>
             <button type="button" onClick={()=>{setViewMode('ground');}} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='ground'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>地上視点</button>
             <button type="button" onClick={()=>openSatellites(0)} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='satellites'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>人工衛星</button>
             <button type="button" onClick={()=>openInfo({ kind: 'planet' })} className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-white">概要・都市</button>
