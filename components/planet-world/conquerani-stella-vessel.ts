@@ -1,20 +1,23 @@
 import * as THREE from 'three';
 import {
-  applyLiquidMetal, makeReflectionMap, skin, surfaceNormal, surfacePoint,
+  applyLiquidMetal, makeReflectionMap, sectionAt, skin, surfaceNormal, surfacePoint,
   type Resources, type Section,
 } from '@/components/planet-world/cerberus-ogrea-vessel';
 import { applyShipSelfLight, makeGlowFactory, type ShipSelfLight } from '@/components/planet-world/ship-self-lighting';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
 
-// コンカラニステラ — original CampusSync design. A pale lance of a hull threaded
-// through two turning halo rings that carry its guns, missiles and drives.
+// コンカラニステラ — original CampusSync design. A slender twin-hulled warship:
+// two long blades in layered pale armour, joined by three bridges around a spinal
+// cannon, packed with machinery and lit blue-violet.
 // Modelled in ship lengths, nose toward -Z, like the other vessels.
 
 type Vec = [number, number, number];
 const FULL = Math.PI * 2;
 const ALONG = new THREE.Vector3(0, 0, 1);
 /** Faceted cross-section: low values square the hull off. */
-const FACET = 0.82;
+const FACET = 0.7;
+/** Distance of each hull from the keel line. */
+const BEAM = 0.074;
 
 export function makeConqueraniStella(renderer: THREE.WebGLRenderer, resources: Resources) {
   const ship = new THREE.Group();
@@ -23,13 +26,13 @@ export function makeConqueraniStella(renderer: THREE.WebGLRenderer, resources: R
   hull.scale.setScalar(VOYAGE_SCALE.spacecraftLength);
   ship.add(hull);
 
-  const envMap = makeReflectionMap(renderer, resources, ['#5f9dff', '#8ad8ff']);
+  const envMap = makeReflectionMap(renderer, resources, ['#6a5cff', '#8f9dff']);
   const time = { value: 0 };
   const keep = <T extends { dispose: () => void }>(resource: T) => { resources.push(resource); return resource; };
   const liquid = keep(new THREE.MeshStandardMaterial({
     color: '#dce6f4', metalness: 1, roughness: 0.05, envMap, envMapIntensity: 2.4, side: THREE.DoubleSide,
   }));
-  applyLiquidMetal(liquid, time, { rim: '#bfe4ff', vein: '#1c8cff' });
+  applyLiquidMetal(liquid, time, { rim: '#cfd0ff', vein: '#4b3cff' });
   const metal = (color: string, metalness: number, roughness: number, selfLight: ShipSelfLight) => {
     const material = keep(new THREE.MeshStandardMaterial({
       color, metalness, roughness, envMap, envMapIntensity: 0.75, flatShading: true, side: THREE.DoubleSide,
@@ -37,12 +40,12 @@ export function makeConqueraniStella(renderer: THREE.WebGLRenderer, resources: R
     applyShipSelfLight(material, selfLight);
     return material;
   };
-  const pale = metal('#b4bec8', 0.55, 0.34, { fill: 0.14, key: 0.5, rim: '#cfe6ff', rimStrength: 0.25 });
-  const shade = metal('#6f7884', 0.7, 0.32, { fill: 0.15, key: 0.45, rim: '#9fc8ff', rimStrength: 0.25 });
-  const dark = metal('#15181f', 0.9, 0.28, { fill: 0.25, key: 0.8, rim: '#6fb0ff', rimStrength: 0.2 });
+  const pale = metal('#a9b0bc', 0.55, 0.36, { fill: 0.14, key: 0.5, rim: '#cfe6ff', rimStrength: 0.25 });
+  const shade = metal('#5a606e', 0.7, 0.32, { fill: 0.15, key: 0.45, rim: '#9fc8ff', rimStrength: 0.25 });
+  const dark = metal('#14151d', 0.9, 0.28, { fill: 0.25, key: 0.8, rim: '#6fb0ff', rimStrength: 0.2 });
   const basic = (color: string) => keep(new THREE.MeshBasicMaterial({ color, toneMapped: false }));
-  const azure = basic('#4fc3ff');
-  const white = basic('#e8f8ff');
+  const azure = basic('#7c74ff');
+  const white = basic('#e6e4ff');
   const amber = basic('#ffb45c');
   const voidBlack = basic('#010308');
 
@@ -80,115 +83,143 @@ export function makeConqueraniStella(renderer: THREE.WebGLRenderer, resources: R
     portSets.set(parent, list);
   };
 
-  // ---- the lance -------------------------------------------------------------
-  const spine: Section[] = [
-    [-0.43, 0, 0, 0.008, 0.007], [-0.34, 0, 0, 0.022, 0.019], [-0.2, 0, 0, 0.03, 0.028], [-0.04, 0, 0, 0.044, 0.038],
-    [0.12, 0, 0, 0.038, 0.036], [0.28, 0, 0, 0.044, 0.038], [0.4, 0, 0, 0.032, 0.03],
-  ];
-  add(skin(spine, FACET, -0.43, 0.4, 0, FULL, 90, 16), pale);
-  const strip = (z0: number, z1: number, angle: number, half: number, material: THREE.Material, lift: number) =>
-    add(skin(spine, FACET, z0, z1, angle - half, angle + half, 16, 4, lift), material);
-  for (const angle of [Math.PI / 2, -Math.PI / 2]) {
-    strip(-0.36, -0.06, angle, 0.5, liquid, 0.0035);
-    strip(0.02, 0.36, angle, 0.34, liquid, 0.003);
-  }
-  for (const angle of [0, Math.PI]) {
-    strip(-0.33, 0.37, angle, 0.3, shade, 0.0025);
-    strip(-0.31, 0.35, angle, 0.045, azure, 0.0042);
-    for (let index = 0; index < 13; index += 1) {
-      const z = -0.29 + index * 0.05;
-      for (const tilt of [-0.62, 0.62]) {
-        const normal = surfaceNormal(spine, z, angle + tilt, FACET);
-        port(surfacePoint(spine, z, angle + tilt, FACET).addScaledVector(normal, 0.0014), normal.addScaledVector(ALONG, -0.35), 0.0052);
+  // Repeatable scatter, so the machinery looks the same on every visit.
+  let seed = 7;
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  type Block = { position: THREE.Vector3; scale: THREE.Vector3 };
+  const blocks = new Map<THREE.Material, Block[]>();
+  const greeble = (material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) => {
+    const list = blocks.get(material) ?? [];
+    list.push({ position: new THREE.Vector3(x, y, z), scale: new THREE.Vector3(w, h, d) });
+    blocks.set(material, list);
+  };
+
+  const engines: Array<[x: number, y: number, radius: number]> = [];
+  // ---- the twin hulls --------------------------------------------------------
+  for (const side of [-1, 1]) {
+    const x = side * BEAM;
+    const blade: Section[] = [
+      [-0.5, side * 0.05, 0, 0.0008, 0.0008], [-0.41, side * 0.062, 0, 0.012, 0.012], [-0.27, x, 0, 0.022, 0.023],
+      [-0.08, x, 0, 0.028, 0.031], [0.12, x, 0, 0.026, 0.033], [0.3, x, 0, 0.029, 0.031], [0.42, x, 0, 0.022, 0.025],
+    ];
+    add(skin(blade, FACET, -0.5, 0.42, 0, FULL, 96, 12), dark);
+    const outer = side > 0 ? 0 : Math.PI;
+    const plate = (z0: number, z1: number, angle: number, half: number, material: THREE.Material, lift: number) =>
+      add(skin(blade, FACET, z0, z1, angle - half, angle + half, 6, 3, lift), material);
+    // Armour in overlapping segments with dark seams and uneven steps.
+    for (const [angle, half] of [[Math.PI / 2, 0.55], [-Math.PI / 2, 0.5], [outer, 0.34]]) {
+      for (let z = -0.485, index = 0; z < 0.39; index += 1) {
+        const span = Math.min(0.4 - z, 0.045 + random() * 0.06);
+        const lift = 0.0022 + (index % 3) * 0.0016;
+        plate(z, z + span, angle, half, random() < 0.2 ? shade : pale, lift);
+        if (random() < 0.65 && span > 0.055) plate(z + 0.012, z + span - 0.012, angle, half * 0.45, pale, lift + 0.003);
+        z += span + 0.004;
       }
     }
-  }
-  // Stepped armour collars.
-  for (const z of [-0.2, -0.06, 0.06, 0.2, 0.33]) {
-    add(skin(spine, FACET, z - 0.009, z + 0.009, 0, FULL, 2, 16, 0.007), dark);
-    add(skin(spine, FACET, z - 0.0015, z + 0.0015, 0, FULL, 1, 16, 0.0078), azure);
-  }
-
-  // Bow: the main cannon between four converging blades.
-  tube(0.0065, 0.0085, 0.09, dark, [0, 0, -0.45], 20);
-  for (let index = 0; index < 5; index += 1) ring(0.0105, 0.0016, index % 2 ? azure : shade, [0, 0, -0.485 + index * 0.014]);
-  add(new THREE.SphereGeometry(0.0058, 20, 14), white, [0, 0, -0.495]);
-  halo('#5fc8ff', 0.07, 0.95, [0, 0, -0.5]);
-  const blade = (points: Array<[number, number]>, thickness: number, material: THREE.Material, roll: number) => {
-    // points are [z, radius] in the plane that contains the axis.
-    const shape = new THREE.Shape(points.map(([z, radius]) => new THREE.Vector2(z, radius)));
-    const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
-    geometry.translate(0, 0, -thickness / 2);
-    geometry.rotateY(-Math.PI / 2);
-    const mesh = add(geometry, material);
-    mesh.rotation.z = roll;
-    return mesh;
-  };
-  for (let quarter = 0; quarter < 4; quarter += 1) {
-    const roll = Math.PI / 4 + quarter * Math.PI / 2;
-    blade([[-0.5, 0.017], [-0.43, 0.034], [-0.31, 0.027], [-0.33, 0.015], [-0.44, 0.017]], 0.006, pale, roll);
-    blade([[-0.47, 0.022], [-0.4, 0.03], [-0.37, 0.025], [-0.44, 0.021]], 0.0075, azure, roll);
-    // Stern vanes.
-    blade([[0.27, 0.035], [0.43, 0.1], [0.47, 0.1], [0.4, 0.03]], 0.005, pale, roll);
-  }
-
-  // ---- halo rings ------------------------------------------------------------
-  const wheel = (z: number, radius: number, bulk: number) => {
-    const group = new THREE.Group();
-    group.position.z = z;
-    hull.add(group);
-    ring(radius, bulk, pale, [0, 0, 0], group, 6);
-    ring(radius - bulk * 0.92, bulk * 0.42, liquid, [0, 0, 0], group, 14);
-    ring(radius + bulk * 0.86, bulk * 0.16, dark, [0, 0, 0], group);
-    for (const face of [-1, 1]) ring(radius, bulk * 0.09, azure, [0, 0, face * bulk * 0.98], group);
-    return group;
-  };
-  const fore = wheel(0.04, 0.19, 0.015);
-  const aft = wheel(0.25, 0.135, 0.012);
-
-  for (let index = 0; index < 32; index += 1) {
-    const angle = index / 32 * FULL;
-    if (index % 8 === 0) continue; // the missile cells sit here
-    port(new THREE.Vector3(Math.cos(angle) * 0.19, Math.sin(angle) * 0.19, -0.0155), new THREE.Vector3(0, 0, -1), 0.0058, fore);
-    if (index % 2) port(new THREE.Vector3(Math.cos(angle) * 0.206, Math.sin(angle) * 0.206, 0), new THREE.Vector3(Math.cos(angle), Math.sin(angle), -0.2), 0.0048, fore);
-  }
-  for (let quarter = 0; quarter < 4; quarter += 1) {
-    const angle = quarter * Math.PI / 2;
-    // Spoke, then a six-cell missile block with the warheads showing.
-    const arm = new THREE.Group();
-    arm.rotation.z = angle;
-    fore.add(arm);
-    box(0.15, 0.007, 0.028, shade, [0.108, 0, 0], arm);
-    box(0.15, 0.002, 0.006, azure, [0.108, 0.0045, -0.008], arm);
-    box(0.036, 0.062, 0.07, shade, [0.202, 0, -0.008], arm);
-    box(0.04, 0.056, 0.012, dark, [0.202, 0, -0.044], arm);
-    for (const x of [0.192, 0.212]) {
-      for (const y of [-0.019, 0, 0.019]) {
-        ring(0.0074, 0.0014, pale, [x, y, -0.051], arm);
-        tube(0.0004, 0.0058, 0.022, amber, [x, y, -0.056], 12, arm);
+    for (const angle of [outer + 0.72, outer - 0.72, Math.PI - outer]) {
+      for (let z = -0.36; z < 0.38; z += 0.0105) {
+        const point = surfacePoint(blade, z, angle + (random() - 0.5) * 0.28, FACET, 0.001);
+        greeble(random() < 0.3 ? pale : random() < 0.6 ? shade : dark, point.x, point.y, point.z,
+          0.003 + random() * 0.008, 0.003 + random() * 0.007, 0.005 + random() * 0.014);
+        // Rows of small lit windows between the machinery.
+        if (random() < 0.4) {
+          const lamp = surfacePoint(blade, z + 0.004, angle - 0.16, FACET, 0.0032);
+          greeble(random() < 0.75 ? azure : white, lamp.x, lamp.y, lamp.z, 0.0015, 0.0015, 0.0042);
+        }
       }
     }
-    halo('#ffa24a', 0.045, 0.55, [0.202, 0, -0.07], arm);
-
-    // Rear ring: a drive nacelle at every quarter.
-    const nacelle = new THREE.Group();
-    nacelle.rotation.z = angle + Math.PI / 4;
-    aft.add(nacelle);
-    box(0.1, 0.006, 0.022, shade, [0.08, 0, 0], nacelle);
-    tube(0.008, 0.024, 0.07, pale, [0.14, 0, -0.01], 10, nacelle);
-    tube(0.024, 0.021, 0.06, shade, [0.14, 0, 0.055], 24, nacelle);
-    for (const z of [0.03, 0.062, 0.087]) ring(0.0245, 0.0022, dark, [0.14, 0, z], nacelle);
-    ring(0.017, 0.0025, azure, [0.14, 0, 0.088], nacelle);
-    add(new THREE.CircleGeometry(0.0165, 28), white, [0.14, 0, 0.086], nacelle);
-    halo('#4aa8ff', 0.075, 0.6, [0.14, 0, 0.098], nacelle, true);
+    // Long running lights along the prow and flank.
+    for (const [z0, z1] of [[-0.45, -0.3], [-0.14, -0.04], [0.16, 0.28]]) plate(z0, z1, outer - 0.45, 0.035, azure, 0.0048);
+    // Quicksilver pooled along the top of each prow.
+    plate(-0.43, -0.17, Math.PI / 2, 0.3, liquid, 0.0095);
+    // Flank guns.
+    for (let index = 0; index < 11; index += 1) {
+      const z = -0.25 + index * 0.054;
+      for (const tilt of [0.2, -0.22]) {
+        const normal = surfaceNormal(blade, z, outer + tilt * side, FACET);
+        port(surfacePoint(blade, z, outer + tilt * side, FACET).addScaledVector(normal, 0.007), normal.addScaledVector(ALONG, -0.45), 0.0049);
+      }
+    }
+    // Deck turrets with twin barrels.
+    for (const z of [-0.13, 0.0, 0.2]) {
+      const top = sectionAt(blade, z)[4] + 0.011;
+      tube(0.008, 0.011, 0.026, shade, [x, top, z], 6);
+      for (const offset of [-0.0042, 0.0042]) {
+        tube(0.0017, 0.0022, 0.045, dark, [x + offset, top + 0.003, z - 0.032], 8);
+        add(new THREE.SphereGeometry(0.0018, 8, 6), azure, [x + offset, top + 0.003, z - 0.056]);
+      }
+    }
+    // Missile cells set into an outboard sponson.
+    const rack = side * (BEAM + 0.043);
+    box(0.027, 0.026, 0.13, shade, [rack, -0.004, 0.09]);
+    box(0.031, 0.006, 0.105, pale, [rack, 0.012, 0.095]);
+    box(0.029, 0.03, 0.008, dark, [rack, -0.004, 0.023]);
+    for (const column of [-0.0068, 0.0068]) {
+      for (const row of [-0.0105, 0.0025]) {
+        ring(0.0048, 0.001, pale, [rack + column, row, 0.0185], hull);
+        tube(0.0003, 0.0038, 0.015, amber, [rack + column, row, 0.015], 10);
+      }
+    }
+    // Sensor masts and swept fins above and below the stern.
+    tube(0.0004, 0.0013, 0.12, shade, [x, 0.062, 0.2], 6);
+    for (const [y, lean] of [[1, 0.42], [-1, 0.55]]) {
+      const fin = box(0.005, 0.062, 0.05, pale, [x + side * 0.014, y * 0.055, 0.355]);
+      fin.rotation.set(y * 0.65, 0, -side * y * lean);
+    }
+    engines.push([x, 0.014, 0.017], [x, -0.016, 0.013]);
   }
 
-  // ---- main drive ------------------------------------------------------------
-  tube(0.036, 0.046, 0.05, dark, [0, 0, 0.415], 24);
-  ring(0.047, 0.004, pale, [0, 0, 0.44]);
-  ring(0.034, 0.0035, azure, [0, 0, 0.442]);
-  add(new THREE.CircleGeometry(0.032, 36), white, [0, 0, 0.441]);
-  halo('#3f9bff', 0.17, 0.65, [0, 0, 0.455], hull, true);
+  // ---- bridges and spinal cannon ---------------------------------------------
+  for (const [z, depth] of [[-0.09, 0.05], [0.12, 0.075], [0.31, 0.06]]) {
+    box(BEAM * 2 - 0.03, 0.012, depth, dark, [0, 0, z]);
+    box(BEAM * 2 - 0.052, 0.006, depth * 0.72, pale, [0, 0.01, z]);
+    box(BEAM * 2 - 0.07, 0.006, depth * 0.55, shade, [0, -0.01, z]);
+    box(BEAM * 2 - 0.06, 0.0018, 0.0025, azure, [0, 0.0135, z - depth * 0.28]);
+    for (let index = 0; index < 26; index += 1) {
+      greeble(random() < 0.5 ? shade : dark, (random() - 0.5) * 0.09, (random() < 0.5 ? 1 : -1) * 0.015, z + (random() - 0.5) * depth * 0.8,
+        0.004 + random() * 0.01, 0.003 + random() * 0.006, 0.004 + random() * 0.012);
+    }
+  }
+  // Raised command tower on the middle bridge.
+  box(0.044, 0.02, 0.055, shade, [0, 0.024, 0.13]);
+  box(0.028, 0.016, 0.034, pale, [0, 0.04, 0.138]);
+  box(0.03, 0.0025, 0.002, white, [0, 0.042, 0.12]);
+  tube(0.0003, 0.0012, 0.09, shade, [0, 0.064, 0.14], 6);
+  box(0.05, 0.004, 0.2, liquid, [0, 0.0145, 0.22]);
+
+  tube(0.0085, 0.013, 0.3, shade, [0, 0, -0.19], 16);
+  tube(0.016, 0.018, 0.085, dark, [0, 0, -0.045], 8);
+  for (let index = 0; index < 9; index += 1) {
+    const z = -0.325 + index * 0.027;
+    ring(0.0145, 0.0021, pale, [0, 0, z]);
+    ring(0.0132, 0.0009, azure, [0, 0, z + 0.008]);
+  }
+  tube(0.016, 0.012, 0.026, dark, [0, 0, -0.35], 8);
+  add(new THREE.SphereGeometry(0.0085, 20, 14), white, [0, 0, -0.364]);
+  halo('#7a6cff', 0.085, 0.95, [0, 0, -0.372]);
+
+  const cube = keep(new THREE.BoxGeometry(1, 1, 1));
+  blocks.forEach((list, material) => {
+    const instances = new THREE.InstancedMesh(cube, material, list.length);
+    const matrix = new THREE.Matrix4();
+    const upright = new THREE.Quaternion();
+    list.forEach(({ position, scale }, index) => instances.setMatrixAt(index, matrix.compose(position, upright, scale)));
+    instances.frustumCulled = false;
+    hull.add(instances);
+    resources.push(instances);
+  });
+
+  // ---- drives ----------------------------------------------------------------
+  engines.push([0, 0, 0.019]);
+  for (const [x, y, radius] of engines) {
+    const start = x ? 0.415 : 0.345;
+    tube(radius * 0.72, radius, 0.032, dark, [x, y, start], 20);
+    tube(radius, radius * 0.88, 0.04, shade, [x, y, start + 0.034], 20);
+    for (const offset of [0.016, 0.052]) ring(radius, radius * 0.11, pale, [x, y, start + offset]);
+    ring(radius * 0.7, radius * 0.12, azure, [x, y, start + 0.056]);
+    add(new THREE.CircleGeometry(radius * 0.66, 24), white, [x, y, start + 0.055]);
+    halo('#6458ff', radius * 3.8, 0.6, [x, y, start + 0.068], hull, true);
+  }
 
   const thrust = { value: 1 };
   const plume = keep(new THREE.ShaderMaterial({
@@ -217,19 +248,18 @@ export function makeConqueraniStella(renderer: THREE.WebGLRenderer, resources: R
         float along = 1.0 - vUv.y;
         float fade = pow(1.0 - along, 2.4);
         float shock = 0.72 + 0.28 * pow(abs(cos(along * 24.0 - uTime * 10.0)), 3.0);
-        vec3 color = mix(vec3(0.05, 0.25, 1.0), vec3(0.78, 0.97, 1.0), pow(fade, 1.5));
+        vec3 color = mix(vec3(0.2, 0.08, 1.0), vec3(0.85, 0.84, 1.0), pow(fade, 1.5));
         gl_FragColor = vec4(color, fade * shock * pow(vFacing, 1.7) * 0.8 * uThrust);
       }`,
   }));
-  const exhaust = (radius: number, depth: number, position: Vec, parent: THREE.Object3D) => {
+  const exhaust = (radius: number, depth: number, position: Vec) => {
     for (const [width, reach] of [[1, 1], [0.5, 0.65]]) {
       const geometry = new THREE.CylinderGeometry(radius * width, radius * width * 0.1, depth * reach, 28, 1, true);
       geometry.rotateX(-Math.PI / 2);
-      add(geometry, plume, [position[0], position[1], position[2] + depth * reach / 2], parent);
+      add(geometry, plume, [position[0], position[1], position[2] + depth * reach / 2]);
     }
   };
-  exhaust(0.029, 0.34, [0, 0, 0.443], hull);
-  aft.children.filter(child => child instanceof THREE.Group).forEach(nacelle => exhaust(0.015, 0.17, [0.14, 0, 0.09], nacelle));
+  engines.forEach(([x, y, radius]) => exhaust(radius * 0.85, radius * 13, [x, y, (x ? 0.415 : 0.345) + 0.058]));
 
   // Instanced gun ports: socket, bezel, short barrel and a lit bore.
   const bezel = keep(new THREE.TorusGeometry(1, 0.28, 8, 20));
@@ -253,16 +283,11 @@ export function makeConqueraniStella(renderer: THREE.WebGLRenderer, resources: R
     }
   });
 
-  // The skin flows and the rings turn against each other.
-  const heart = add(new THREE.SphereGeometry(0.004, 8, 6), dark, [0, 0, 0]);
+  // The quicksilver flows whichever scene owns the ship.
+  const heart = add(new THREE.SphereGeometry(0.003, 8, 6), dark);
   heart.frustumCulled = false;
   heart.renderOrder = -1;
-  heart.onBeforeRender = () => {
-    const seconds = (performance.now() / 1_000) % 3_600;
-    time.value = seconds;
-    fore.rotation.z = seconds * 0.22;
-    aft.rotation.z = seconds * -0.35;
-  };
+  heart.onBeforeRender = () => { time.value = (performance.now() / 1_000) % 3_600; };
 
   // 1 is full thrust (the default); lower values dim the plumes and drive halos.
   ship.userData.setThrust = (intensity: number) => {

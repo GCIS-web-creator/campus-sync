@@ -119,7 +119,7 @@ const catmull = (a: number, b: number, c: number, d: number, t: number) =>
   0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 
 // Smoothly interpolated cross-section at z (sections are ordered nose to tail).
-function sectionAt(sections: Section[], z: number): Section {
+export function sectionAt(sections: Section[], z: number): Section {
   let index = 0;
   while (index < sections.length - 2 && z > sections[index + 1][0]) index += 1;
   const [a, b, c, d] = [-1, 0, 1, 2].map(offset => sections[Math.max(0, Math.min(sections.length - 1, index + offset))]);
