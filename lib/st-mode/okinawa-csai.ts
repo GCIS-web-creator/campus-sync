@@ -353,7 +353,7 @@ async function buildWeatherAnswer(question: string, now: Date): Promise<OkinawaC
   const forecast = await fetchTripForecast();
   if (!forecast?.length) {
     return {
-      text: '沖縄の旅行日予報を今は取得できませんでした。最新の気象警報・注意報は気象庁で確認し、当日の活動可否や服装は先生・ガイドの案内を優先してください。\\n' + RESOURCE_TEXT,
+      text: '沖縄の旅行日予報を今は取得できませんでした。最新の気象警報・注意報は気象庁で確認し、当日の活動可否や服装は先生・ガイドの案内を優先してください。\n' + RESOURCE_TEXT,
       quickReplies: [{ label: '4日間の行程', text: 'CSAI 沖縄 4日間の予定' }],
     };
   }
@@ -374,14 +374,14 @@ async function buildWeatherAnswer(question: string, now: Date): Promise<OkinawaC
       '降水確率 ' + (item.precipitationProbabilityMax === null ? '—' : Math.round(item.precipitationProbabilityMax) + '%')
         + '／降水量 ' + item.precipitationTotalMm.toFixed(1) + 'mm',
       '最大風速 ' + (item.windMaxKmh === null ? '—' : Math.round(item.windMaxKmh) + 'km/h'),
-    ].join('\\n')),
+    ].join('\n')),
     '',
     '服装の目安：薄手の上着、雨具、歩きやすく滑りにくい靴を準備。川や屋外体験は、コース指定の靴・着替え・タオルを優先してください。',
     '予報は変わります。警報・注意報や台風情報は気象庁、活動を実施するかどうかは先生・ガイドの最新案内を確認してください。',
     '気象庁：' + RESOURCES.jmaWarnings,
   ];
   return {
-    text: lines.join('\\n').slice(0, 4300),
+    text: lines.join('\n').slice(0, 4300),
     quickReplies: [
       { label: '持ち物・服装', text: 'CSAI 沖縄 持ち物と服装' },
       { label: '2日目の体験', text: 'CSAI 沖縄 2日目の体験学習' },
@@ -501,7 +501,7 @@ function buildActivityAnswer(question: string): OkinawaCsaiReply {
       ...allCourses,
       '',
       '自分の号車は学校のしおり・名簿で確認してください。個人の号車割当は推測しません。',
-    ].join('\\n').slice(0, 4200),
+    ].join('\n').slice(0, 4200),
     quickReplies: [{ label: '号車別コース', text: 'CSAI 沖縄 2日目の号車別体験' }],
   };
 }
