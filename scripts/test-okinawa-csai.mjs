@@ -1,6 +1,46 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getOkinawaCsaiReply } from '../lib/st-mode/okinawa-csai.ts';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import ts from 'typescript';
+
+// Node 22's native TS loader treats .ts module format differently from Next's
+// bundler. Transpile this small, pure module plus its data dependency to a
+// temporary ESM directory so the tests execute the same source logic.
+const projectRoot = new URL('../', import.meta.url);
+const moduleDir = new URL('../lib/st-mode/', import.meta.url);
+const tempDir = await mkdtemp(join(tmpdir(), 'campus-sync-okinawa-csai-'));
+const transpileFile = async (sourceUrl, outputName, replacements = []) => {
+  let source = await readFile(sourceUrl, 'utf8');
+  for (const [from, to] of replacements) source = source.replaceAll(from, to);
+  const result = ts.transpileModule(source, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      verbatimModuleSyntax: true,
+    },
+    reportDiagnostics: true,
+  });
+  const errors = (result.diagnostics || []).filter(item => item.category === ts.DiagnosticCategory.Error);
+  assert.equal(errors.length, 0, errors.map(item => ts.flattenDiagnosticMessageText(item.messageText, '\\n')).join('\\n'));
+  const destination = join(tempDir, outputName);
+  await writeFile(destination, result.outputText, 'utf8');
+  return destination;
+};
+const itineraryModule = await transpileFile(new URL('okinawa-st.ts', moduleDir), 'okinawa-st.mjs');
+const csaiModule = await transpileFile(
+  new URL('okinawa-csai.ts', moduleDir),
+  'okinawa-csai.mjs',
+  [['./okinawa-st.ts', './okinawa-st.mjs']],
+);
+const { getOkinawaCsaiReply } = await import(pathToFileURL(csaiModule).href);
+void itineraryModule;
+test('temporary Okinawa CSAI test bundle is removed', async t => {
+  t.after(() => rm(tempDir, { recursive: true, force: true }));
+  assert.equal(typeof getOkinawaCsaiReply, 'function');
+});
 
 const beforeTrip = new Date('2026-11-30T12:00:00+09:00');
 
