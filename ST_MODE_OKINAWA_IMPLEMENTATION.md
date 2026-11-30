@@ -1,13 +1,13 @@
 # CampusSync Okinawa ST Mode implementation
 
 - Target cohort: 2年7組・8組 only.
-- Shared information only: no individual itineraries, taxi-group paths, Kokusai-dori group paths, profile lookup, GPS, or CSAI.
+- Shared information only: no individual itineraries, taxi-group paths, Kokusai-dori group paths, profile lookup, GPS, or student-identifying data. CSAI Okinawa Mode answers using shared schedules, school guidance, and public official information only.
 - LIFF route: `/liff/st-mode`.
 - ST preview starts on JST 2026-11-29 and is available before the trip.
 - The normal `/liff` entry remains unchanged until 2026-12-03. The separate LIFF deep link `/liff/st-mode` is available as a preparation preview from 2026-11-29. During 2026-12-04–12-07, `/liff` automatically redirects to the ST portal; after 12/7 the normal LIFF portal remains the entry page.
 - The one-time test resolves whichever official-account BOT is currently active through the existing server-side `getActiveLineBot()` setting; it does not hard-code BOT1/BOT2 or use the future travel BOT6/BOT7.
 - Daily 06:15 JST digest and no more than two additional reminders/day remain future work. This release does not turn on recurring ST messages.
-- Every ST outbound notification must be Flex. CSAI remains out of scope.
+- Every ST outbound notification must be Flex. CSAI Okinawa Mode is available only after an explicit `CSAI` prefix; ordinary unprefixed messages do not receive AI replies.
 - Do not store or publish individual class bus-seat mappings, taxi itineraries, Kokusai-dori routes, emergency phone numbers, or student identity data.
 
 ## Implemented UI and source data
@@ -54,3 +54,13 @@
 - Added a Day 1 Haneda / boarding information card based on handbook pages 8 and 12–13.
 - Simplified the Day 2 title to `体験学習`; the Churaumi Aquarium remains in the individual vehicle-course schedules.
 - The new weather forecast is an informational forecast only; school and activity staff instructions remain authoritative.
+
+
+## Release 3 — CSAI Okinawa Mode
+
+- `CSAI 沖縄` opens an overview with quick replies. `CSAI沖縄` without a space is also accepted.
+- Answers cover the four-day shared itinerary, day-by-day meeting and return times, flight and baggage guidance, the three bus-course summaries, class-level DAY 1 split for 7組 and 8組, hotels and meals, weather and clothing, health and emergencies, lost property, money preparation, transport confusion, local food/culture, and peace-learning etiquette.
+- The trip guide uses the published shared school schedule and a fresh Naha-area forecast. Weather is an estimate only; JMA warnings, airline/airport operational information, teachers, guides and venue staff take precedence.
+- CSAI does not infer or reveal individual taxi itineraries, Kokusai-dori routes, bus-seat/individual assignments, student location or student identity. When an answer depends on a private assignment, it points the student to their teacher-confirmed booklet.
+- Emergency answers advise contacting a teacher/adult first and provide official emergency numbers (119 ambulance/fire, 110 police, 118 maritime emergencies). It does not replace on-site staff or official instructions.
+- Quick replies retain the `CSAI` prefix so users can continue even though the webhook does not keep per-student travel state.
