@@ -128,7 +128,7 @@ test('packing and flight answers keep school rules visible', async () => {
   assert.match(packing.text, /手荷物のみ/);
   assert.match(packing.text, /スプレー缶/);
 
-  const battery = await getOkinawaCsaiReply('沖縄 飛行機 モバイルバッテリーのルール', beforeTrip);
+  const battery = await getOkinawaCsaiReply('沖縄 モバイルバッテリーのルール', beforeTrip);
   assert.ok(battery);
   assert.match(battery.text, /160Wh/);
   assert.match(battery.text, /JAL公式/);
