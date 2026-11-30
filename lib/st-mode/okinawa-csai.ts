@@ -459,6 +459,7 @@ function buildActivityAnswer(question: string): OkinawaCsaiReply {
   if (carMatch) {
     const carNumber = Number(carMatch[1]);
     const course = ST_DAY_TWO_COURSES.find(item => {
+      if (item.vehicles === carNumber + '号車') return true;
       const range = item.vehicles.match(/(\\d+)〜(\\d+)/);
       return range ? carNumber >= Number(range[1]) && carNumber <= Number(range[2]) : false;
     });
