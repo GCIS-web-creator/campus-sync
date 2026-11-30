@@ -15,7 +15,8 @@ test('the warp lasts about fifteen seconds and covers the distance implied by it
   assert.ok(Math.abs(WARP_DISTANCE_LIGHT_YEARS - 142.6) < 0.1);
   assert.equal(getWarpPhaseLabel(0), '空間歪曲リング展開');
   assert.equal(getWarpPhaseLabel(8), '8次元空間を航行中');
-  assert.equal(getWarpPhaseLabel(12.8), '通常空間へ復帰');
+  assert.equal(getWarpPhaseLabel(9.5), '出口の空間が裂ける');
+  assert.equal(getWarpPhaseLabel(13.2), '目的地を捕捉');
 });
 
 test('planet names are trimmed, bounded and free of invisible characters', () => {
@@ -62,6 +63,7 @@ test('planet visits keep one 3D panel in place from departure through arrival', 
   assert.ok(screen.includes('arrival={panelArrival}'));
   assert.ok(screen.includes('originAssetId={myPlanetAssetId}'), 'the warp film must show the home planet as its origin');
   assert.doesNotMatch(screen, /key={journey\.destination\.planetId}/, 'the destination must reuse the existing 3D panel');
+  assert.match(screen, /visitKey={viewingDestination\?\.planetId \?\? ''}/, 'a destination that looks like home must still redraw and play its arrival');
   assert.doesNotMatch(screen, /scrollIntoView/, 'arrival must not jump to a separate destination screen');
   assert.ok(panel.includes('arrivalRef.current = arrival;'), 'the reused panel must receive a new arrival callback');
   assert.ok(civilization.includes('myPlanetStage={stage}'));

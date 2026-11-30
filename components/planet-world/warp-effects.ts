@@ -86,7 +86,7 @@ export function makeGateRing(radius: number, color: THREE.Color, resources: Reso
       float film = smoothstep(1.0, 0.2, r) * wFbm(vec3(p * 3.0, uTime * 0.9)) * 0.12;
       vec3 hot = vec3(1.0, 0.86, 0.66);
       vec3 color = uColor * (halo * 0.85 + tongues + inner + film) + mix(uColor, hot, 0.7) * core * 1.5;
-      gl_FragColor = vec4(color * uPower, 1.0);
+      gl_FragColor = vec4(color * uPower * smoothstep(1.34, 1.08, r), 1.0);
       #include <colorspace_fragment>
     }`, resources);
   (ring.mesh.material as THREE.ShaderMaterial).uniforms.uColor = { value: color };

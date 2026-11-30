@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { makeExplorationVessel } from '@/components/planet-world/crimson-exploration-vessel';
 import { makeGlowFactory } from '@/components/planet-world/ship-self-lighting';
-import { makeDeepSky } from '@/components/planet-world/space-effects';
+import { makeAtmosphereShell, makeDeepSky } from '@/components/planet-world/space-effects';
+import { makeShards, makeShockwave, makeSpaceCracks } from '@/components/planet-world/warp-exit-effects';
 import { makeExitLight, makeFoldCorridor, makeGateRing, makeHyperspace } from '@/components/planet-world/warp-effects';
+import { getPlanetSystemSpec } from '@/lib/planet-system-catalog';
 import { getPlanetSurfaceTextureUrl } from '@/lib/planet-world/planet-catalog-v50';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
 import { getWarpPhaseLabel, WARP_DISTANCE_LIGHT_YEARS, WARP_FILM_SECONDS, type VisitDestination } from '@/lib/planet-visit';
@@ -19,7 +21,13 @@ type Props = {
 const SHIP_LENGTH = 4;
 /** The film cuts between normal space and hyperspace under these flashes. */
 const ENTER = 5.1;
-const EXIT = 11.6;
+const CRACK = 8.9;
+const EXIT = 10;
+/** Where the vessel bursts back into normal space. */
+const GATE_X = -9;
+const PLANET_CENTRE = new THREE.Vector3(118, -9, -10);
+const PLANET_RADIUS = 25;
+const SUN_DIRECTION = new THREE.Vector3(0.3, 0.7, -0.65).normalize();
 
 const smooth = (from: number, to: number, value: number) => {
   const x = Math.min(1, Math.max(0, (value - from) / (to - from)));
@@ -40,6 +48,7 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
   const completeRef = useRef(onComplete);
   useEffect(() => { completeRef.current = onComplete; }, [onComplete]);
   const [failed, setFailed] = useState(false);
+  const destinationAssetId = destination.planetAssetId;
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -130,6 +139,53 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
     exitLight.mesh.position.set(16.4, 0, 0);
     scene.add(corridor.mesh, exitLight.mesh);
 
+    // Breaking out: cracks in the tunnel wall, a second gate, splinters and shockwaves.
+    const cracks = makeSpaceCracks(resources);
+    const exitRings = [
+      { effect: makeGateRing(2.9, new THREE.Color('#35c8ff'), resources), x: GATE_X, spin: 0.9 },
+      { effect: makeGateRing(2.0, new THREE.Color('#a45cff'), resources), x: GATE_X - 1.6, spin: -1.4 },
+    ];
+    exitRings.forEach(({ effect, x }) => {
+      effect.mesh.rotation.y = Math.PI / 2;
+      effect.mesh.position.x = x;
+      scene.add(effect.mesh);
+    });
+    const gateFlare = makeExitLight(14, resources);
+    gateFlare.mesh.position.set(GATE_X, 0, 0);
+    const gatePoint = new THREE.Vector3(GATE_X, 0, 0);
+    const shards = makeShards(gatePoint, calm ? 70 : 240, resources);
+    const shockwaves = [
+      { effect: makeShockwave('#6fd2ff', resources), delay: 0, reach: 34, tilt: new THREE.Euler(0, Math.PI / 2, 0) },
+      { effect: makeShockwave('#c79bff', resources), delay: 0.22, reach: 15, tilt: new THREE.Euler(Math.PI / 2.3, 0, 0.2) },
+      { effect: makeShockwave('#ffd9a8', resources), delay: 1.65, reach: 17, tilt: new THREE.Euler(0, Math.PI / 2.4, 0) },
+    ];
+    shockwaves.forEach(({ effect, tilt }) => {
+      effect.mesh.rotation.copy(tilt);
+      effect.mesh.position.copy(gatePoint);
+      scene.add(effect.mesh);
+    });
+    scene.add(cracks.mesh, gateFlare.mesh, shards.mesh);
+
+    // The destination, backlit: its star rises over the limb as the vessel closes in.
+    const arrivalGroup = new THREE.Group();
+    const worldMaterial = new THREE.MeshStandardMaterial({ color: '#8897ad', roughness: 0.95, metalness: 0 });
+    const worldGeometry = new THREE.SphereGeometry(PLANET_RADIUS, 128, 96);
+    const world = new THREE.Mesh(worldGeometry, worldMaterial);
+    new THREE.TextureLoader().load(getPlanetSurfaceTextureUrl(destinationAssetId), (texture) => {
+      if (finished) { texture.dispose(); return; }
+      texture.colorSpace = THREE.SRGBColorSpace;
+      worldMaterial.map = texture;
+      worldMaterial.color.set('#ffffff');
+      worldMaterial.needsUpdate = true;
+      resources.push(texture);
+    }, undefined, () => {});
+    arrivalGroup.add(world, makeAtmosphereShell(PLANET_RADIUS, getPlanetSystemSpec(destinationAssetId).atmosphereColor, SUN_DIRECTION, resources));
+    arrivalGroup.position.copy(PLANET_CENTRE);
+    const sunrise = makeExitLight(62, resources);
+    sunrise.mesh.position.copy(PLANET_CENTRE).add(new THREE.Vector3(6, PLANET_RADIUS * 0.9, -PLANET_RADIUS * 0.5));
+    scene.add(arrivalGroup, sunrise.mesh);
+    resources.push(worldGeometry, worldMaterial);
+
     // Passing stars that stretch into lines as space folds.
     const streakCount = 380;
     const streakPositions = new Float32Array(streakCount * 6);
@@ -153,6 +209,7 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
       camera.updateProjectionMatrix();
       renderer.setSize(width, height, false);
       hyperspace.uniforms.uAspect.value = width / height;
+      cracks.uniforms.uAspect.value = width / height;
       // Narrow screens need to stand further back to keep the whole ship.
       distanceScale = Math.max(1, Math.pow(1.45 / camera.aspect, 0.72));
     };
@@ -164,6 +221,8 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
       corridor: { from: new THREE.Vector3(1.5, 1.4, 17), look: new THREE.Vector3(6.4, 0, 0) },
       chase: { from: new THREE.Vector3(-8.5, 2.2, 6.2), look: new THREE.Vector3(3.5, 0, 0) },
       hyper: { from: new THREE.Vector3(-5.4, 1.15, 3.7), look: new THREE.Vector3(1.1, -0.1, -0.4) },
+      breakout: { from: new THREE.Vector3(7.5, 2.4, 15.5), look: new THREE.Vector3(-3.5, 0, 0) },
+      approach: { from: new THREE.Vector3(-13, 3.4, 6.5), look: new THREE.Vector3(30, -1.5, -3) },
     };
     const position = new THREE.Vector3();
     const target = new THREE.Vector3();
@@ -173,6 +232,12 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
     const render = () => {
       const time = Math.min(WARP_FILM_SECONDS, (performance.now() - startedAt) / 1000);
       const inHyper = time >= ENTER && time < EXIT;
+      const emerged = time >= EXIT;
+      const since = time - EXIT;
+      const cracking = inHyper ? smooth(CRACK, EXIT, time) : 0;
+      // The vessel shoots out of the gate and brakes hard, then cruises toward the planet.
+      const burst = 1 - Math.pow(1 - Math.min(1, Math.max(0, since / 1.5)), 4);
+      const shipX = GATE_X + burst * 11 + smooth(1.4, WARP_FILM_SECONDS - EXIT, since) * 9;
 
       // Camera
       if (time < ENTER) {
@@ -181,6 +246,13 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
         position.lerpVectors(shots.side.from, shots.corridor.from, toCorridor).lerp(shots.chase.from, toChase);
         target.lerpVectors(shots.side.look, shots.corridor.look, toCorridor).lerp(shots.chase.look, toChase);
         position.x += (1 - smooth(0, 2.6, time)) * -2.4;
+      } else if (emerged) {
+        const swing = smooth(1.15, 2.7, since);
+        position.lerpVectors(shots.breakout.from, shots.approach.from, swing);
+        // Swing round the near side rather than through the ship.
+        position.z += Math.sin(swing * Math.PI) * 7;
+        target.lerpVectors(shots.breakout.look, shots.approach.look, swing);
+        position.x += shipX * swing + smooth(2.5, WARP_FILM_SECONDS - EXIT, since) * 4;
       } else {
         const drift = time - ENTER;
         position.copy(shots.hyper.from);
@@ -189,7 +261,8 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
         position.z += Math.cos(drift * 0.55) * 0.9;
         target.copy(shots.hyper.look);
       }
-      const shake = calm ? 0 : (smooth(3.6, 4.8, time) * (time < ENTER ? 0.07 : 0.022));
+      const departShake = time < ENTER ? smooth(3.6, 4.8, time) * 0.07 : inHyper ? 0.022 + cracking * 0.13 : 0;
+      const shake = calm ? 0 : departShake + (emerged ? Math.exp(-since * 2.6) * 0.34 : 0);
       position.x += Math.sin(time * 47) * shake;
       position.y += Math.sin(time * 61 + 1.7) * shake;
       camera.position.copy(target).addScaledVector(position.sub(target), distanceScale);
@@ -197,11 +270,11 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
 
       // Ship: holds station, dives into the corridor, then rides hyperspace.
       const dive = smooth(4.0, ENTER, time);
-      flight.position.set(inHyper || time >= EXIT ? 0 : dive * dive * 9, 0, 0);
-      flight.rotation.x = inHyper ? Math.sin(time * 1.3) * 0.12 : 0;
-      flight.position.y = inHyper ? Math.sin(time * 1.9) * 0.1 : 0;
-      craft.userData.setThrust(time < 3.6 ? 0.35 : 1);
-      driveGlow.forEach((sprite) => { (sprite.material as THREE.SpriteMaterial).opacity = inHyper ? 0.85 : smooth(3.4, 4.6, time) * 0.5; });
+      flight.position.set(emerged ? shipX : inHyper ? cracking * cracking * 1.6 : dive * dive * 9, inHyper ? Math.sin(time * 1.9) * 0.1 : 0, 0);
+      // A single roll as it comes out of the gate.
+      flight.rotation.x = inHyper ? Math.sin(time * 1.3) * 0.12 : emerged && !calm ? (1 - smooth(0.1, 1.7, since)) * -Math.PI * 2 : 0;
+      craft.userData.setThrust(time < 3.6 ? 0.35 : emerged ? 1 - smooth(0.9, 1.8, since) * 0.45 : 1);
+      driveGlow.forEach((sprite) => { (sprite.material as THREE.SpriteMaterial).opacity = inHyper ? 0.85 : emerged ? 0.9 - smooth(0.9, 1.8, since) * 0.5 : smooth(3.4, 4.6, time) * 0.5; });
 
       // Departure effects
       const departing = time < ENTER;
@@ -214,8 +287,10 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
         effect.uniforms.uTime.value = time;
         effect.uniforms.uPower.value = open;
       });
-      gateLight.intensity = departing ? smooth(0.5, 2, time) * 16 : 0;
-      gateLight.position.set(2.6, 1.2, 1.4);
+      const gateGlow = emerged ? Math.max(0, 1 - since / 2.1) : 0;
+      gateLight.intensity = departing ? smooth(0.5, 2, time) * 16 : gateGlow * 40;
+      gateLight.color.set(departing ? '#ff2038' : '#58bfff');
+      gateLight.position.set(departing ? 2.6 : GATE_X + 1.5, 1.2, 1.4);
       corridor.mesh.visible = departing && time > 2.7;
       corridor.uniforms.uTime.value = time;
       corridor.uniforms.uPower.value = smooth(2.8, 4.2, time);
@@ -225,11 +300,47 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
       exitLight.uniforms.uTime.value = time;
       exitLight.uniforms.uPower.value = smooth(2.5, 3.4, time);
 
-      const stretch = smooth(2.8, ENTER, time);
-      streakMaterial.opacity = departing ? 0.12 + stretch * 0.7 : 0;
-      streaks.visible = departing;
-      if (departing) {
-        const travelled = stretch * stretch * 70;
+      // Breaking out
+      cracks.mesh.visible = cracking > 0;
+      cracks.uniforms.uPower.value = cracking;
+      // The gate snaps shut behind the ship and leaves one last flare.
+      const closing = smooth(1.15, 1.65, since);
+      exitRings.forEach(({ effect, spin }, index) => {
+        effect.mesh.visible = emerged && closing < 1;
+        effect.mesh.scale.setScalar(Math.max(0.001, (0.35 + smooth(0, 0.35, since) * 0.75) * (1 - closing)) + (index ? 0 : Math.sin(time * 9) * 0.015));
+        effect.mesh.rotation.z = time * spin * (1 + closing * 5);
+        effect.uniforms.uTime.value = time;
+        effect.uniforms.uPower.value = emerged ? 1 : 0;
+      });
+      const implosion = swell(since, 1.65, 0.3, 0.7);
+      gateFlare.mesh.visible = emerged && since < 2.4;
+      gateFlare.mesh.quaternion.copy(camera.quaternion);
+      gateFlare.mesh.scale.setScalar(0.45 + implosion * 0.9);
+      gateFlare.uniforms.uTime.value = time;
+      gateFlare.uniforms.uPower.value = Math.max(emerged ? 1 - smooth(0.2, 1.2, since) : 0, implosion);
+      shards.update(emerged ? since : -1);
+      shockwaves.forEach(({ effect, delay, reach }) => {
+        const age = (since - delay) / 1.5;
+        effect.mesh.visible = emerged && age > 0 && age < 1;
+        effect.mesh.scale.setScalar(1 + (1 - Math.pow(1 - Math.min(1, Math.max(0, age)), 3)) * reach);
+        effect.uniforms.uPower.value = Math.pow(1 - Math.min(1, Math.max(0, age)), 1.6);
+      });
+      arrivalGroup.visible = emerged;
+      world.rotation.y = 1.9 + time * 0.012;
+      const rising = smooth(1.5, WARP_FILM_SECONDS - EXIT, since);
+      sunrise.mesh.visible = emerged && rising > 0;
+      sunrise.mesh.quaternion.copy(camera.quaternion);
+      sunrise.mesh.scale.setScalar(0.4 + rising * 1.5);
+      sunrise.uniforms.uTime.value = time * 0.4;
+      sunrise.uniforms.uPower.value = rising;
+
+      // Stars stretch into lines on the way in, and shrink back to points on the way out.
+      const braking = emerged ? 1 - smooth(0, 1.7, since) : 0;
+      const stretch = emerged ? braking : smooth(2.8, ENTER, time);
+      streaks.visible = departing || (emerged && braking > 0.01);
+      streakMaterial.opacity = departing ? 0.12 + stretch * 0.7 : braking * 0.8;
+      if (streaks.visible) {
+        const travelled = emerged ? (1 - braking * braking) * 55 : stretch * stretch * 70;
         streakSeeds.forEach((star, index) => {
           const x = ((star.x - travelled + 45) % 90 + 90) % 90 - 45;
           const length = 0.05 + stretch * star.length * 9;
@@ -239,23 +350,26 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
       }
 
       // Space
-      sky.visible = departing || time >= EXIT;
+      sky.visible = departing || emerged;
       originPlanet.visible = departing;
       hyperspace.mesh.visible = inHyper;
-      hyperspace.uniforms.uTime.value = (time - ENTER) * (calm ? 0.45 : 1);
-      hyperspace.uniforms.uPower.value = 1;
+      // The tunnel races as the exit nears.
+      hyperspace.uniforms.uTime.value = (time - ENTER + cracking * cracking * 1.1) * (calm ? 0.45 : 1);
+      hyperspace.uniforms.uPower.value = 1 - cracking * 0.35;
       hyperspace.uniforms.uCentre.value.set(0.34 + Math.sin(time * 0.8) * 0.16, 0.08 + Math.cos(time * 1.15) * 0.12);
+      cracks.uniforms.uCentre.value.copy(hyperspace.uniforms.uCentre.value);
       const axes = hyperspace.uniforms.uAxes.value;
       for (let axis = 0; axis < 8; axis += 1) {
         axes[axis] = Math.sin(time * (0.31 + axis * 0.097) + axis * 1.7) + 0.35 * Math.sin(time * (0.9 + axis * 0.21));
       }
       sunLight.color.set(inHyper ? '#9d8cff' : '#dfeaff');
-      sunLight.intensity = inHyper ? 2.2 : 1.4;
+      sunLight.intensity = inHyper ? 2.2 : emerged ? 2.6 : 1.4;
+      if (emerged) sunLight.position.copy(SUN_DIRECTION).multiplyScalar(20);
 
       // Overlay
-      const flash = Math.max(swell(time, ENTER, 0.55, 0.75), swell(time, EXIT, 0.7, 0.8), smooth(WARP_FILM_SECONDS - 0.6, WARP_FILM_SECONDS, time));
+      const flash = Math.max(swell(time, ENTER, 0.55, 0.75), swell(time, EXIT, 0.3, 0.55) * 0.97, smooth(WARP_FILM_SECONDS - 0.45, WARP_FILM_SECONDS, time));
       if (flashRef.current) {
-        const ending = time > EXIT + 0.6;
+        const ending = time > WARP_FILM_SECONDS - 0.5;
         flashRef.current.style.opacity = String(calm && !ending ? flash * 0.45 : flash);
         flashRef.current.style.backgroundColor = time < 8 ? '#ffe4dc' : '#f4f7ff';
       }
@@ -286,7 +400,7 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
       renderer.forceContextLoss();
       if (renderer.domElement.parentElement === mount) mount.removeChild(renderer.domElement);
     };
-  }, [originAssetId]);
+  }, [originAssetId, destinationAssetId]);
 
   return (
     <div className="absolute inset-0 bg-black text-white">

@@ -29,6 +29,8 @@ type Props = {
   visiting?: boolean;
   /** Plays the arrival after a warp: onReveal once the planet is ready, onDone when it has settled. */
   arrival?: { onReveal: () => void; onDone: () => void };
+  /** Changes whenever the panel shows another planet of a visit, even one that looks the same. */
+  visitKey?: string;
 };
 
 function seeded(seed: number) {
@@ -186,7 +188,7 @@ function addOrbitAndMoon(scene: THREE.Scene, index: number, seed: number, moonCo
 
 type ViewMode = 'orbit' | 'ground' | 'voyage' | 'free-flight' | 'satellites';
 
-export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpBalance, onStartStarTravel, visiting = false, arrival }: Props) {
+export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpBalance, onStartStarTravel, visiting = false, visitKey = '', arrival }: Props) {
   // Read once on the first render of the orbit view: the planet rushes in after a warp.
   const arrivalRef = useRef(arrival);
   // The same planet panel is reused for a visit; accept arrival callbacks when
@@ -197,6 +199,12 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
   const [viewMode, setViewMode] = useState<ViewMode>('orbit');
   const viewModeRef = useRef<ViewMode>('orbit');
   useEffect(() => { viewModeRef.current = viewMode; }, [viewMode]);
+  // A warp always arrives in front of the planet, whichever view was open at departure.
+  const [shownVisit, setShownVisit] = useState(visitKey);
+  if (shownVisit !== visitKey) {
+    setShownVisit(visitKey);
+    setViewMode('orbit');
+  }
   const [selectedCelestial, setSelectedCelestial] = useState<CelestialDetail | null>(null);
   const [info, setInfo] = useState<PlanetInfo>(null);
   const [satelliteIndex, setSatelliteIndex] = useState(0);
@@ -630,7 +638,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
       renderer.dispose();
       if (renderer.domElement.parentElement === mount) mount.removeChild(renderer.domElement);
     };
-  }, [numericId, spec, stage, planetAssetId, viewMode]);
+  }, [numericId, spec, stage, planetAssetId, viewMode, visitKey]);
 
   const closeCelestialDetails = () => setSelectedCelestial(null);
   const returnToPlanet = () => returnToPlanetRef.current();
