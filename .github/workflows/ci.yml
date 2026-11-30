@@ -103,6 +103,7 @@ jobs:
             cat /tmp/campus-sync-wrangler.log
             exit 1
           fi
+          node scripts/e2e/liff-st-mode-route-smoke.mjs
           node scripts/e2e/planet-civilization-smoke.mjs
       # PR/test builds keep the safe placeholder config above. Rebuild the production
       # artifact with the real public Supabase URL and publishable key before deployment.
