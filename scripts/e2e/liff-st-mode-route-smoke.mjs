@@ -62,7 +62,14 @@ try {
 
   await page.getByRole('tab', { name: /準備/ }).click();
   await page.getByRole('heading', { name: '出発前の準備・持ち物' }).waitFor({ state: 'visible' });
-  await page.getByRole('tab', { name: '空港・手荷物' }).click();
+    await page.getByRole('tab', { name: '服装' }).click();
+  await page.getByRole('heading', { name: '服装ガイド' }).waitFor({ state: 'visible' });
+  await page.locator('[data-outfit="sunny"][data-recommended="true"]').waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: /12\\/06 DAY 3/ }).click();
+  await page.locator('[data-outfit="rainy"][data-recommended="true"]').waitFor({ state: 'visible' });
+  await page.locator('svg[aria-label="雨の日の服装イラスト"]').waitFor({ state: 'visible' });
+
+await page.getByRole('tab', { name: '空港・手荷物' }).click();
   await page.getByText('手荷物・別送荷物に入れられるもの').click();
   await page.getByText('モバイルバッテリーは必ず手荷物へ！').waitFor({ state: 'visible' });
 
