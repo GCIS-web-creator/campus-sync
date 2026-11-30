@@ -80,6 +80,30 @@ jobs:
         if: (github.ref == 'refs/heads/cloudflare-workers-migration' || github.ref == 'refs/heads/feature/planet-civilization-phase1-2-20261120' || (github.event_name == 'pull_request' && github.base_ref == 'cloudflare-workers-migration')) && !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: |
           npx playwright install --with-deps chromium
+      - name: Smoke-test Okinawa ST LIFF routes in a local Worker
+        if: (github.ref == 'refs/heads/cloudflare-workers-migration' || github.ref == 'refs/heads/feature/planet-civilization-phase1-2-20261120' || (github.event_name == 'pull_request' && github.base_ref == 'cloudflare-workers-migration')) && !contains(github.event.head_commit.message, '[send-st-mode-sample]')
+        run: |
+          set -euo pipefail
+          npx wrangler dev --local --ip 127.0.0.1 --port 8788 > /tmp/campus-sync-liff-wrangler.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          READY=false
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:8788/ >/dev/null; then
+              READY=true
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              cat /tmp/campus-sync-liff-wrangler.log
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$READY" != "true" ]; then
+            cat /tmp/campus-sync-liff-wrangler.log
+            exit 1
+          fi
+          CAMPUSSYNC_SMOKE_BASE_URL=http://127.0.0.1:8788 node scripts/e2e/liff-st-mode-route-smoke.mjs
       - name: Smoke-test Planet Civilization in a local Worker browser
         if: (github.ref == 'refs/heads/cloudflare-workers-migration' || github.ref == 'refs/heads/feature/planet-civilization-phase1-2-20261120' || (github.event_name == 'pull_request' && github.base_ref == 'cloudflare-workers-migration')) && !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: |
@@ -103,7 +127,6 @@ jobs:
             cat /tmp/campus-sync-wrangler.log
             exit 1
           fi
-          node scripts/e2e/liff-st-mode-route-smoke.mjs
           node scripts/e2e/planet-civilization-smoke.mjs
       # PR/test builds keep the safe placeholder config above. Rebuild the production
       # artifact with the real public Supabase URL and publishable key before deployment.
