@@ -59,6 +59,13 @@ test('DAY 3 does not reveal or invent personal taxi itineraries', async () => {
   assert.doesNotMatch(reply.text, /個人宅|自宅住所|位置情報/);
 });
 
+test('Japanese day-number phrasing maps to the correct trip day, not a calendar date', async () => {
+  const dayFour = await getOkinawaCsaiReply('沖縄 4日目の予定', beforeTrip);
+  assert.ok(dayFour);
+  assert.match(dayFour.text, /14:20/);
+  assert.match(dayFour.text, /JAL914/);
+});
+
 test('DAY 4 includes the airport meeting, roll call, and JAL914 times', async () => {
   const reply = await getOkinawaCsaiReply('沖縄 12月7日 帰りの集合時刻', beforeTrip);
   assert.ok(reply);
