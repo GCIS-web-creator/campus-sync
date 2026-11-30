@@ -40,6 +40,16 @@ test('the visit API never reads real names', () => {
   assert.ok(!/student_name|student_id|user_class/.test(route));
 });
 
+
+test('planet visit API reads only explicitly public profile display names from the existing customization table', () => {
+  const route = readFileSync(new URL('../app/api/planet-visits/route.ts', import.meta.url), 'utf8');
+  assert.ok(route.includes("from('student_profile_customizations')"));
+  assert.ok(route.includes(".select('user_id,display_name')"));
+  assert.ok(route.includes(".eq('is_public', true)"));
+  assert.doesNotMatch(route, /chat_display_name/);
+  assert.doesNotMatch(route, /select\(['"]student_name/);
+});
+
 test('the removed 360 degree Planet Kit view is not part of the production panel or build', () => {
   const panel = readFileSync(new URL('../components/Planet3DPanel.tsx', import.meta.url), 'utf8');
   const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
