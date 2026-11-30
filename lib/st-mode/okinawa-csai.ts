@@ -1,4 +1,4 @@
-import { getCampusSyncBaseUrl } from '@/lib/site-url';
+import { getCampusSyncBaseUrl } from '../site-url.ts';
 import {
   ST_CHECKLIST,
   ST_DAYS,
@@ -7,7 +7,7 @@ import {
   ST_HOTEL_RULES,
   ST_PRETRIP_GUIDANCE,
   ST_TRIP_LINK_COLLECTION,
-} from './okinawa-st';
+} from './okinawa-st.ts';
 
 export type OkinawaCsaiQuickReply = { label: string; text: string };
 export type OkinawaCsaiReply = { text: string; quickReplies: OkinawaCsaiQuickReply[] };
