@@ -56,7 +56,7 @@ test('planet visits keep one 3D panel in place from departure through arrival', 
   const civilization = readFileSync(new URL('../components/PlanetCivilization.tsx', import.meta.url), 'utf8');
   assert.ok(screen.includes('data-testid="planet-visit-shared-view"'));
   assert.ok(screen.includes('data-testid="planet-visit-planet-panel"'));
-  assert.ok(screen.includes('myPlanetStage={stage}'));
+  assert.ok(civilization.includes('myPlanetStage={stage}'));
   assert.ok(screen.includes('planetAssetId={viewingDestination?.planetAssetId ?? myPlanetAssetId}'));
   assert.ok(screen.includes('stage={viewingDestination?.stage ?? myPlanetStage}'));
   assert.ok(screen.includes('arrival={panelArrival}'));
