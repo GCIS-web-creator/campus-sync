@@ -112,15 +112,19 @@ test('weather guidance returns all four trip days and labels forecast estimates'
   const originalFetch = globalThis.fetch;
   const dates = ['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07'];
   globalThis.fetch = async () => new Response(JSON.stringify({
-    daily: {
-      time: dates,
-      weather_code: [0, 2, 61, 3],
-      temperature_2m_max: [24, 23, 22, 23],
-      temperature_2m_min: [19, 18, 18, 18],
-      precipitation_probability_max: [10, 20, 70, 30],
-      precipitation_sum: [0, 0.2, 8.5, 1.2],
-      wind_speed_10m_max: [14, 18, 24, 20],
-    },
+    location: '沖縄県那覇市周辺',
+    updatedAt: '2026-11-30T03:00:00.000Z',
+    source: 'Open-Meteo',
+    days: dates.map((date, index) => ({
+      date,
+      weatherCode: [0, 2, 61, 3][index],
+      description: ['快晴', '晴れ時々くもり', '雨', 'くもり'][index],
+      highC: [24, 23, 22, 23][index],
+      lowC: [19, 18, 18, 18][index],
+      precipitationProbabilityMax: [10, 20, 70, 30][index],
+      precipitationTotalMm: [0, 0.2, 8.5, 1.2][index],
+      windMaxKmh: [14, 18, 24, 20][index],
+    })),
   }), { status: 200, headers: { 'content-type': 'application/json' } });
   t.after(() => { globalThis.fetch = originalFetch; });
 
