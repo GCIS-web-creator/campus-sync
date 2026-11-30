@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { makeExplorationVessel } from '@/components/planet-world/crimson-exploration-vessel';
+import { makeVessel } from '@/components/planet-world/vessel-factory';
 import { makeGlowFactory } from '@/components/planet-world/ship-self-lighting';
 import { makeAtmosphereShell, makeDeepSky } from '@/components/planet-world/space-effects';
 import { makeShards, makeShockwave, makeSpaceCracks } from '@/components/planet-world/warp-exit-effects';
@@ -108,7 +108,7 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
 
     // The vessel flies toward +X in this film (its own nose points to -Z).
     const flight = new THREE.Group();
-    const craft = makeExplorationVessel(renderer, resources);
+    const craft = makeVessel(renderer, resources);
     craft.scale.setScalar(SHIP_LENGTH / VOYAGE_SCALE.spacecraftLength);
     craft.rotation.y = -Math.PI / 2;
     flight.add(craft);

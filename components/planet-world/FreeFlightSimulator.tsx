@@ -6,7 +6,7 @@ import { applyCityLights, makeCityLightsTexture } from '@/components/planet-worl
 import { getPlanetCivilizationMap } from '@/lib/planet-cities';
 import { getPlanetSurfaceTextureUrl } from '@/lib/planet-world/planet-catalog-v50';
 import { applyMoonSurfaceDetail, applyPlanetSurfaceDetail } from '@/components/planet-world/celestial-surface-detail';
-import { makeExplorationVessel } from '@/components/planet-world/crimson-exploration-vessel';
+import { makeVessel } from '@/components/planet-world/vessel-factory';
 import { makeDeepSky, makeStarCorona, makeStarSurfaceMaterial } from '@/components/planet-world/space-effects';
 import type { PlanetSystemSpec, StarClass } from '@/lib/planet-system-catalog';
 import { STAR_PROFILES } from '@/lib/planet-system-catalog';
@@ -439,7 +439,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     scene.add(new THREE.AmbientLight('#92a8c8', system.rogue ? 0.045 : 0.012));
 
     // The same vessel as the star voyage, scaled down for piloting.
-    const craft = makeExplorationVessel(renderer, resources);
+    const craft = makeVessel(renderer, resources);
     craft.scale.setScalar(metersToSceneUnits(CRAFT_LENGTH_METERS) / VOYAGE_SCALE.spacecraftLength);
     scene.add(craft);
 
