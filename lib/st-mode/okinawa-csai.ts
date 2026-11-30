@@ -80,7 +80,9 @@ function shortDate(dateKey: string): string {
 
 function getExplicitDate(question: string): string | null {
   const normalized = question.normalize('NFKC');
-  const match = normalized.match(/(?:2026年|2026[\\/.-])?(12|12月)[\\/.-]?(0?[4-7])日?/);
+  const match = normalized.match(/(?:2026年|2026[\\/.-])?(?:12月|12)[\\/.-]?(0?[4-7])日?/);
+  if (!match) return null;
+  const day = Number(match[1]);
   const day = Number(match[2]);
   return day >= 4 && day <= 7 ? '2026-12-' + String(day).padStart(2, '0') : null;
 }
