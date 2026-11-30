@@ -8,7 +8,7 @@
 - The one-time test resolves whichever official-account BOT is currently active through the existing server-side `getActiveLineBot()` setting; it does not hard-code BOT1/BOT2 or use the future travel BOT6/BOT7.
 - Daily 06:15 JST digest and no more than two additional reminders/day remain future work. This release does not turn on recurring ST messages.
 - Every ST outbound notification must be Flex. CSAI Okinawa Mode is available only after an explicit `CSAI` prefix; ordinary unprefixed messages do not receive AI replies.
-- Do not store or publish individual class bus-seat mappings, taxi itineraries, Kokusai-dori routes, emergency phone numbers, or student identity data.
+- Do not store or publish individual class bus-seat mappings, taxi itineraries, Kokusai-dori routes, student-specific emergency contacts, or student identity data. Public national emergency numbers may be shown as generic safety guidance.
 
 ## Implemented UI and source data
 - `lib/st-mode/okinawa-st.ts` now contains the detailed four-day schedule, 7組 A班 / 8組 B班 DAY 1 split, three DAY 2 bus-course plans, DAY 3 and DAY 4 timelines, packing rules, hotel rules, and ST link-collection reference.
@@ -60,7 +60,7 @@
 
 - `CSAI 沖縄` opens an overview with quick replies. `CSAI沖縄` without a space is also accepted.
 - Answers cover the four-day shared itinerary, day-by-day meeting and return times, flight and baggage guidance, the three bus-course summaries, class-level DAY 1 split for 7組 and 8組, hotels and meals, weather and clothing, health and emergencies, lost property, money preparation, transport confusion, local food/culture, and peace-learning etiquette.
-- The trip guide uses the published shared school schedule and a fresh Naha-area forecast. Weather is an estimate only; JMA warnings, airline/airport operational information, teachers, guides and venue staff take precedence.
+- The trip guide uses the published shared school schedule and the existing cached Naha-area weather API; it does not make its own Open-Meteo requests. Weather is an estimate only; JMA warnings, airline/airport operational information, teachers, guides and venue staff take precedence.
 - CSAI does not infer or reveal individual taxi itineraries, Kokusai-dori routes, bus-seat/individual assignments, student location or student identity. When an answer depends on a private assignment, it points the student to their teacher-confirmed booklet.
 - Emergency answers advise contacting a teacher/adult first and provide official emergency numbers (119 ambulance/fire, 110 police, 118 maritime emergencies). It does not replace on-site staff or official instructions.
 - Quick replies retain the `CSAI` prefix so users can continue even though the webhook does not keep per-student travel state.
