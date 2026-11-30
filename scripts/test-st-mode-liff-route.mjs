@@ -11,3 +11,34 @@ test('Okinawa ST LIFF deep link has a matching route for both public endpoint ba
   assert.match(standardRoute, /OkinawaStudyTourPage/);
   assert.match(productionAlias, /from ['"]\.\.\/\.\.\/st-mode\/page['"]/);
 });
+
+test('Okinawa ST page separates information into focused tabs', async () => {
+  const page = await readFile(new URL('../app/liff/st-mode/page.tsx', import.meta.url), 'utf8');
+
+  for (const tab of ["'home'", "'schedule'", "'weather'", "'prepare'", "'stay'"]) {
+    assert.ok(page.includes(tab), `Missing main page tab: ${tab}`);
+  }
+  assert.match(page, /role="tablist"/);
+  assert.match(page, /班別・号車別の詳しい行程と当日の注意/);
+  assert.match(page, /PREPARATION MENU/);
+  assert.match(page, /STAY & MATERIALS/);
+});
+
+test('Okinawa forecast uses CampusSync weather SVG assets, not emoji weather icons', async () => {
+  const page = await readFile(new URL('../app/liff/st-mode/page.tsx', import.meta.url), 'utf8');
+
+  assert.match(page, /function WeatherIcon/);
+  assert.match(page, /\/weather-icons\//);
+  assert.match(page, /weatherIconName\(forecast\.weatherCode\)/);
+  assert.doesNotMatch(page, /weatherEmoji/);
+  assert.doesNotMatch(page, /\{weatherEmoji\(/);
+});
+
+test('Okinawa hero uses the island-specific color and illustration treatment', async () => {
+  const page = await readFile(new URL('../app/liff/st-mode/page.tsx', import.meta.url), 'utf8');
+
+  assert.match(page, /ISLAND EDITION/);
+  assert.match(page, /RYUKYU BLUE/);
+  assert.match(page, /OKINAWA <span/);
+  assert.match(page, /okinawa-sea/);
+});
