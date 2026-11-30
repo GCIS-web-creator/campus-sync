@@ -51,6 +51,7 @@ function formatTemperature(value: number | null): string {
   return value === null ? '—' : Math.round(value) + '°';
 }
 
+// Highlight only recommendations backed by the selected day's live Okinawa forecast.
 type OutfitVariant = 'sunny' | 'windy' | 'rainy';
 
 function OutfitIllustration({ variant }: { variant: OutfitVariant }) {
