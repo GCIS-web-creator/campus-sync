@@ -1,5 +1,4 @@
 import {
-  OKINAWA_ST_MODE,
   ST_CHECKLIST,
   ST_DAYS,
   ST_DAY_ONE_GROUP_SCHEDULES,
@@ -82,7 +81,7 @@ function shortDate(dateKey: string): string {
 function getExplicitDate(question: string): string | null {
   const normalized = question.normalize('NFKC');
   const match = normalized.match(/(?:2026[\/.-])?(12|12月)[\/.-]?(0?[4-7])日?/);
-  if (!match) return null;
+  const match = normalized.match(/(?:2026年|2026[\\/.-])?(12|12月)[\\/.-]?(0?[4-7])日?/);
   const day = Number(match[2]);
   return day >= 4 && day <= 7 ? '2026-12-' + String(day).padStart(2, '0') : null;
 }
@@ -359,8 +358,10 @@ async function buildWeatherAnswer(question: string, now: Date): Promise<OkinawaC
   }
 
   const day = getTripDay(question, now);
+  const normalized = normalize(question);
+  const hasSpecificDay = /12月[4-7]|(?:今日|本日|明日|明後日|あさって)|[1-4]日目|初日|最終日|帰京/.test(normalized);
+  const day = hasSpecificDay ? getTripDay(question, now) : null;
   const selected = day ? forecast.filter(item => item.date === day.date) : forecast;
-  const lines = [
     '🌤️ 沖縄の旅行日天気予報',
     '地点：那覇市周辺の予報です。北部・海沿いなど場所によって実際の天気は異なります。',
     '取得時刻：' + new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) + '（日本時間）',
@@ -422,7 +423,9 @@ function buildEmergencyAnswer(): OkinawaCsaiReply {
 }
 
 function buildMealAnswer(question: string, now: Date): OkinawaCsaiReply {
-  const day = getTripDay(question, now);
+  const normalized = normalize(question);
+  const hasSpecificDay = /12月[4-7]|(?:今日|本日|明日|明後日|あさって)|[1-4]日目|初日|最終日|帰京/.test(normalized);
+  const day = hasSpecificDay ? getTripDay(question, now) : null;
   if (day) {
     const mealItems = day.items.filter(item => /朝食|昼食|昼ご飯|昼食|夕食|機内弁当/.test(item.title + ' ' + (item.details || '')));
     return {
@@ -486,8 +489,18 @@ function buildActivityAnswer(question: string): OkinawaCsaiReply {
       quickReplies: [{ label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
     };
   }
+  const allCourses = ST_DAY_TWO_COURSES.flatMap(course => [
+    '', '■ ' + course.vehicles + '｜' + course.title,
+    ...course.items.map(item => '・' + item),
+    ...course.notes.map(note => '注意：' + note),
+  ]);
   return {
-    text: '体験学習は号車ごとに内容・時間が異なります。自分の号車を学校のしおりや名簿で確認してください。号車を教えてくれれば、公開されている共通コースの時間を整理します。個人の名簿や割当は推測しません。',
+    text: [
+      '2日目の体験学習は号車ごとに内容・時間が異なります。',
+      ...allCourses,
+      '',
+      '自分の号車は学校のしおり・名簿で確認してください。個人の号車割当は推測しません。',
+    ].join('\\n').slice(0, 4200),
     quickReplies: [{ label: '号車別コース', text: 'CSAI 沖縄 2日目の号車別体験' }],
   };
 }
