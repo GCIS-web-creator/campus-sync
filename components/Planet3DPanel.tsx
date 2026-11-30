@@ -10,6 +10,7 @@ import { applyCityLights, makeCityLightsTexture, surfaceDirection, surfaceLatLon
 import PlanetInfoCard, { type PlanetInfo } from '@/components/planet-world/PlanetInfoCard';
 import SatelliteViewer from '@/components/planet-world/SatelliteViewer';
 import { getPlanetCivilizationMap, surfaceAngle } from '@/lib/planet-cities';
+import { WARP_ARRIVAL_SECONDS } from '@/lib/planet-visit';
 import { getStarRadiusAtDistance } from '@/lib/planet-apparent-size';
 import { createArtificialSatelliteCelestialDetail, createMoonCelestialDetail, createStarCelestialDetail, type CelestialDetail } from '@/lib/planet-celestial-details';
 import { createSatelliteModels } from '@/components/satellites/models';
@@ -23,7 +24,11 @@ type Props = {
   stage: number;
   planetAssetId?: string;
   mpBalance: number;
-  onStartStarTravel: (travelId: string) => Promise<{ success: boolean; balance?: number; message?: string }>;
+  onStartStarTravel?: (travelId: string) => Promise<{ success: boolean; balance?: number; message?: string }>;
+  /** Looking at someone else's planet: nothing that spends the viewer's MP. */
+  visiting?: boolean;
+  /** Plays the arrival after a warp: onReveal once the planet is ready, onDone when it has settled. */
+  arrival?: { onReveal: () => void; onDone: () => void };
 };
 
 function seeded(seed: number) {
@@ -181,7 +186,10 @@ function addOrbitAndMoon(scene: THREE.Scene, index: number, seed: number, moonCo
 
 type ViewMode = 'orbit' | 'ground' | 'voyage' | 'free-flight' | 'satellites';
 
-export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpBalance, onStartStarTravel }: Props) {
+export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpBalance, onStartStarTravel, visiting = false, arrival }: Props) {
+  // Read once on the first render of the orbit view: the planet rushes in after a warp.
+  const arrivalRef = useRef(arrival);
+  useEffect(() => { if (arrivalRef.current) arrivalRef.current = arrival; }, [arrival]);
   const mountRef = useRef<HTMLDivElement>(null);
   const [rendererFailed, setRendererFailed] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('orbit');
@@ -286,6 +294,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
     const loader = new THREE.TextureLoader();
     const fallbackTexture = createFallbackSurfaceTexture(numericId, spec.atmosphereColor);
     let surfaceMaterial: THREE.MeshStandardMaterial;
+    let surfaceReady = false;
     const surfaceTexture = loader.load(
       getPlanetSurfaceTextureUrl(spec.id),
       (loaded) => {
@@ -294,9 +303,10 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
         loaded.wrapT = THREE.ClampToEdgeWrapping;
         loaded.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
         loaded.needsUpdate = true;
+        surfaceReady = true;
       },
       undefined,
-      () => { surfaceMaterial.map = fallbackTexture; surfaceMaterial.needsUpdate = true; },
+      () => { surfaceMaterial.map = fallbackTexture; surfaceMaterial.needsUpdate = true; surfaceReady = true; },
     );
     surfaceTexture.colorSpace = THREE.SRGBColorSpace;
     surfaceTexture.wrapS = THREE.RepeatWrapping;
@@ -521,6 +531,14 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
     };
     returnToPlanetRef.current = restorePlanetView;
 
+    const arrivalFrom = defaultCameraPosition.clone().multiplyScalar(11).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.7);
+    let arrivalState: { waitingSince: number; startedAt: number } | null = arrivalRef.current ? { waitingSince: performance.now(), startedAt: 0 } : null;
+    if (arrivalState) {
+      controls.enabled = false;
+      camera.position.copy(arrivalFrom);
+      camera.lookAt(0, 0, 0);
+    }
+
     const clock = new THREE.Clock();
     let frame = 0;
     const render = () => {
@@ -540,7 +558,30 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
         track.plane.rotation.y += delta * track.speed;
         track.models.forEach((model) => { model.rotation.y += delta * 0.16; });
       });
-      if (cameraTransition) {
+      if (arrivalState) {
+        // Hold until the surface map is in, but never leave the screen white for long.
+        if (!arrivalState.startedAt && (surfaceReady || performance.now() - arrivalState.waitingSince > 4000)) {
+          arrivalState.startedAt = performance.now();
+          arrivalRef.current?.onReveal();
+        }
+        if (arrivalState.startedAt) {
+          const progress = Math.min(1, (performance.now() - arrivalState.startedAt) / (WARP_ARRIVAL_SECONDS * 1000));
+          // Hurtles in until the planet fills the screen, then eases back to the usual viewpoint.
+          const rush = Math.min(1, progress / 0.55);
+          const settleBack = Math.max(0, (progress - 0.55) / 0.45);
+          const reach = 0.58 + 0.42 * settleBack * settleBack * (3 - 2 * settleBack);
+          camera.position.lerpVectors(arrivalFrom, defaultCameraPosition, 1 - Math.pow(1 - rush, 3));
+          camera.position.setLength(camera.position.length() * (1 - (1 - reach) * Math.min(1, rush * 1.4)));
+          camera.lookAt(0, 0, 0);
+          if (progress >= 1) {
+            arrivalState = null;
+            controls.enabled = true;
+            controls.update();
+            arrivalRef.current?.onDone();
+            arrivalRef.current = undefined;
+          }
+        }
+      } else if (cameraTransition) {
         const progress = Math.min(1, (performance.now() - cameraTransition.startedAt) / cameraTransition.duration);
         const eased = progress * progress * (3 - 2 * progress);
         const reverse = 1 - eased;
@@ -619,8 +660,8 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
             <button type="button" onClick={()=>openSatellites(0)} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='satellites'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>人工衛星</button>
             <button type="button" onClick={()=>openInfo({ kind: 'planet' })} className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-white">概要・都市</button>
             <button type="button" onClick={()=>{setSelectedCelestial(null);setViewMode('free-flight');}} className={'rounded-lg px-2 py-1 text-[10px] font-black '+(viewMode==='free-flight'?'bg-emerald-300 text-slate-950':'bg-emerald-300/15 text-emerald-100')}>自由航行 · 無料</button>
-            <button type="button" onClick={()=>{setSelectedCelestial(null);setViewMode('voyage');}} className={'rounded-lg px-2 py-1 text-[10px] font-black '+(viewMode==='voyage'?'bg-cyan-300 text-slate-950':'bg-cyan-300/15 text-cyan-100')}>星系旅行 · 30MP</button>
-            <span className="rounded-lg border border-white/10 bg-slate-950/50 px-2 py-1 text-[9px] font-bold text-cyan-100">所持 {mpBalance.toLocaleString('ja-JP')} MP</span>
+            {!visiting && <button type="button" onClick={()=>{setSelectedCelestial(null);setViewMode('voyage');}} className={'rounded-lg px-2 py-1 text-[10px] font-black '+(viewMode==='voyage'?'bg-cyan-300 text-slate-950':'bg-cyan-300/15 text-cyan-100')}>星系旅行 · 30MP</button>}
+            {!visiting && <span className="rounded-lg border border-white/10 bg-slate-950/50 px-2 py-1 text-[9px] font-bold text-cyan-100">所持 {mpBalance.toLocaleString('ja-JP')} MP</span>}
           </div>
         </div>
         <div className="rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2 text-right backdrop-blur-md">
@@ -631,7 +672,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
       </div>
       <div ref={mountRef} className="absolute inset-0" aria-label="太陽光源・自然衛星・人工衛星を含む3D惑星表示" />
       {viewMode==='ground' && <StageGroundView planetId={spec.id} planetName={spec.name} atmosphereColor={spec.atmosphereColor} stage={stage} onBack={()=>setViewMode('orbit')}/>}
-      {viewMode==='voyage' && <StarSystemVoyage system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} mpBalance={mpBalance} onPurchase={onStartStarTravel} onExit={()=>setViewMode('orbit')}/>}
+      {viewMode==='voyage' && onStartStarTravel && <StarSystemVoyage system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} mpBalance={mpBalance} onPurchase={onStartStarTravel} onExit={()=>setViewMode('orbit')}/>}
       {viewMode==='free-flight' && <FreeFlightSimulator system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} onExit={()=>setViewMode('orbit')} />}
       {viewMode==='satellites' && <SatelliteViewer stage={stage} planetName={spec.name} initialIndex={satelliteIndex} onBack={()=>setViewMode('orbit')} />}
       {viewMode==='orbit' && info && <PlanetInfoCard info={info} planet={spec} stage={stage} map={civilizationMap} onSelect={openInfo} onClose={()=>openInfo(null)} />}
