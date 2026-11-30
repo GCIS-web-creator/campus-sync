@@ -35,6 +35,9 @@ jobs:
       - run: npm ci
       - run: npm run check:i18n
         if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
+      - name: Test CSAI Okinawa mode guidance
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
+        run: npm run test:okinawa-csai
       - name: Test school exam range subject matching
         if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: node --experimental-strip-types --test scripts/test-school-range-matching.mjs
