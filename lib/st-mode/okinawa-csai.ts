@@ -460,7 +460,7 @@ function buildActivityAnswer(question: string): OkinawaCsaiReply {
     const carNumber = Number(carMatch[1]);
     const course = ST_DAY_TWO_COURSES.find(item => {
       if (item.vehicles === carNumber + '号車') return true;
-      const range = item.vehicles.match(/(\\d+)〜(\\d+)/);
+      const range = item.vehicles.match(/(\d+)〜(\d+)/);
       return range ? carNumber >= Number(range[1]) && carNumber <= Number(range[2]) : false;
     });
     if (course) {
@@ -472,7 +472,7 @@ function buildActivityAnswer(question: string): OkinawaCsaiReply {
           ...course.notes.map(note => '注意：' + note),
           '',
           'バスの集合場所・時刻は当日の先生・ガイドの指示を優先してください。',
-        ].join('\\n'),
+        ].join('\n'),
         quickReplies: [{ label: '天気・服装', text: 'CSAI 沖縄 天気と服装' }, { label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
       };
     }
