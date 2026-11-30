@@ -134,7 +134,7 @@ function OutfitIllustration({ variant }: { variant: OutfitVariant }) {
 export default function OkinawaStudyTourPage() {
   const [today, setToday] = useState('');
   const [activeTab, setActiveTab] = useState<'home' | 'schedule' | 'weather' | 'prepare' | 'stay'>('home');
-  const [prepareSection, setPrepareSection] = useState<'checklist' | 'flight' | 'baggage'>('checklist');
+  const [prepareSection, setPrepareSection] = useState<'checklist' | 'flight' | 'baggage' | 'outfit'>('checklist');
   const [outfitDayKey, setOutfitDayKey] = useState(ST_DAYS[0].date);
   const [staySection, setStaySection] = useState<'hotel' | 'links'>('hotel');
   const [dayKey, setDayKey] = useState(ST_DAYS[0].date);
@@ -599,10 +599,17 @@ export default function OkinawaStudyTourPage() {
                   <p className="mt-3 rounded-xl bg-[#fff4d8] p-3 text-sm leading-6 text-[#8b5d1f]">この日の予報を取得できませんでした。下の3つの服装例を参考にし、出発前に最新の天気を確認してください。</p>
                 )}
 
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-[#0b7780] px-3 py-1 text-[11px] font-black text-white">この日のおすすめ</span>
-                  <span className="text-sm font-bold text-[#17494d]">{outfitOptions.find((item) => item.key === recommendedOutfit)?.title}</span>
-                </div>
+                {outfitForecast ? (
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-[#0b7780] px-3 py-1 text-[11px] font-black text-white">この日のおすすめ</span>
+                    <span className="text-sm font-bold text-[#17494d]">{outfitOptions.find((item) => item.key === recommendedOutfit)?.title}</span>
+                  </div>
+                ) : (
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-[#e9e5d8] px-3 py-1 text-[11px] font-black text-[#65746c]">基本の服装例</span>
+                    <span className="text-sm font-bold text-[#17494d]">予報を取得すると、その日のおすすめを表示します</span>
+                  </div>
+                )}
                 <p className="mt-1 text-xs leading-5 text-[#71888a]">
                   {!outfitForecast
                     ? '予報が未取得のため、基本の服装例を表示しています。'
@@ -615,7 +622,7 @@ export default function OkinawaStudyTourPage() {
 
                 <div className="mt-3 grid gap-3 sm:grid-cols-3">
                   {outfitOptions.map((option) => {
-                    const recommended = recommendedOutfit === option.key;
+                    const recommended = !!outfitForecast && recommendedOutfit === option.key;
                     return (
                       <article
                         key={option.key}
