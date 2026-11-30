@@ -166,7 +166,7 @@ export default function PlanetVisit({ isDarkMode, myPlanetAssetId, mpBalance, on
             {journey.phase === 'revealed' && <div className="absolute inset-x-0 bottom-[7%] px-4 text-center text-white [text-shadow:0_2px_18px_rgba(0,0,0,0.9)]">
               <p className="text-[10px] font-black tracking-[.35em] text-cyan-200">ARRIVAL</p>
               <p className="mt-2 text-3xl font-black sm:text-5xl">{journey.destination.planetName}</p>
-              <p className="mt-2 text-xs font-bold">{journey.destination.ownerName}さんの惑星</p>
+              <p className="mt-2 text-xs font-bold">{journey.destination.isSampleBot ? `${journey.destination.ownerName}（サンプルBOT）の惑星` : `${journey.destination.ownerName}さんの惑星`}</p>
             </div>}
           </>}
     </div>,
@@ -181,7 +181,7 @@ export default function PlanetVisit({ isDarkMode, myPlanetAssetId, mpBalance, on
           <div className="min-w-0">
             <p className="text-[9px] font-black tracking-[.2em] text-cyan-600">VISITING</p>
             <h2 className="mt-1 text-base font-black">{journey.destination.planetName}</h2>
-            <p className={`mt-1 text-[10px] ${subText}`}>{journey.destination.ownerName}さんの惑星 · {getGroundStage(journey.destination.stage).name} · {getPlanetSystemSpec(journey.destination.planetAssetId).name}型</p>
+            <p className={`mt-1 text-[10px] ${subText}`}>{journey.destination.isSampleBot ? `${journey.destination.ownerName}（サンプルBOT）の惑星` : `${journey.destination.ownerName}さんの惑星`} · {getGroundStage(journey.destination.stage).name} · {getPlanetSystemSpec(journey.destination.planetAssetId).name}型</p>
           </div>
           <button type="button" onClick={() => { setJourney(null); void load(query.trim()); }} className="rounded-xl bg-cyan-700 px-4 py-2 text-xs font-black text-white">自分の惑星へ帰る</button>
         </div>
@@ -224,8 +224,11 @@ export default function PlanetVisit({ isDarkMode, myPlanetAssetId, mpBalance, on
               {destinations.length ? <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {destinations.map((item) => <li key={item.planetId} className={`flex flex-col gap-3 rounded-xl border p-3 ${isDarkMode ? 'border-slate-700' : 'border-slate-200'}`}>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-black">{item.planetName}</p>
-                    <p className={`mt-1 truncate text-[10px] ${subText}`}>{item.ownerName} · {getGroundStage(item.stage).name} · {getPlanetSystemSpec(item.planetAssetId).name}型</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-sm font-black">{item.planetName}</p>
+                      {item.isSampleBot && <span className="rounded-full border border-violet-400/30 bg-violet-500/10 px-2 py-0.5 text-[9px] font-black text-violet-500">サンプルBOT</span>}
+                    </div>
+                    <p className={`mt-1 truncate text-[10px] ${subText}`}>{item.isSampleBot ? `${item.ownerName} · サンプルBOT` : item.ownerName} · {getGroundStage(item.stage).name} · {getPlanetSystemSpec(item.planetAssetId).name}型</p>
                   </div>
                   <button type="button" disabled={busy || mpBalance < VISIT_PRICE_MP} onClick={() => void depart(item)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-3 py-2 text-xs font-black text-white disabled:opacity-40"><Rocket size={14} />{VISIT_PRICE_MP}MPでワープ</button>
                 </li>)}
