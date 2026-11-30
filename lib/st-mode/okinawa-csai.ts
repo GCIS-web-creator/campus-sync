@@ -80,7 +80,6 @@ function shortDate(dateKey: string): string {
 
 function getExplicitDate(question: string): string | null {
   const normalized = question.normalize('NFKC');
-  const match = normalized.match(/(?:2026[\/.-])?(12|12月)[\/.-]?(0?[4-7])日?/);
   const match = normalized.match(/(?:2026年|2026[\\/.-])?(12|12月)[\\/.-]?(0?[4-7])日?/);
   const day = Number(match[2]);
   return day >= 4 && day <= 7 ? '2026-12-' + String(day).padStart(2, '0') : null;
@@ -352,16 +351,16 @@ async function buildWeatherAnswer(question: string, now: Date): Promise<OkinawaC
   const forecast = await fetchTripForecast();
   if (!forecast?.length) {
     return {
-      text: '沖縄の旅行日予報を今は取得できませんでした。最新の気象警報・注意報は気象庁で確認し、当日の活動可否や服装は先生・ガイドの案内を優先してください。\n' + RESOURCE_TEXT,
+      text: '沖縄の旅行日予報を今は取得できませんでした。最新の気象警報・注意報は気象庁で確認し、当日の活動可否や服装は先生・ガイドの案内を優先してください。\\n' + RESOURCE_TEXT,
       quickReplies: [{ label: '4日間の行程', text: 'CSAI 沖縄 4日間の予定' }],
     };
   }
 
-  const day = getTripDay(question, now);
   const normalized = normalize(question);
   const hasSpecificDay = /12月[4-7]|(?:今日|本日|明日|明後日|あさって)|[1-4]日目|初日|最終日|帰京/.test(normalized);
   const day = hasSpecificDay ? getTripDay(question, now) : null;
   const selected = day ? forecast.filter(item => item.date === day.date) : forecast;
+  const lines = [
     '🌤️ 沖縄の旅行日天気予報',
     '地点：那覇市周辺の予報です。北部・海沿いなど場所によって実際の天気は異なります。',
     '取得時刻：' + new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) + '（日本時間）',
@@ -373,14 +372,14 @@ async function buildWeatherAnswer(question: string, now: Date): Promise<OkinawaC
       '降水確率 ' + (item.precipitationProbabilityMax === null ? '—' : Math.round(item.precipitationProbabilityMax) + '%')
         + '／降水量 ' + item.precipitationTotalMm.toFixed(1) + 'mm',
       '最大風速 ' + (item.windMaxKmh === null ? '—' : Math.round(item.windMaxKmh) + 'km/h'),
-    ].join('\n')),
+    ].join('\\n')),
     '',
     '服装の目安：薄手の上着、雨具、歩きやすく滑りにくい靴を準備。川や屋外体験は、コース指定の靴・着替え・タオルを優先してください。',
     '予報は変わります。警報・注意報や台風情報は気象庁、活動を実施するかどうかは先生・ガイドの最新案内を確認してください。',
     '気象庁：' + RESOURCES.jmaWarnings,
   ];
   return {
-    text: lines.join('\n').slice(0, 4300),
+    text: lines.join('\\n').slice(0, 4300),
     quickReplies: [
       { label: '持ち物・服装', text: 'CSAI 沖縄 持ち物と服装' },
       { label: '2日目の体験', text: 'CSAI 沖縄 2日目の体験学習' },
