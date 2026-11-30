@@ -10,6 +10,7 @@ import { buildCampusAiFlexMessage, buildNoticeFlexMessage, buildExamScopeFlexMes
 import { buildLineGoogleSearchFlexMessage, type LineGoogleSearchResult } from '@/lib/line-google-search-flex';
 import { findLineSchoolMaterialMatches, parseLineSchoolMaterialSearchRequest, type LineSchoolMaterialSearchResult } from '@/lib/line-school-material-search';
 import { getLineHumorAnswer } from '@/lib/line-humor';
+import { getOkinawaCsaiReply } from '@/lib/st-mode/okinawa-csai';
 import { isLineMarketQuestion, getLineMarketSnapshots } from '@/lib/line-market-data';
 import { buildLineMarketFlexMessage } from '@/lib/line-market-flex';
 import { getCampusSyncBaseUrl } from '@/lib/site-url';
@@ -2139,7 +2140,7 @@ async function handleLineEvents(
     // 学校情報AI・会話AIは、メッセージ先頭が「CSAI」のときだけ起動する。
     // LINE公式アカウントへの通常の投稿には、BotからAI返信しない。
     const normalizedMessage = messageText.normalize('NFKC').trim();
-    const hasTrigger = /^CSAI(?=$|[\s:：、,])/iu.test(normalizedMessage);
+    const hasTrigger = /^CSAI(?=$|[\s:：、,]|沖縄)/iu.test(normalizedMessage);
     const isDirectChat = event.source?.type === 'user';
     const isGroupOrRoom = event.source?.type === 'group' || event.source?.type === 'room';
     if (!isDirectChat && !isGroupOrRoom) return;
@@ -2148,6 +2149,29 @@ async function handleLineEvents(
       ? normalizedMessage.replace(/^CSAI/iu, '').replace(/^[\sへ:：,、-]+/u, '').replace(/[\s,、:：-]+$/u, '').trim()
       : messageText;
     if (!hasTrigger) return;
+
+    // 沖縄モードは共有のST行程・学校案内・天気を根拠にする。個人の班別行程は扱わない。
+    const okinawaReply = await getOkinawaCsaiReply(question, new Date(), getCampusSyncBaseUrl());
+    if (okinawaReply) {
+      const okinawaDestinationType: 'user' | 'group' | 'room' = event.source?.type === 'room'
+        ? 'room' : event.source?.type === 'group' ? 'group' : 'user';
+      const okinawaDestinationId = event.source?.type === 'room'
+        ? event.source.roomId || null
+        : event.source?.type === 'group'
+          ? event.source.groupId || null
+          : event.source?.userId || null;
+      await replyPlain(
+        event.replyToken,
+        okinawaReply.text,
+        channelAccessToken,
+        okinawaReply.quickReplies,
+        'campus_ai_okinawa',
+        okinawaDestinationType,
+        okinawaDestinationId,
+      );
+      return;
+    }
+
 
     // 「CSAI ミニアプリ」は1対1トークとグループの両方で本番用ミニアプリへの案内を返す。
     if (hasTrigger && isLineMiniAppCommand(question)) {

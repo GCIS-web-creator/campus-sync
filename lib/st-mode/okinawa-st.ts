@@ -13,7 +13,7 @@ export const OKINAWA_ST_MODE = {
   remindersPerDayMax: 2,
   reminderAndOverflowBudgetMessages: 240,
   botSlots: [6, 7],
-  csaiIncluded: false,
+  csaiIncluded: true,
 } as const;
 
 export type StudyTourDay = {
