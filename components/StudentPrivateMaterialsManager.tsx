@@ -116,6 +116,7 @@ export default function StudentPrivateMaterialsManager({
         setFeedback(error);
         return;
       }
+      setFeedback(editingId ? "自分専用教材を更新しました。" : "自分専用教材を追加しました。");
       setFormOpen(false);
       setEditingId(null);
       setForm(EMPTY_FORM);
