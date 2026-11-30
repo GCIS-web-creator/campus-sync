@@ -54,17 +54,18 @@ type SamplePlanetNpcRow = {
 };
 const PLANET_COLUMNS = 'id,user_id,planet_name,planet_asset_id,civilization_stage,is_public';
 
-/** Only the chat display name is ever shown to other students, never the real name. */
+/** Only a student's explicitly public profile display name may be shown; never expose the real name. */
 async function getDisplayNames(admin: Admin, userIds: string[]) {
   const names = new Map<string, string>();
   for (let offset = 0; offset < userIds.length; offset += 200) {
-    const { data, error } = await admin.from('profiles')
-      .select('auth_user_id,chat_display_name')
-      .in('auth_user_id', userIds.slice(offset, offset + 200));
+    const { data, error } = await admin.from('student_profile_customizations')
+      .select('user_id,display_name')
+      .eq('is_public', true)
+      .in('user_id', userIds.slice(offset, offset + 200));
     if (error) throw error;
     for (const row of data || []) {
-      const name = String(row.chat_display_name || '').trim();
-      if (row.auth_user_id && name) names.set(row.auth_user_id, name);
+      const name = String(row.display_name || '').trim();
+      if (row.user_id && name) names.set(row.user_id, name);
     }
   }
   return names;
