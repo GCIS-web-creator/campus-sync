@@ -28,7 +28,7 @@ test('Okinawa ST outfit guide provides illustrated weather-based recommendations
   const page = await readFile(new URL('../app/liff/st-mode/page.tsx', import.meta.url), 'utf8');
 
   assert.match(page, /服装ガイド/);
-  assert.match(page, /type OutfitVariant = 'sunny' \\| 'windy' \\| 'rainy'/);
+  assert.ok(page.includes("type OutfitVariant = 'sunny' | 'windy' | 'rainy'"));
   assert.match(page, /function OutfitIllustration/);
   assert.match(page, /outfitForecast/);
   assert.match(page, /outfitNeedsLayer/);
