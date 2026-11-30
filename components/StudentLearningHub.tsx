@@ -10,6 +10,7 @@ import PlanetubeDashboard from '@/components/PlanetubeDashboard';
 import ContributionActivityPanel from '@/components/ContributionActivityPanel';
 import { supabase } from '@/lib/supabase';
 import StudentLearningAnalytics from '@/components/StudentLearningAnalytics';
+import StudentPrivateMaterialsManager, { type StudentPrivateStudyMaterial } from '@/components/StudentPrivateMaterialsManager';
 import { BarChart3, BookOpenCheck, CalendarDays, CheckCircle2, GraduationCap, History, Plus, QrCode, Timer, TrendingUp, UserRound, X, Globe2, Trash2, Info, Pencil } from 'lucide-react';
 
 const SUBJECTS = ['現代の国語', '言語文化', '論理国語', '文学国語', '国語演習', '古典探求', '古典探究', '地理総合', '地理探究', '歴史総合', '日本史探究', '世界史探究', '公共', '倫理', '政治・経済', '数学I', '数学Ⅱ', '数学III', '数３', '数学A', '数学B', '数C', '数学C', '物理基礎', '物理', '化学基礎', '化学', '生物基礎', '生物', '地学基礎', '地学', '英語コミュニケーションI', '英語コミュニケーションII', '英コミュⅡ', '英語コミュニケーションIII', '英コミュ', '論理・表現I', '論理・表現II', '論理表現Ⅱ（30分）', '論理・表現III', '論表', '情報', '情報I', '情報II', '保健', '保健（30分）', '体育', '音楽', '美術', '書道', '家庭基礎', '家庭総合', '総合的な探究の時間', '物理・生物', 'その他'] as const;
@@ -23,7 +24,7 @@ type PublishedRangeProgress = { school_test_range_id: string; section_id: string
 type PersonalTask = { id: string; title: string; details: string; subject: string; source: string; type: string; due: string; due_at: string | null; completed: boolean; created_at: string };
 type Assignment = { id: string; title: string; details: string; subject: string; subject_option: string; target_class: string; source: string; due_at: string | null; type: string };
 type MiniTestEvent = { id: string; subject: string; title: string; test_date: string; scope: string; notes: string; period: number | null; start_note: string; duration_minutes: number | null; question_count: number | null; full_score: number | null; target_class: string };
-type Session = { id: string; subject_name: Subject; task_title: string; test_range_title: string; focus_seconds: number; break_seconds: number; started_at: string; ended_at: string; reflection: string; next_action: string; finish_kind: 'completed' | 'stopped'; test_subject_id?: string | null; notebook_id?: string | null; book_id?: string | null };
+type Session = { id: string; subject_name: Subject; task_title: string; test_range_title: string; focus_seconds: number; break_seconds: number; started_at: string; ended_at: string; reflection: string; next_action: string; finish_kind: 'completed' | 'stopped'; test_subject_id?: string | null; notebook_id?: string | null; book_id?: string | null; custom_material_id?: string | null };
 type NotebookOption = { id: string; name: string; subjects: string[]; status: 'unused' | 'in_use' | 'stored' | 'finished'; used_pages: number; total_pages: number };
 type MyBook = {
   id: string; user_id: string; isbn13: string; title: string; authors: string[];
@@ -59,6 +60,7 @@ type TimerSnapshot = {
   scheduleId: string | null;
   notebookId?: string | null;
   bookId?: string | null;
+  customMaterialId?: string | null;
 };
 function parseTimerSnapshot(raw: unknown): TimerSnapshot | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -97,6 +99,7 @@ function timerSnapshotSignature(snapshot: TimerSnapshot): string {
     rangeId: snapshot.rangeId,
     notebookId: snapshot.notebookId || null,
     bookId: snapshot.bookId || null,
+    customMaterialId: snapshot.customMaterialId || null,
     startedAt: snapshot.startedAt,
     phaseEndsAt: running ? snapshot.phaseEndsAt : null,
     remaining: running ? null : snapshot.remaining,
@@ -291,6 +294,7 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
   const [editNextAction, setEditNextAction] = useState('');
   const [editNotebookId, setEditNotebookId] = useState('');
   const [editBookId, setEditBookId] = useState('');
+  const [editCustomMaterialId, setEditCustomMaterialId] = useState('');
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState('');
   const [historyLimit, setHistoryLimit] = useState(20);
@@ -346,6 +350,8 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
   const [focusSubjectId, setFocusSubjectId] = useState('');
   const [availableNotebooks, setAvailableNotebooks] = useState<NotebookOption[]>([]);
   const [focusNotebookId, setFocusNotebookId] = useState('');
+  const [privateMaterials, setPrivateMaterials] = useState<StudentPrivateStudyMaterial[]>([]);
+  const [privateMaterialsLoading, setPrivateMaterialsLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -403,6 +409,7 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
   const [manualBookAuthor, setManualBookAuthor] = useState('');
   const [bookSaving, setBookSaving] = useState(false);
   const [bookStudySelection, setBookStudySelection] = useState('');
+  const [customMaterialStudySelection, setCustomMaterialStudySelection] = useState('');
   const bookScannerRef = useRef<import('html5-qrcode').Html5Qrcode | null>(null);
   const bookScanHandledRef = useRef(false);
   const lastUnsupportedBookBarcodeRef = useRef('');
@@ -534,6 +541,69 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
 
   useEffect(() => { void loadMyBooks(); }, [loadMyBooks]);
 
+  useEffect(() => {
+    let active = true;
+    setPrivateMaterials([]);
+    setCustomMaterialStudySelection('');
+    setPrivateMaterialsLoading(true);
+    void supabase.from('student_private_study_materials')
+      .select('id,user_id,title,subject_name,description,default_range,created_at,updated_at')
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false })
+      .then(({ data, error: materialError }) => {
+        if (!active) return;
+        if (materialError) {
+          setError('自分専用教材を読み込めませんでした。再読み込みしてください。');
+          setPrivateMaterials([]);
+        } else {
+          setPrivateMaterials((data || []) as StudentPrivateStudyMaterial[]);
+        }
+        setPrivateMaterialsLoading(false);
+      });
+    return () => { active = false; };
+  }, [userId]);
+
+  const createPrivateMaterial = async (input: Omit<StudentPrivateStudyMaterial, 'id' | 'user_id' | 'created_at' | 'updated_at'>): Promise<string | null> => {
+    const { data, error: insertError } = await supabase.from('student_private_study_materials')
+      .insert({ ...input, user_id: userId })
+      .select('id,user_id,title,subject_name,description,default_range,created_at,updated_at').single();
+    if (insertError || !data) return insertError?.message || '自分専用教材を登録できませんでした。';
+    setPrivateMaterials(current => [data as StudentPrivateStudyMaterial, ...current]);
+    return null;
+  };
+
+  const updatePrivateMaterial = async (id: string, input: Omit<StudentPrivateStudyMaterial, 'id' | 'user_id' | 'created_at' | 'updated_at'>): Promise<string | null> => {
+    const { data, error: updateError } = await supabase.from('student_private_study_materials')
+      .update({ ...input, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', userId)
+      .select('id,user_id,title,subject_name,description,default_range,created_at,updated_at').maybeSingle();
+    if (updateError || !data) return updateError?.message || '更新対象の教材が見つかりません。';
+    setPrivateMaterials(current => current.map(item => item.id === id ? data as StudentPrivateStudyMaterial : item));
+    return null;
+  };
+
+  const deletePrivateMaterial = async (id: string): Promise<string | null> => {
+    const { error: deleteError } = await supabase.from('student_private_study_materials')
+      .delete().eq('id', id).eq('user_id', userId);
+    if (deleteError) return deleteError.message || '教材を削除できませんでした。';
+    setPrivateMaterials(current => current.filter(item => item.id !== id));
+    setCustomMaterialStudySelection(current => current === id ? '' : current);
+    return null;
+  };
+
+  const selectPrivateMaterial = (id: string) => {
+    setCustomMaterialStudySelection(id);
+    if (!id) return;
+    const material = privateMaterials.find(item => item.id === id);
+    if (!material) return;
+    setBookStudySelection('');
+    setTask('教材：' + material.title);
+    if (SUBJECTS.includes(material.subject_name as Subject)) {
+      setFocusSubject(material.subject_name as Subject);
+      setFocusSubjectId('');
+    }
+    setRangeId(material.default_range || '');
+    setMessage('自分専用教材「' + material.title + '」をタイマーに設定しました。');
+  };
 
   useEffect(() => {
     const missingCovers = myBooks
@@ -800,6 +870,7 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
     setEditNextAction(session.next_action || '');
     setEditNotebookId(session.notebook_id || '');
     setEditBookId(session.book_id || '');
+    setEditCustomMaterialId(session.custom_material_id || '');
     setEditError('');
   };
 
@@ -837,6 +908,10 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
       setEditError('選択した本がマイブックに見つかりません。再読み込みしてください。');
       return;
     }
+    if (editCustomMaterialId && !privateMaterials.some(material => material.id === editCustomMaterialId)) {
+      setEditError('選択した自分専用教材が見つかりません。再読み込みしてください。');
+      return;
+    }
     if (editNotebookId && !availableNotebooks.some(notebook => notebook.id === editNotebookId)) {
       setEditError('選択したノートがノート一覧に見つかりません。再読み込みしてください。');
       return;
@@ -866,6 +941,7 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
           next_action: editNextAction.trim(),
           notebook_id: editNotebookId || null,
           book_id: editBookId || null,
+          custom_material_id: editCustomMaterialId || null,
         })
         .eq('id', editingSession.id)
         .eq('user_id', userId)
@@ -983,6 +1059,7 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
       setRangeId(snapshot.rangeId || '');
       setFocusNotebookId(snapshot.notebookId || '');
       setBookStudySelection(snapshot.bookId || '');
+      setCustomMaterialStudySelection(snapshot.customMaterialId || '');
       setShowRecord(snapshot.showRecord);
       setReflection(snapshot.reflection || '');
       setNextAction(snapshot.nextAction || '');
@@ -1100,6 +1177,7 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
       rangeId,
       notebookId: focusNotebookId || null,
       bookId: bookStudySelection || null,
+      customMaterialId: customMaterialStudySelection || null,
       startedAt: startedAt.current,
       phaseStartedAt,
       phaseEndsAt,
@@ -1110,7 +1188,7 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
       scheduleId: timerScheduleId,
     };
     try { window.localStorage.setItem(key, JSON.stringify(snapshot)); } catch {}
-  }, [timerReady, userId, timerMode, phase, timerState, remaining, focusSeconds, breakSeconds, focusMinutes, breakMinutes, focusSubject, focusSubjectId, task, rangeId, focusNotebookId, bookStudySelection, phaseStartedAt, phaseEndsAt, showRecord, reflection, nextAction, finishKind, timerScheduleId]);
+  }, [timerReady, userId, timerMode, phase, timerState, remaining, focusSeconds, breakSeconds, focusMinutes, breakMinutes, focusSubject, focusSubjectId, task, rangeId, focusNotebookId, bookStudySelection, customMaterialStudySelection, phaseStartedAt, phaseEndsAt, showRecord, reflection, nextAction, finishKind, timerScheduleId]);
 
   // Persist only meaningful timer state changes; ticking seconds are reconstructed
   // from the absolute timestamps, so we do not write to Postgres every second.
@@ -1134,6 +1212,7 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
       rangeId,
       notebookId: focusNotebookId || null,
       bookId: bookStudySelection || null,
+      customMaterialId: customMaterialStudySelection || null,
       startedAt: startedAt.current,
       phaseStartedAt,
       phaseEndsAt,
@@ -1168,7 +1247,7 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
         cloudTimerSavingRef.current = false;
       }
     })();
-  }, [timerReady, userId, timerMode, phase, timerState, remaining, focusSeconds, breakSeconds, focusMinutes, breakMinutes, focusSubject, focusSubjectId, task, rangeId, focusNotebookId, bookStudySelection, phaseStartedAt, phaseEndsAt, showRecord, reflection, nextAction, finishKind, timerScheduleId]);
+  }, [timerReady, userId, timerMode, phase, timerState, remaining, focusSeconds, breakSeconds, focusMinutes, breakMinutes, focusSubject, focusSubjectId, task, rangeId, focusNotebookId, bookStudySelection, customMaterialStudySelection, phaseStartedAt, phaseEndsAt, showRecord, reflection, nextAction, finishKind, timerScheduleId]);
 
   // Supabase Realtime delivers immediate updates; polling/visibility refresh is the
   // fallback so a device still catches up after sleeping or temporarily disconnecting.
@@ -1197,6 +1276,7 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
       setRangeId(snapshot.rangeId || '');
       setFocusNotebookId(snapshot.notebookId || '');
       setBookStudySelection(snapshot.bookId || '');
+      setCustomMaterialStudySelection(snapshot.customMaterialId || '');
       setShowRecord(snapshot.showRecord);
       setReflection(snapshot.reflection || '');
       setNextAction(snapshot.nextAction || '');
@@ -1604,6 +1684,7 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
         user_id: userId, test_subject_id: focusSubjectId || null,
         notebook_id: focusNotebookId || null,
         book_id: bookStudySelection || null,
+        custom_material_id: customMaterialStudySelection || null,
         subject_name: displaySubjectName(focusSubject) as Subject, task_title: task.trim(),
         test_range_title: ranges.find(item => item.id === rangeId)?.title || rangeId.trim(),
         focus_seconds: focusSeconds, break_seconds: breakSeconds,
@@ -1995,9 +2076,21 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
           <div className="mt-4 flex flex-wrap justify-center gap-2">{timerState==='idle'&&!showRecord&&<button type="button" onClick={begin} className="rounded-xl bg-cyan-500 px-6 py-3 text-sm font-black text-white"><Timer className="mr-2 inline" size={16}/>開始</button>}{timerState==='running'&&<button type="button" onClick={pauseTimer} className="rounded-xl bg-white/15 px-5 py-3 text-sm font-black">一時停止</button>}{timerState==='paused'&&<><button type="button" onClick={resumeTimer} className="rounded-xl bg-cyan-500 px-5 py-3 text-sm font-black">再開</button>{focusSeconds>0?<button type="button" onClick={()=>finish('completed')} className="rounded-xl bg-white/15 px-5 py-3 text-sm font-black">終了して記録</button>:<button type="button" onClick={discardPausedContinuation} className="rounded-xl bg-white/15 px-5 py-3 text-sm font-black">この勉強を終了</button>}</>}{timerState==='running'&&<button type="button" onClick={()=>finish(timerMode==='countup'?'completed':'stopped')} className="rounded-xl bg-rose-500 px-5 py-3 text-sm font-black">{timerMode==='countup'?'終了して記録':'中断して記録'}</button>}</div>
           {timerMode==='pomodoro'&&timerState==='running'&&<button type="button" onClick={switchTimerPhase} className="mt-3 text-[11px] font-bold text-cyan-100 underline">{phase==='focus'?'休憩に切り替える':'集中に戻る'}</button>}{timerState==='paused'&&<p className="mt-3 text-[11px] text-amber-200">{task && focusSeconds===0 ? '中断した勉強を保存済みです。残り時間から再開できます。' : '一時停止中'}</p>}
         </div>
-        <div className="grid gap-3 sm:grid-cols-2"><label className="space-y-1 text-xs font-bold">教科<select className={input} value={focusSubject} onChange={e=>{const value=e.target.value as Subject;setFocusSubject(value);if(activeFocusSubject?.subject!==value)setFocusSubjectId('');setRangeId('')}} disabled={timerState==='running'}>{SUBJECTS.map(s=><option key={s} value={s}>{displaySubjectName(s)}</option>)}</select></label><label className="space-y-1 text-xs font-bold">考査・教科<select className={input} value={focusSubjectId} onChange={e=>{setFocusSubjectId(e.target.value);setRangeId('');const found=subjects.find(s=>s.id===e.target.value);if(found)setFocusSubject(displaySubjectName(found.subject) as Subject)}} disabled={timerState==='running'}><option value="">指定しない</option>{subjects.map(s=><option key={s.id} value={s.id}>{exams.find(exam=>exam.id===s.exam_id)?.exam_type||'考査'} ・ {displaySubjectName(s.subject)}</option>)}</select></label><label className="space-y-1 text-xs font-bold sm:col-span-2">マイブックから勉強内容を追加<select className={input} value={bookStudySelection} onChange={e=>{const id=e.target.value;setBookStudySelection(id);const book=myBooks.find(item=>item.id===id);if(book){setTask('本：'+book.title+(book.authors.length?'（'+book.authors.join('・')+'）':''));const inferred=inferStudySubjectFromBookTitle(book.title);if(inferred&&SUBJECTS.includes(inferred as Subject)){setFocusSubject(inferred as Subject);setFocusSubjectId('');setRangeId('');setMessage('本のタイトルから教科を「'+inferred+'」に設定しました。必要なら教科欄から変更できます。');}}}} disabled={timerState==='running'}><option value="">登録済みの本を選択</option>{myBooks.map(book=><option key={book.id} value={book.id}>{book.title}</option>)}</select></label><label className="space-y-1 text-xs font-bold sm:col-span-2">使用するノート（任意）<select className={input} value={focusNotebookId} onChange={e=>setFocusNotebookId(e.target.value)} disabled={timerState==='running'}><option value="">ノートを指定しない</option>{availableNotebooks.map(notebook=><option key={notebook.id} value={notebook.id}>{notebook.name} ・ {notebook.subjects.join('／')} ・ 残り{Math.max(0,notebook.total_pages-notebook.used_pages)}ページ</option>)}</select><span className={'block text-[10px] font-normal '+muted}>タイマーの状態と一緒に保存され、終了後の学習記録に紐づきます。</span></label>
+        <div className="grid gap-3 sm:grid-cols-2"><label className="space-y-1 text-xs font-bold">教科<select className={input} value={focusSubject} onChange={e=>{const value=e.target.value as Subject;setFocusSubject(value);if(activeFocusSubject?.subject!==value)setFocusSubjectId('');setRangeId('')}} disabled={timerState==='running'}>{SUBJECTS.map(s=><option key={s} value={s}>{displaySubjectName(s)}</option>)}</select></label><label className="space-y-1 text-xs font-bold">考査・教科<select className={input} value={focusSubjectId} onChange={e=>{setFocusSubjectId(e.target.value);setRangeId('');const found=subjects.find(s=>s.id===e.target.value);if(found)setFocusSubject(displaySubjectName(found.subject) as Subject)}} disabled={timerState==='running'}><option value="">指定しない</option>{subjects.map(s=><option key={s.id} value={s.id}>{exams.find(exam=>exam.id===s.exam_id)?.exam_type||'考査'} ・ {displaySubjectName(s.subject)}</option>)}</select></label><label className="space-y-1 text-xs font-bold sm:col-span-2">マイブックから勉強内容を追加<select className={input} value={bookStudySelection} onChange={e=>{const id=e.target.value;setBookStudySelection(id);setCustomMaterialStudySelection('');const book=myBooks.find(item=>item.id===id);if(book){setTask('本：'+book.title+(book.authors.length?'（'+book.authors.join('・')+'）':''));const inferred=inferStudySubjectFromBookTitle(book.title);if(inferred&&SUBJECTS.includes(inferred as Subject)){setFocusSubject(inferred as Subject);setFocusSubjectId('');setRangeId('');setMessage('本のタイトルから教科を「'+inferred+'」に設定しました。必要なら教科欄から変更できます。');}}}} disabled={timerState==='running'}><option value="">登録済みの本を選択</option>{myBooks.map(book=><option key={book.id} value={book.id}>{book.title}</option>)}</select></label><label className="space-y-1 text-xs font-bold sm:col-span-2">使用するノート（任意）<select className={input} value={focusNotebookId} onChange={e=>setFocusNotebookId(e.target.value)} disabled={timerState==='running'}><option value="">ノートを指定しない</option>{availableNotebooks.map(notebook=><option key={notebook.id} value={notebook.id}>{notebook.name} ・ {notebook.subjects.join('／')} ・ 残り{Math.max(0,notebook.total_pages-notebook.used_pages)}ページ</option>)}</select><span className={'block text-[10px] font-normal '+muted}>タイマーの状態と一緒に保存され、終了後の学習記録に紐づきます。</span></label>
           <label className="space-y-1 text-xs font-bold sm:col-span-2">課題・勉強内容<input className={input} value={task} onChange={e=>setTask(e.target.value)} placeholder="例：物理 波動の問題集を解く" maxLength={180} disabled={timerState==='running'} required/></label><label className="space-y-1 text-xs font-bold sm:col-span-2">テスト範囲（任意）<input className={input} list="student-study-range-suggestions" value={focusRanges.find(item=>item.id===rangeId)?.title || rangeId} onChange={e=>{const value=e.target.value;const matched=focusRanges.find(item=>item.title===value);setRangeId(matched?.id || value)}} placeholder="例：教科書 p.120〜145、問題集 3章" maxLength={160} disabled={timerState==='running'}/><datalist id="student-study-range-suggestions">{focusRanges.map(item=><option key={item.id} value={item.title}/>)}</datalist><span className={'block text-[10px] font-normal '+muted}>考査・教科を選ぶと登録済みの範囲が候補に表示されます。候補がなくても自由入力できます。</span></label></div>
       </section>
+      <StudentPrivateMaterialsManager
+        materials={privateMaterials}
+        subjects={SUBJECTS}
+        selectedId={customMaterialStudySelection}
+        loading={privateMaterialsLoading}
+        disabled={timerState !== 'idle' || showRecord}
+        isDarkMode={dark}
+        onSelect={selectPrivateMaterial}
+        onCreate={createPrivateMaterial}
+        onUpdate={updatePrivateMaterial}
+        onDelete={deletePrivateMaterial}
+      />
       <section className={panel}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div><h2 className="flex items-center gap-2 font-black"><BookOpenCheck size={18} className="text-cyan-600"/>マイブック</h2><p className={'mt-1 text-[11px] '+muted}>本の裏面のISBNバーコードを読み取り、個人の本棚に登録します。</p></div>
@@ -2097,12 +2190,15 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
           <label className="block space-y-1 text-xs font-bold">テスト範囲（任意）
             <input className={input} value={editTestRangeTitle} onChange={event=>setEditTestRangeTitle(event.target.value)} maxLength={160} placeholder="例：教科書 p.120〜145" />
           </label>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <label className="block space-y-1 text-xs font-bold">使用した本
               <select className={input} value={editBookId} onChange={event=>setEditBookId(event.target.value)}><option value="">本を紐づけない</option>{myBooks.map(book=><option key={book.id} value={book.id}>{book.title}</option>)}</select>
             </label>
             <label className="block space-y-1 text-xs font-bold">使用したノート
               <select className={input} value={editNotebookId} onChange={event=>setEditNotebookId(event.target.value)}><option value="">ノートを紐づけない</option>{availableNotebooks.map(notebook=><option key={notebook.id} value={notebook.id}>{notebook.name} ・ {notebook.subjects.join('／')}</option>)}</select>
+            </label>
+            <label className="block space-y-1 text-xs font-bold">使用した自分専用教材
+              <select className={input} value={editCustomMaterialId} onChange={event=>setEditCustomMaterialId(event.target.value)}><option value="">教材を紐づけない</option>{privateMaterials.map(material=><option key={material.id} value={material.id}>{material.subject_name} ・ {material.title}</option>)}</select>
             </label>
           </div>
           <label className="block space-y-1 text-xs font-bold">勉強した内容・振り返り
@@ -2143,7 +2239,7 @@ export default function StudentLearningHub({ userId, userEmail = '', userClass =
               <div className="flex shrink-0 flex-col items-end gap-2"><b className="text-xs text-cyan-600">集中 {duration(item.focus_seconds)}</b><span className={'text-[10px] ' + muted}>休憩 {duration(item.break_seconds || 0)}</span><button type="button" onClick={()=>openSessionEditor(item)} className={secondary}><Pencil size={13}/>内容を編集</button></div>
             </div>
             {item.test_range_title && <p className={'mt-2 text-[10px] font-semibold '+muted}>テスト範囲：{item.test_range_title}</p>}
-            {(item.book_id || item.notebook_id) && <div className="mt-2 flex flex-wrap gap-2">{item.book_id && <span className="rounded-lg bg-cyan-500/10 px-2 py-1 text-[10px] font-semibold text-cyan-700">本：{myBooks.find(book=>book.id===item.book_id)?.title || '登録済みの本'}</span>}{item.notebook_id && <span className="rounded-lg bg-violet-500/10 px-2 py-1 text-[10px] font-semibold text-violet-700">ノート：{availableNotebooks.find(notebook=>notebook.id===item.notebook_id)?.name || '登録済みのノート'}</span>}</div>}
+            {(item.book_id || item.notebook_id || item.custom_material_id) && <div className="mt-2 flex flex-wrap gap-2">{item.book_id && <span className="rounded-lg bg-cyan-500/10 px-2 py-1 text-[10px] font-semibold text-cyan-700">本：{myBooks.find(book=>book.id===item.book_id)?.title || '登録済みの本'}</span>}{item.notebook_id && <span className="rounded-lg bg-violet-500/10 px-2 py-1 text-[10px] font-semibold text-violet-700">ノート：{availableNotebooks.find(notebook=>notebook.id===item.notebook_id)?.name || '登録済みのノート'}</span>}{item.custom_material_id && <span className="rounded-lg bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-700">自分専用教材：{privateMaterials.find(material=>material.id===item.custom_material_id)?.title || '登録済みの教材'}</span>}</div>}
             {item.reflection && <p className="mt-2 whitespace-pre-wrap text-xs leading-5">{item.reflection}</p>}
             {item.next_action && <p className={'mt-2 whitespace-pre-wrap text-xs ' + muted}>次：{item.next_action}</p>}
           </article>)}
