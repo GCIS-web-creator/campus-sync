@@ -1,4 +1,3 @@
-import { getCampusSyncBaseUrl } from '../site-url.ts';
 import {
   ST_CHECKLIST,
   ST_DAYS,
@@ -287,8 +286,8 @@ function buildFlightAnswer(): OkinawaCsaiReply {
   };
 }
 
-async function fetchTripForecast(): Promise<ForecastDay[] | null> {
-  const url = new URL('/api/st-mode/weather', getCampusSyncBaseUrl());
+async function fetchTripForecast(baseUrl: string): Promise<ForecastDay[] | null> {
+  const url = new URL('/api/st-mode/weather', baseUrl);
   try {
     const response = await fetch(url, {
       cache: 'no-store',
@@ -333,8 +332,8 @@ function weatherLabel(code: number): string {
   return '天気情報';
 }
 
-async function buildWeatherAnswer(question: string, now: Date): Promise<OkinawaCsaiReply> {
-  const forecast = await fetchTripForecast();
+async function buildWeatherAnswer(question: string, now: Date, baseUrl: string): Promise<OkinawaCsaiReply> {
+  const forecast = await fetchTripForecast(baseUrl);
   if (!forecast?.length) {
     return {
       text: '沖縄の旅行日予報を今は取得できませんでした。最新の気象警報・注意報は気象庁で確認し、当日の活動可否や服装は先生・ガイドの案内を優先してください。\n' + RESOURCE_TEXT,
@@ -595,7 +594,7 @@ function wantsOkinawaMode(question: string): boolean {
   return /沖縄|修学旅行|STモード|那覇|美ら海|ひめゆり|国際通り|研修道場|JAL909|JAL914|南西観光ホテル|ロイヤルビューホテル美ら海|ホテルマハイナ|もとぶ元気村|ニライカナイ/.test(q);
 }
 
-export async function getOkinawaCsaiReply(question: string, now = new Date()): Promise<OkinawaCsaiReply | null> {
+export async function getOkinawaCsaiReply(question: string, now = new Date(), baseUrl = 'https://campus-sync.gcis-webcreator.workers.dev'): Promise<OkinawaCsaiReply | null> {
   if (!wantsOkinawaMode(question)) return null;
   const q = normalize(question);
   if (!q || /沖縄モード|モード起動|沖縄のこと教えて|沖縄で必要|何が必要|できること|案内して|全部教えて/.test(q) && q.length <= 30) {
@@ -606,7 +605,7 @@ export async function getOkinawaCsaiReply(question: string, now = new Date()): P
     return buildEmergencyAnswer();
   }
   if (/天気|気温|雨|降水|風速|服装|上着|傘|台風|予報/.test(q)) {
-    return buildWeatherAnswer(question, now);
+    return buildWeatherAnswer(question, now, baseUrl);
   }
   if (/飛行機|航空|空港|搭乗|jal909|jal914|保安検査|搭乗口|手荷物/.test(q)) {
     if (/バッテリー|充電|モバイル/.test(q)) {
