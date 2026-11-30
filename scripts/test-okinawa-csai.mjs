@@ -3,13 +3,12 @@ import test from 'node:test';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
 // Node 22's native TS loader treats .ts module format differently from Next's
 // bundler. Transpile this small, pure module plus its data dependency to a
 // temporary ESM directory so the tests execute the same source logic.
-const projectRoot = new URL('../', import.meta.url);
 const moduleDir = new URL('../lib/st-mode/', import.meta.url);
 const tempDir = await mkdtemp(join(tmpdir(), 'campus-sync-okinawa-csai-'));
 const transpileFile = async (sourceUrl, outputName, replacements = []) => {
