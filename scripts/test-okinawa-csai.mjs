@@ -13,7 +13,7 @@ const [guide, webhook, itinerary, weatherRoute, stConfig] = await Promise.all([
 ]);
 
 test('CSAI Okinawa mode requires the explicit CSAI prefix and accepts the compact Okinawa command', () => {
-  const triggerLine = webhook.split('\\n').find(line => line.includes('const hasTrigger ='));
+  const triggerLine = webhook.split(String.fromCharCode(10)).find(line => line.includes('const hasTrigger ='));
   assert.ok(triggerLine?.includes('沖縄'));
   assert.ok(triggerLine?.startsWith('    const hasTrigger = /^CSAI'));
   assert.match(webhook, /if \(!hasTrigger\) return;/);
