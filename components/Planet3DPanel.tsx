@@ -656,7 +656,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
           <p className="text-[9px] font-black tracking-[.2em] text-cyan-300">STELLAR SYSTEM</p>
           <p className="mt-1 text-xs font-bold text-white">{spec.name}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5 pointer-events-auto">
-            <button type="button" onClick={()=>{setViewMode('orbit');}} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='orbit'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>惑星視点</button>
+            <button type="button" onClick={()=>{setViewMode('orbit');}} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='orbit'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>星系ビュー</button>
             <button type="button" onClick={()=>{setSelectedCelestial(null);setViewMode('planet-kit');}} className={'rounded-lg px-2 py-1 text-[10px] font-black '+(viewMode==='planet-kit'?'bg-cyan-300 text-slate-950':'bg-cyan-300/15 text-cyan-100')}>360°惑星ビュー</button>
             <button type="button" onClick={()=>{setViewMode('ground');}} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='ground'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>地上視点</button>
             <button type="button" onClick={()=>openSatellites(0)} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='satellites'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>人工衛星</button>
