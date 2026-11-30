@@ -27,7 +27,8 @@
     "predev": "node scripts/prepare-verdia-materials.mjs",
     "test:planet-system": "node --experimental-strip-types --test scripts/test-planet-system-catalog.mjs",
     "test:flashcards": "node --experimental-strip-types --test scripts/test-flashcard-learning.mjs",
-    "test:planet-voyage": "node --experimental-strip-types --test scripts/test-star-system-voyage.mjs"
+    "test:planet-voyage": "node --experimental-strip-types --test scripts/test-star-system-voyage.mjs",
+    "test:okinawa-csai": "node --experimental-strip-types --test scripts/test-okinawa-csai.mjs"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.1",
