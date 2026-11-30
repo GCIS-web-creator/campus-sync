@@ -32,6 +32,8 @@ export type VisitDestination = {
   ownerName: string;
   stage: number;
   planetAssetId: string;
+  /** True only for the clearly labelled, non-account sample NPC destination. */
+  isSampleBot?: boolean;
 };
 
 /** Returns the cleaned planet name, or null when it cannot be used. */
