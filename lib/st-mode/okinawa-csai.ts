@@ -79,7 +79,7 @@ function shortDate(dateKey: string): string {
 }
 
 function getExplicitDate(question: string): string | null {
-  const normalized = question.normalize('NFKC').replace(/[/.]/g, '-');
+  const normalized = question.normalize('NFKC').replaceAll('/', '-').replaceAll('.', '-');
   const match = normalized.match(/(?:2026年|2026-)?(?:12月|12-)(0?[4-7])日?/);
   if (!match) return null;
   const day = Number(match[1]);
