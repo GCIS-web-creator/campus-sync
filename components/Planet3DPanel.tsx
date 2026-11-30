@@ -18,6 +18,7 @@ import { formatSatelliteLength, formatSatelliteRatio, getArtificialSatelliteLeng
 import StageGroundView from '@/components/planet-world/StageGroundView';
 import StarSystemVoyage from '@/components/planet-world/StarSystemVoyage';
 import FreeFlightSimulator from '@/components/planet-world/FreeFlightSimulator';
+import PlanetKitCanvas from '@/components/planet-world/PlanetKitCanvas';
 import { makeAtmosphereShell, makeDeepSky, makeStarCorona, makeStarSurfaceMaterial } from '@/components/planet-world/space-effects';
 
 type Props = {
@@ -184,7 +185,7 @@ function addOrbitAndMoon(scene: THREE.Scene, index: number, seed: number, moonCo
   return { plane, moon, speed: 0.16 / (1 + index * 0.58) * (index % 2 === 0 ? 1 : -1), orbitRadius, moonRadius };
 }
 
-type ViewMode = 'orbit' | 'ground' | 'voyage' | 'free-flight' | 'satellites';
+type ViewMode = 'orbit' | 'ground' | 'voyage' | 'free-flight' | 'satellites' | 'planet-kit';
 
 export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpBalance, onStartStarTravel, visiting = false, arrival }: Props) {
   // Read once on the first render of the orbit view: the planet rushes in after a warp.
@@ -655,7 +656,8 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
           <p className="text-[9px] font-black tracking-[.2em] text-cyan-300">STELLAR SYSTEM</p>
           <p className="mt-1 text-xs font-bold text-white">{spec.name}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5 pointer-events-auto">
-            <button type="button" onClick={()=>{setViewMode('orbit');}} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='orbit'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>惑星視点</button>
+            <button type="button" onClick={()=>{setViewMode('orbit');}} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='orbit'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>星系ビュー</button>
+            <button type="button" onClick={()=>{setSelectedCelestial(null);setViewMode('planet-kit');}} className={'rounded-lg px-2 py-1 text-[10px] font-black '+(viewMode==='planet-kit'?'bg-cyan-300 text-slate-950':'bg-cyan-300/15 text-cyan-100')}>360°惑星ビュー</button>
             <button type="button" onClick={()=>{setViewMode('ground');}} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='ground'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>地上視点</button>
             <button type="button" onClick={()=>openSatellites(0)} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='satellites'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>人工衛星</button>
             <button type="button" onClick={()=>openInfo({ kind: 'planet' })} className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-white">概要・都市</button>
@@ -671,6 +673,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
         </div>
       </div>
       <div ref={mountRef} className="absolute inset-0" aria-label="太陽光源・自然衛星・人工衛星を含む3D惑星表示" />
+      {viewMode==='planet-kit' && <PlanetKitCanvas planetId={spec.id} planetName={spec.name} />}
       {viewMode==='ground' && <StageGroundView planetId={spec.id} planetName={spec.name} atmosphereColor={spec.atmosphereColor} stage={stage} onBack={()=>setViewMode('orbit')}/>}
       {viewMode==='voyage' && onStartStarTravel && <StarSystemVoyage system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} mpBalance={mpBalance} onPurchase={onStartStarTravel} onExit={()=>setViewMode('orbit')}/>}
       {viewMode==='free-flight' && <FreeFlightSimulator system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} onExit={()=>setViewMode('orbit')} />}
