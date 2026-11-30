@@ -17,6 +17,7 @@ alter table public.student_private_study_materials enable row level security;
 
 revoke all on public.student_private_study_materials from anon, authenticated;
 grant select, insert, update, delete on public.student_private_study_materials to authenticated;
+grant select, insert, update, delete on public.student_private_study_materials to service_role;
 
 drop policy if exists student_private_study_materials_owner_all on public.student_private_study_materials;
 create policy student_private_study_materials_owner_all
@@ -53,7 +54,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.validate_student_study_session_private_material_owner() from public, anon;
+revoke all on function public.validate_student_study_session_private_material_owner() from public, anon, authenticated;
 
 drop trigger if exists validate_student_study_session_private_material_owner
   on public.student_study_sessions;
