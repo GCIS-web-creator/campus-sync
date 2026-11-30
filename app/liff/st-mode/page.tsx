@@ -54,6 +54,8 @@ function formatTemperature(value: number | null): string {
 export default function OkinawaStudyTourPage() {
   const [today, setToday] = useState('');
   const [activeTab, setActiveTab] = useState<'home' | 'schedule' | 'weather' | 'prepare' | 'stay'>('home');
+  const [prepareSection, setPrepareSection] = useState<'checklist' | 'flight' | 'baggage'>('checklist');
+  const [staySection, setStaySection] = useState<'hotel' | 'links'>('hotel');
   const [dayKey, setDayKey] = useState(ST_DAYS[0].date);
   const [checklist, setChecklist] = useState<Record<string, boolean>>({});
   const [okinawaWeather, setOkinawaWeather] = useState<OkinawaWeatherBundle | null>(null);
@@ -156,7 +158,7 @@ export default function OkinawaStudyTourPage() {
         <div className="absolute inset-0 bg-gradient-to-r from-[#073e49]/85 via-[#073e49]/45 to-transparent" />
         <div className="relative mx-auto max-w-6xl px-5 pb-10 pt-8 sm:pb-14 sm:pt-12">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-white/35 bg-white/15 px-3 py-1 text-[10px] font-black tracking-[.18em] text-[#fff3dc]">CAMPUSSYNC · ISLAND EDITION</span>
+            <span className="rounded-full border border-white/35 bg-[#eaf3ed] px-3 py-1 text-[10px] font-black tracking-[.18em] text-[#fff3dc]">CAMPUSSYNC · ISLAND EDITION</span>
             <span className={phase === 'active' ? 'rounded-full bg-[#d7f0d6] px-3 py-1 text-xs font-black text-[#235a42]' : 'rounded-full bg-[#ffe4b8] px-3 py-1 text-xs font-black text-[#754d25]'}>{phaseText}</span>
           </div>
           <p className="mt-7 text-xs font-black tracking-[.32em] text-[#ffe0b8]">RYUKYU BLUE · STUDY TOUR 2026</p>
@@ -169,7 +171,7 @@ export default function OkinawaStudyTourPage() {
             </p>
           )}
           {phase === 'active' && <p className="mt-4 inline-flex rounded-full bg-[#d8f1df] px-3 py-1.5 text-xs font-black text-[#235a42]">旅行期間中 · 日程メニューから当日の予定を確認</p>}
-          {phase === 'archive' && <p className="mt-4 inline-flex rounded-full bg-white/15 px-3 py-1.5 text-xs font-bold text-white">旅行アーカイブ · 4日間の記録</p>}
+          {phase === 'archive' && <p className="mt-4 inline-flex rounded-full bg-[#eaf3ed] px-3 py-1.5 text-xs font-bold text-white">旅行アーカイブ · 4日間の記録</p>}
         </div>
         <div className="relative h-3 bg-[repeating-linear-gradient(135deg,#f1c38d_0px,#f1c38d_7px,#c56e60_7px,#c56e60_14px)] opacity-85" />
       </header>
@@ -248,10 +250,10 @@ export default function OkinawaStudyTourPage() {
         )}
 
         {activeTab === 'weather' && (
-          <section className="rounded-3xl border border-sky-200/20 bg-sky-300/10 p-4 shadow-xl sm:p-5">
+          <section className="rounded-3xl border border-[#c2ddd6] bg-[#e8f4f0] p-4 shadow-xl sm:p-5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <p className="text-xs font-bold tracking-[.18em] text-sky-200">OKINAWA WEATHER · DEC 4–7</p>
+                        <p className="text-xs font-bold tracking-[.18em] text-[#17686c]">OKINAWA WEATHER · DEC 4–7</p>
                         <h2 className="mt-1 text-xl font-black">沖縄の4日間の天気</h2>
                         <p className="mt-1 text-xs text-[#536f72]">那覇周辺の予報 · 旅行中も最新情報に更新</p>
                       </div>
@@ -272,7 +274,7 @@ export default function OkinawaStudyTourPage() {
                           const selectedHours = forecast?.hours.filter((hour) => ['06:00', '09:00', '12:00', '15:00', '18:00', '21:00'].includes(hour.time)) ?? [];
                           return (
                             <article key={item.date} className="rounded-2xl border border-[#dce9e1] bg-[#edf7f4] p-3">
-                              <p className="text-xs font-bold text-sky-200">12/{item.date.slice(8, 10)}（{['金','土','日','月'][item.day - 1]}） · DAY {item.day}</p>
+                              <p className="text-xs font-bold text-[#17686c]">12/{item.date.slice(8, 10)}（{['金','土','日','月'][item.day - 1]}） · DAY {item.day}</p>
                               {forecast ? (
                                 <>
                                   <p className="mt-2 text-2xl"><WeatherIcon icon={weatherIconName(forecast.weatherCode)} className="h-14 w-14" /></p>
@@ -290,11 +292,11 @@ export default function OkinawaStudyTourPage() {
                                         <div key={hour.time} className="rounded-md bg-[#f7fbf6] px-1 py-1 text-center">
                                           <p className="text-[10px] text-[#71888a]">{hour.time.slice(0, 2)}時</p>
                                           <p className="text-xs font-bold">{formatTemperature(hour.temperatureC)}</p>
-                                          {hour.precipitationProbability !== null && <p className="text-[9px] text-sky-200">{hour.precipitationProbability}%</p>}
+                                          {hour.precipitationProbability !== null && <p className="text-[9px] text-[#17686c]">{hour.precipitationProbability}%</p>}
                                         </div>
                                       ))}
                                     </div>
-                                  </div></div></details>
+                                  </div></details>
                                 </>
                               ) : (
                                 <p className="mt-3 text-xs leading-5 text-[#8b5d1f]">この日の予報はまだ取得できません。更新後に表示します。</p>
@@ -320,7 +322,7 @@ export default function OkinawaStudyTourPage() {
                     </div>
                     <div className="mt-4 grid grid-cols-4 gap-2">
                       {ST_DAYS.map((item) => (
-                        <button key={item.date} onClick={() => setDayKey(item.date)} className={dayKey === item.date ? 'rounded-xl bg-cyan-300 px-2 py-3 text-left text-slate-950' : 'rounded-xl bg-[#eaf3ed] px-2 py-3 text-left text-white hover:bg-white/15'}>
+                        <button key={item.date} onClick={() => setDayKey(item.date)} className={dayKey === item.date ? 'rounded-xl bg-[#0b7780] px-2 py-3 text-left text-white' : 'rounded-xl bg-[#eaf3ed] px-2 py-3 text-left text-[#47676a] hover:bg-[#dcebe1]'}>
                           <span className="block text-xs font-bold">DAY {item.day}</span>
                           <span className="mt-1 block text-xs font-semibold">{item.date.slice(5).replace('-', '/')}</span>
                         </button>
@@ -414,8 +416,42 @@ export default function OkinawaStudyTourPage() {
         )}
 
         {activeTab === 'prepare' && (
-          <>
-            <section className="rounded-3xl border border-[#dce9e1] bg-[#f7fbf6] p-4 sm:p-5">
+          <div className="space-y-4">
+            <div>
+              <p className="text-[10px] font-black tracking-[.2em] text-[#0b8585]">PREPARATION MENU</p>
+              <h2 className="mt-1 text-xl font-black text-[#17494d]">出発準備</h2>
+              <div role="tablist" aria-label="出発準備の項目" className="mt-3 grid grid-cols-3 gap-2 rounded-2xl border border-[#dce7dc] bg-white p-2 shadow-sm">
+                {[
+                  {key:'checklist' as const,label:'持ち物'},
+                  {key:'flight' as const,label:'航空便'},
+                  {key:'baggage' as const,label:'空港・手荷物'},
+                ].map((item) => (
+                  <button key={item.key} type="button" role="tab" aria-selected={prepareSection === item.key} aria-pressed={prepareSection === item.key} onClick={() => setPrepareSection(item.key)} className={'min-h-11 rounded-xl px-2 py-2 text-xs font-black transition ' + (prepareSection === item.key ? 'bg-[#0b7780] text-white shadow-sm' : 'text-[#47676a] hover:bg-[#e6f0e8]')}>{item.label}</button>
+                ))}
+              </div>
+            </div>
+            {prepareSection === 'checklist' && (<section id="preparation" className="rounded-3xl border border-[#dce9e1] bg-[#f7fbf6] p-4 sm:p-5">
+                      <p className="text-xs font-bold tracking-[.18em] text-[#087e83]">BEFORE DEPARTURE</p>
+                      <h2 className="mt-1 text-xl font-black">出発前の準備・持ち物</h2>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        {ST_PRETRIP_GUIDANCE.map((item) => (
+                          <div key={item.title} className="rounded-2xl bg-[#f7fbf6] p-4">
+                            <h3 className="font-bold text-[#17686c]">{item.title}</h3>
+                            <p className="mt-1 text-sm leading-6 text-[#536f72]">{item.detail}</p>
+                          </div>
+                        ))}
+                      </div>
+                      <h3 className="mt-5 font-black">持ち物チェック</h3>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {ST_CHECKLIST.outbound.map((item) => (
+                          <label key={item} className="flex cursor-pointer items-start gap-3 rounded-xl bg-[#f7fbf6] p-3">
+                            <input type="checkbox" checked={!!checklist[item]} onChange={(event) => setChecklist((state) => ({ ...state, [item]: event.target.checked }))} className="mt-1 accent-cyan-400" />
+                            <span className={checklist[item] ? 'text-[#81918a] line-through' : 'text-[#294d50]'}>{item}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </section>)}
+            {prepareSection === 'flight' && (<section className="rounded-3xl border border-[#dce9e1] bg-[#f7fbf6] p-4 sm:p-5">
                       <p className="text-xs font-bold tracking-[.18em] text-[#087e83]">FLIGHT & AIRPORT</p>
                       <h2 className="mt-1 text-xl font-black">航空便・空港案内</h2>
                       <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -432,40 +468,19 @@ export default function OkinawaStudyTourPage() {
                       </div>
                       <ul className="mt-4 space-y-2">{ST_CHECKLIST.airSafety.map((item) => <li key={item} className="flex gap-2 text-sm leading-6"><span className="text-amber-300">•</span><span>{item}</span></li>)}</ul>
                       <p className="mt-3 text-xs leading-5 text-[#71888a]">上記は学校のしおりP.7に記載された区分です。学校・航空会社から追加案内があればそちらを優先してください。</p>
-                    </section>
-            <section id="preparation" className="rounded-3xl border border-[#dce9e1] bg-[#f7fbf6] p-4 sm:p-5">
-                      <p className="text-xs font-bold tracking-[.18em] text-[#087e83]">BEFORE DEPARTURE</p>
-                      <h2 className="mt-1 text-xl font-black">出発前の準備・持ち物</h2>
-                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        {ST_PRETRIP_GUIDANCE.map((item) => (
-                          <div key={item.title} className="rounded-2xl bg-[#f7fbf6] p-4">
-                            <h3 className="font-bold text-[#17686c]">{item.title}</h3>
-                            <p className="mt-1 text-sm leading-6 text-[#536f72]">{item.detail}</p>
-                          </div>
-                        ))}
-                      </div>
-                      <h3 className="mt-5 font-black">持ち物チェック</h3>
-                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                        {ST_CHECKLIST.outbound.map((item) => (
-                          <label key={item} className="flex cursor-pointer items-start gap-3 rounded-xl bg-[#f7fbf6] p-3">
-                            <input type="checkbox" checked={!!checklist[item]} onChange={(event) => setChecklist((state) => ({ ...state, [item]: event.target.checked }))} className="mt-1 accent-cyan-400" />
-                            <span className={checklist[item] ? 'text-slate-500 line-through' : 'text-slate-100'}>{item}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </section>
-            <section className="rounded-3xl border border-[#edc6bd] bg-white p-4 shadow-sm sm:p-5">
+                    </section>)}
+            {prepareSection === 'baggage' && (<section className="rounded-3xl border border-[#edc6bd] bg-white p-4 shadow-sm sm:p-5">
               <p className="text-xs font-black tracking-[.18em] text-[#b94e58]">AIRPORT & BAGGAGE</p>
               <h2 className="mt-1 text-xl font-black text-[#17494d]">空港・機内と手荷物の確認</h2>
               <p className="mt-1 text-sm text-[#617a78]">詳しい一覧は必要なときに開いて確認できます。</p>
               <details className="mt-3 rounded-2xl bg-[#fff7f1] p-3">
                 <summary className="cursor-pointer font-black text-[#9f3d43]">手荷物・別送荷物に入れられるもの</summary>
-                <div className="mt-3"><section className="rounded-2xl border border-rose-200/30 bg-slate-900/80 p-4 sm:col-span-2">
-                <p className="text-xs font-bold tracking-[.18em] text-rose-200">DAY 1 · AIRPORT BAGGAGE RULES</p>
+                <div className="mt-3"><section className="rounded-2xl border border-[#edc6bd] bg-[#f7fbf6] p-4 sm:col-span-2">
+                <p className="text-xs font-bold tracking-[.18em] text-[#b94e58]">DAY 1 · AIRPORT BAGGAGE RULES</p>
                 <h3 className="mt-1 text-xl font-black">その手荷物、危険物です！</h3>
-                <p className="mt-1 text-xs leading-5 text-slate-300">飛行機に持ち込めないもの・12月2日に発送する荷物へ入れられないものを確認してください。</p>
-                <div className="mt-3 overflow-hidden rounded-xl border border-white/10">
-                  <div className="grid grid-cols-[1fr_64px_64px] bg-white/10 px-3 py-2 text-xs font-bold"><span>品目</span><span className="text-center">手荷物</span><span className="text-center">別送</span></div>
+                <p className="mt-1 text-xs leading-5 text-[#536f72]">飛行機に持ち込めないもの・12月2日に発送する荷物へ入れられないものを確認してください。</p>
+                <div className="mt-3 overflow-hidden rounded-xl border border-[#dce9e1]">
+                  <div className="grid grid-cols-[1fr_64px_64px] bg-[#eaf3ed] px-3 py-2 text-xs font-bold"><span>品目</span><span className="text-center">手荷物</span><span className="text-center">別送</span></div>
                   {[
                     ['モバイルバッテリー', '○', '×'],
                     ['コード付きヘアアイロン', '○', '○'],
@@ -474,7 +489,7 @@ export default function OkinawaStudyTourPage() {
                     ['充電式電気シェーバー', '○', '×'],
                     ['スプレー缶', '×', '×'],
                   ].map(([name, cabin, shipment]) => (
-                    <div key={name} className="grid grid-cols-[1fr_64px_64px] border-t border-white/10 px-3 py-2 text-xs">
+                    <div key={name} className="grid grid-cols-[1fr_64px_64px] border-t border-[#dce9e1] px-3 py-2 text-xs">
                       <span className="font-medium">{name}</span>
                       <span className={cabin === '○' ? 'text-center font-black text-emerald-300' : 'text-center font-black text-rose-300'}>{cabin}</span>
                       <span className={shipment === '○' ? 'text-center font-black text-emerald-300' : 'text-center font-black text-rose-300'}>{shipment}</span>
@@ -482,28 +497,28 @@ export default function OkinawaStudyTourPage() {
                   ))}
                 </div>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  <div className="rounded-xl bg-rose-300/10 p-3">
-                    <p className="font-bold text-rose-100">手荷物に入れられないもの</p>
-                    <p className="mt-1 text-xs leading-5 text-slate-200">はさみ・ナイフ・カッター・製図用コンパス・刃の露出したカミソリ、コードレスヘアアイロン、ヘアスプレー・制汗剤などのスプレー缶、花火。</p>
-                    <p className="mt-2 text-xs leading-5 text-slate-300">T字カミソリ・爪切りは手荷物で可。羽田空港で刃物類の所持確認があります。</p>
+                  <div className="rounded-xl bg-[#fff0ec] p-3">
+                    <p className="font-bold text-[#9f3d43]">手荷物に入れられないもの</p>
+                    <p className="mt-1 text-xs leading-5 text-[#294d50]">はさみ・ナイフ・カッター・製図用コンパス・刃の露出したカミソリ、コードレスヘアアイロン、ヘアスプレー・制汗剤などのスプレー缶、花火。</p>
+                    <p className="mt-2 text-xs leading-5 text-[#536f72]">T字カミソリ・爪切りは手荷物で可。羽田空港で刃物類の所持確認があります。</p>
                   </div>
-                  <div className="rounded-xl bg-amber-200/10 p-3">
-                    <p className="font-bold text-amber-100">別送荷物に入れられないもの</p>
-                    <p className="mt-1 text-xs leading-5 text-slate-200">リチウム電池入り・充電式の製品、花火・クラッカー、ガス入りスプレー缶、揮発性の物。</p>
-                    <p className="mt-2 text-xs leading-5 text-slate-300">混入すると荷物が差し止めとなり、当日手荷物として持っていくことになります。</p>
+                  <div className="rounded-xl bg-[#fff4d8] p-3">
+                    <p className="font-bold text-[#8b5d1f]">別送荷物に入れられないもの</p>
+                    <p className="mt-1 text-xs leading-5 text-[#294d50]">リチウム電池入り・充電式の製品、花火・クラッカー、ガス入りスプレー缶、揮発性の物。</p>
+                    <p className="mt-2 text-xs leading-5 text-[#536f72]">混入すると荷物が差し止めとなり、当日手荷物として持っていくことになります。</p>
                   </div>
                 </div>
-                <div className="mt-3 rounded-xl bg-rose-500/20 p-3">
-                  <p className="font-black text-rose-100">モバイルバッテリーは必ず手荷物へ！</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-100">別送荷物には入れないこと。機内では手元に置き、機内での充電は禁止です。</p>
+                <div className="mt-3 rounded-xl bg-[#fff0ec] p-3">
+                  <p className="font-black text-[#9f3d43]">モバイルバッテリーは必ず手荷物へ！</p>
+                  <p className="mt-1 text-xs leading-5 text-[#294d50]">別送荷物には入れないこと。機内では手元に置き、機内での充電は禁止です。</p>
                 </div>
-                <p className="mt-2 text-[11px] leading-5 text-slate-400">出典：学校配布「58期 沖縄 Study Tour 生徒用しおり」P.7</p>
+                <p className="mt-2 text-[11px] leading-5 text-[#71888a]">出典：学校配布「58期 沖縄 Study Tour 生徒用しおり」P.7</p>
               </section></div>
               </details>
               <details className="mt-3 rounded-2xl bg-[#f1f8f3] p-3">
                 <summary className="cursor-pointer font-black text-[#17686c]">羽田空港・搭乗前の確認</summary>
-                <div className="mt-3"><section className="rounded-2xl border border-cyan-200/20 bg-slate-900/80 p-4 sm:col-span-2">
-                <p className="text-xs font-bold tracking-[.18em] text-cyan-200">DAY 1 · HANEDA AIRPORT GUIDE</p>
+                <div className="mt-3"><section className="rounded-2xl border border-[#c2ddd6] bg-[#f7fbf6] p-4 sm:col-span-2">
+                <p className="text-xs font-bold tracking-[.18em] text-[#147d80]">DAY 1 · HANEDA AIRPORT GUIDE</p>
                 <h3 className="mt-1 text-xl font-black">羽田空港・搭乗前の確認</h3>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {[
@@ -512,31 +527,39 @@ export default function OkinawaStudyTourPage() {
                     ['09:40 JAL909便', '搭乗券に印字された座席に座る。座席交換は禁止。搭乗券のQRコードと座席番号を撮影しておく。'],
                     ['12:40 那覇空港着', '荷物棚の忘れ物を確認し、前の人について移動。勝手にトイレなどへ行かない。'],
                   ].map(([title, detail]) => (
-                    <div key={title} className="rounded-xl bg-white/5 p-3">
-                      <p className="font-bold text-cyan-100">{title}</p>
-                      <p className="mt-1 text-xs leading-5 text-slate-200">{detail}</p>
+                    <div key={title} className="rounded-xl bg-[#f7fbf6] p-3">
+                      <p className="font-bold text-[#17686c]">{title}</p>
+                      <p className="mt-1 text-xs leading-5 text-[#294d50]">{detail}</p>
                     </div>
                   ))}
                 </div>
-                <p className="mt-3 text-xs leading-5 text-amber-100">電車等が遅延しても出発時刻は変わりません。遅れそうな場合はすぐに学校の緊急連絡先へ。携帯電話は機内モードにしてください。</p>
-                <p className="mt-2 text-[11px] leading-5 text-slate-400">出典：学校配布「58期 沖縄 Study Tour 生徒用しおり」P.8・P.12〜13</p>
+                <p className="mt-3 text-xs leading-5 text-[#8b5d1f]">電車等が遅延しても出発時刻は変わりません。遅れそうな場合はすぐに学校の緊急連絡先へ。携帯電話は機内モードにしてください。</p>
+                <p className="mt-2 text-[11px] leading-5 text-[#71888a]">出典：学校配布「58期 沖縄 Study Tour 生徒用しおり」P.8・P.12〜13</p>
               </section></div>
               </details>
-            </section>
-          </>
+            </section>)}
+          </div>
         )}
 
         {activeTab === 'stay' && (
-          <>
-            <section className="rounded-3xl border border-[#dce9e1] bg-[#f7fbf6] p-4 sm:p-5">
+          <div className="space-y-4">
+            <div>
+              <p className="text-[10px] font-black tracking-[.2em] text-[#0b8585]">STAY & MATERIALS</p>
+              <h2 className="mt-1 text-xl font-black text-[#17494d]">ホテル・共有資料</h2>
+              <div role="tablist" aria-label="ホテル・共有資料の項目" className="mt-3 grid grid-cols-2 gap-2 rounded-2xl border border-[#dce7dc] bg-white p-2 shadow-sm">
+                <button type="button" role="tab" aria-selected={staySection === 'hotel'} aria-pressed={staySection === 'hotel'} onClick={() => setStaySection('hotel')} className={'min-h-11 rounded-xl px-3 py-2 text-sm font-black transition ' + (staySection === 'hotel' ? 'bg-[#0b7780] text-white shadow-sm' : 'text-[#47676a] hover:bg-[#e6f0e8]')}>ホテル・行動</button>
+                <button type="button" role="tab" aria-selected={staySection === 'links'} aria-pressed={staySection === 'links'} onClick={() => setStaySection('links')} className={'min-h-11 rounded-xl px-3 py-2 text-sm font-black transition ' + (staySection === 'links' ? 'bg-[#0b7780] text-white shadow-sm' : 'text-[#47676a] hover:bg-[#e6f0e8]')}>リンク集</button>
+              </div>
+            </div>
+            {staySection === 'hotel' && (<section className="rounded-3xl border border-[#dce9e1] bg-[#f7fbf6] p-4 sm:p-5">
                       <p className="text-xs font-bold tracking-[.18em] text-[#087e83]">HOTEL & SAFETY</p>
                       <h2 className="mt-1 text-xl font-black">ホテル・行動の注意</h2>
                       <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                         {ST_HOTEL_RULES.map((rule) => <li key={rule} className="rounded-xl bg-[#f7fbf6] p-3 text-sm leading-6 text-[#294d50]">• {rule}</li>)}
                       </ul>
                       <p className="mt-3 text-sm leading-6 text-[#536f72]">集合は常に5分前を意識してください。体調不良やトラブルは、しおりP.10の本部連絡方法・先生への連絡手順を使ってください。緊急連絡先はこの公開画面には転記していません。</p>
-                    </section>
-            <section className="rounded-3xl border border-[#c2ddd6] bg-[#e5f5ee] p-4 sm:p-5">
+                    </section>)}
+            {staySection === 'links' && (<section className="rounded-3xl border border-[#c2ddd6] bg-[#e5f5ee] p-4 sm:p-5">
                       <p className="text-xs font-bold tracking-[.18em] text-[#147d80]">ST LINKS</p>
                       <h2 className="mt-1 text-xl font-black">沖縄STリンク集</h2>
                       <p className="mt-2 text-sm leading-6 text-[#294d50]">バス座席・体験プログラム名簿・食事リスト・クラス別の動き・毎日の感想フォームなど、確定した資料から順に追加されます。</p>
@@ -545,8 +568,8 @@ export default function OkinawaStudyTourPage() {
                       </ul>
                       <a href={ST_TRIP_LINK_COLLECTION.url} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-12 items-center justify-center rounded-xl bg-cyan-300 px-5 py-3 font-black text-slate-950 transition hover:bg-cyan-200">リンク集を開く ↗</a>
                       <p className="mt-2 text-xs text-[#536f72]">{ST_TRIP_LINK_COLLECTION.note}</p>
-                    </section>
-          </>
+                    </section>)}
+          </div>
         )}
 
         <footer className="space-y-1 border-t border-[#dce7dc] pt-5 text-center text-xs text-[#71888a]">
