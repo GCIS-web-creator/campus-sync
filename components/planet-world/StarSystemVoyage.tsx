@@ -6,7 +6,7 @@ import { applyMoonSurfaceDetail, applyPlanetSurfaceDetail } from '@/components/p
 import { applyCityLights, makeCityLightsTexture } from '@/components/planet-world/city-lights';
 import { getPlanetCivilizationMap } from '@/lib/planet-cities';
 import { getPlanetSurfaceTextureUrl } from '@/lib/planet-world/planet-catalog-v50';
-import { makeExplorationVessel } from '@/components/planet-world/crimson-exploration-vessel';
+import { makeVessel } from '@/components/planet-world/vessel-factory';
 import { makeAtmosphereShell, makeDeepSky, makeStarCorona, makeStarSurfaceMaterial } from '@/components/planet-world/space-effects';
 import type { PlanetSystemSpec, StarClass } from '@/lib/planet-system-catalog';
 import { STAR_PROFILES } from '@/lib/planet-system-catalog';
@@ -542,7 +542,7 @@ export default function StarSystemVoyage({ system, starClass, stage, mpBalance, 
     scene.add(new THREE.HemisphereLight('#b6c9e3', '#18263b', 0.012));
     scene.add(new THREE.AmbientLight('#64758e', 0.01));
 
-    const explorationVessel = makeExplorationVessel(renderer, resources);
+    const explorationVessel = makeVessel(renderer, resources);
     explorationVessel.visible = false;
     scene.add(explorationVessel);
 

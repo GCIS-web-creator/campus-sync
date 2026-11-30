@@ -15,6 +15,7 @@ import { getStarRadiusAtDistance } from '@/lib/planet-apparent-size';
 import { createArtificialSatelliteCelestialDetail, createMoonCelestialDetail, createStarCelestialDetail, type CelestialDetail } from '@/lib/planet-celestial-details';
 import { createSatelliteModels } from '@/components/satellites/models';
 import { formatSatelliteLength, formatSatelliteRatio, getArtificialSatelliteLengthMeters, getArtificialSatelliteOrbitRadius, getArtificialSatelliteOrbitSpeed, getUnlockedArtificialSatelliteCount } from '@/lib/planet-satellite-catalog';
+import ShipSelector from '@/components/planet-world/ShipSelector';
 import StageGroundView from '@/components/planet-world/StageGroundView';
 import StarSystemVoyage from '@/components/planet-world/StarSystemVoyage';
 import FreeFlightSimulator from '@/components/planet-world/FreeFlightSimulator';
@@ -673,6 +674,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
             {!visiting && <button type="button" onClick={()=>{setSelectedCelestial(null);setViewMode('voyage');}} className={'rounded-lg px-2 py-1 text-[10px] font-black '+(viewMode==='voyage'?'bg-cyan-300 text-slate-950':'bg-cyan-300/15 text-cyan-100')}>星系旅行 · 30MP</button>}
             {!visiting && <span className="rounded-lg border border-white/10 bg-slate-950/50 px-2 py-1 text-[9px] font-bold text-cyan-100">所持 {mpBalance.toLocaleString('ja-JP')} MP</span>}
           </div>
+          {viewMode==='orbit' && <ShipSelector />}
         </div>
         <div className="rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2 text-right backdrop-blur-md">
           <p className="text-[10px] font-bold text-amber-200">{starSummary}</p>
