@@ -205,7 +205,7 @@ try {
   // Flight safety and shared links have their own sections now.
   await page.getByRole('tab', { name: /準備/ }).click();
   await page.getByRole('tab', { name: '空港・手荷物' }).click();
-  await page.getByText('羽田空港・搭乗前の確認').click();
+  await page.locator('summary').filter({ hasText: '羽田空港・搭乗前の確認' }).click();
   await page.getByText('08:00 集合', { exact: true }).waitFor({ state: 'visible' });
   await page.getByRole('tab', { name: /ホテル・リンク/ }).click();
   await page.getByRole('tab', { name: 'リンク集' }).click();
