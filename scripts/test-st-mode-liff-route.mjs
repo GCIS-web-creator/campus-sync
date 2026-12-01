@@ -167,7 +167,7 @@ test('OSM raster tiles and pins use the same exact world-pixel transform', () =>
 test('Okinawa reference map uses the shared projection helper and small selectable pins', async () => {
   const map = await readFile(new URL('../components/st-mode/OkinawaItineraryMap.tsx', import.meta.url), 'utf8');
 
-  assert.match(map, /import \{ makeMapBounds, pointOnMap \} from ['"]@\/lib\/st-mode\/okinawa-map-projection['"]/);
+  assert.match(map, /import \{ makeMapBounds, makeOsmTiles, pointOnMap \} from ['"]@\/lib\/st-mode\/okinawa-map-projection['"]/);
   assert.ok(map.includes('makeMapBounds(route.stops, zoomFactor, selectedStopId)'));
   assert.ok(map.includes('makeOsmTiles(bounds)'));
   assert.ok(map.includes('data-map-tile-layer'));
