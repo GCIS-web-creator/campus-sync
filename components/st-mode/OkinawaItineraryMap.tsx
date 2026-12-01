@@ -321,7 +321,7 @@ export default function OkinawaItineraryMap({ today = '' }: { today?: string }) 
         )}
 
         {route.note && <p className="mt-3 rounded-xl bg-[#eef4ec] p-3 text-[11px] leading-5 text-[#58716a]">{route.note}</p>}
-        <p className="mt-3 text-[10px] leading-5 text-[#71888a]">地図：© OpenStreetMap contributors。番号付きピンは施設・エリアの位置確認用で、訪問順や移動ルートを示すものではありません。エリア目安の地点はその旨を表示しています。</p>
+        <p className="mt-3 text-[10px] leading-5 text-[#71888a]">地図：© OpenStreetMap contributors。ピンと背景地図は同じWeb Mercator座標で配置しています。番号付きピンは施設・エリアの位置確認用で、訪問順や移動ルートを示すものではありません。エリア目安の地点はその旨を表示しています。</p>
       </div>
     </section>
   );
