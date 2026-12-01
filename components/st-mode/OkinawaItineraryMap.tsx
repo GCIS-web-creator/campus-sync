@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 type MapStop = {
   id: string;
@@ -164,7 +164,7 @@ function inverseMercatorY(value: number) {
   return (2 * Math.atan(Math.exp(value)) - Math.PI / 2) * 180 / Math.PI;
 }
 
-function makeMapBounds(stops: MapStop[]) {
+function makeMapBounds(stops: MapStop[], zoomFactor = 1) {
   // Project longitude to radians before fitting the map viewport.
   // Keep both axes in Web Mercator radians. Mixing longitude degrees with
   // Mercator Y radians expands the horizontal bounds by about 57x.
@@ -181,6 +181,9 @@ function makeMapBounds(stops: MapStop[]) {
   const targetAspect = 5 / 3;
   if (spanX / spanY < targetAspect) spanX = spanY * targetAspect;
   else spanY = spanX / targetAspect;
+  const safeZoom = Math.max(1, Math.min(3.5, zoomFactor));
+  spanX /= safeZoom;
+  spanY /= safeZoom;
   minX = centerX - spanX / 2;
   maxX = centerX + spanX / 2;
   minY = centerY - spanY / 2;
@@ -203,6 +206,13 @@ export default function OkinawaItineraryMap({ today = '' }: { today?: string }) 
   const [selectedDay, setSelectedDay] = useState(1);
   const [selectedRoutes, setSelectedRoutes] = useState<Record<number, string>>({});
   const [selectedStopId, setSelectedStopId] = useState('');
+  const [zoomFactor, setZoomFactor] = useState(1);
+  const [gestureScale, setGestureScale] = useState(1);
+  const gestureScaleRef = useRef(1);
+  const pinchStartDistance = useRef<number | null>(null);
+  const minZoom = 1;
+  const maxZoom = 3.5;
+  const zoomStep = 1.5;
   useEffect(() => {
     const currentDay = MAP_DAYS.find((item) => item.date.slice(3, 5) === today.slice(8, 10) && today.startsWith('2026-12-'));
     if (currentDay) setSelectedDay(currentDay.day);
@@ -211,12 +221,24 @@ export default function OkinawaItineraryMap({ today = '' }: { today?: string }) 
   const day = MAP_DAYS.find((item) => item.day === selectedDay) ?? MAP_DAYS[0];
   const routeKey = selectedRoutes[day.day] ?? day.defaultRoute;
   const route = day.routes.find((item) => item.key === routeKey) ?? day.routes[0];
-  const bounds = useMemo(() => makeMapBounds(route.stops), [route]);
+  const bounds = useMemo(() => makeMapBounds(route.stops, zoomFactor), [route, zoomFactor]);
   const points = route.stops.map((stop) => pointOnMap(stop, bounds));
   const selectedStop = route.stops.find((stop) => stop.id === selectedStopId) ?? route.stops[0];
   useEffect(() => {
     setSelectedStopId(route.stops[0]?.id ?? '');
+    setZoomFactor(1);
+    setGestureScale(1);
+    gestureScaleRef.current = 1;
+    pinchStartDistance.current = null;
   }, [route]);
+
+  const finishPinchZoom = () => {
+    if (pinchStartDistance.current === null) return;
+    setZoomFactor((current) => Math.max(minZoom, Math.min(maxZoom, Number((current * gestureScaleRef.current).toFixed(2)))));
+    setGestureScale(1);
+    gestureScaleRef.current = 1;
+    pinchStartDistance.current = null;
+  };
   const bbox = [bounds.west, bounds.south, bounds.east, bounds.north].map((value) => value.toFixed(6)).join(',');
   const mapUrl = 'https://www.openstreetmap.org/export/embed.html?bbox=' + encodeURIComponent(bbox) + '&layer=mapnik';
 
@@ -273,54 +295,106 @@ export default function OkinawaItineraryMap({ today = '' }: { today?: string }) 
           </div>
         )}
 
-        <div className="relative mt-3 aspect-[5/3] overflow-hidden rounded-2xl border border-[#cfddd4] bg-[#e5eee7]">
-          <iframe
-            key={day.day + '-' + route.key}
-            title={day.title + 'の地図（OpenStreetMap）'}
-            src={mapUrl}
-            className="absolute inset-0 h-full w-full border-0"
-            loading="eager"
-            referrerPolicy="no-referrer"
-          />
-          <svg viewBox="0 0 1000 600" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-label="訪問地点と順番を示す地図">
-            {points.slice(0, -1).map((point, index) => {
-              const next = points[index + 1];
-              const dashed = route.approximateAfter === index;
-              return (
-                <g key={route.stops[index].id + '-' + route.stops[index + 1].id}>
-                  <line x1={point.x} y1={point.y} x2={next.x} y2={next.y} stroke="#fffdf2" strokeWidth="15" strokeLinecap="round" pointerEvents="none" />
-                  <line x1={point.x} y1={point.y} x2={next.x} y2={next.y} stroke="#e47763" strokeWidth="7" strokeLinecap="round" strokeDasharray={dashed ? '18 16' : undefined} pointerEvents="none" />
-                </g>
-              );
-            })}
-            {points.map((point, index) => {
-              const stop = route.stops[index];
-              const isSelected = selectedStopId === stop.id;
-              return (
-                <g
-                  key={stop.id}
-                  transform={'translate(' + point.x + ' ' + point.y + ')'}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={'地図上の' + (index + 1) + '番目：' + stop.name}
-                  aria-pressed={isSelected}
-                  onClick={() => setSelectedStopId(stop.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      setSelectedStopId(stop.id);
-                    }
-                  }}
-                  style={{ cursor: 'pointer' }}
-                >
-                  <circle r={isSelected ? 30 : 23} fill="#fffdf5" stroke={isSelected ? '#e47763' : '#0b5962'} strokeWidth="5" />
-                  <circle r="17" fill="#0b7780" />
-                  <text textAnchor="middle" dominantBaseline="central" fill="#ffffff" fontSize="19" fontWeight="900" pointerEvents="none">{index + 1}</text>
-                </g>
-              );
-            })}
-          </svg>
-          <div className="pointer-events-none absolute left-2 top-2 rounded-lg bg-[#073f4b]/90 px-2.5 py-1.5 text-[9px] font-black tracking-wider text-white shadow">ROUTE ORDER · {route.stops.length} STOPS</div>
+        <div
+          className="relative mt-3 aspect-[5/3] touch-none overflow-hidden rounded-2xl border border-[#cfddd4] bg-[#e5eee7]"
+          aria-label="地図。2本指でピンチして拡大・縮小できます。"
+          onTouchStart={(event) => {
+            if (event.target instanceof Element && event.target.closest('button')) return;
+            if (event.touches.length >= 2) {
+              const first = event.touches[0];
+              const second = event.touches[1];
+              pinchStartDistance.current = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+              gestureScaleRef.current = 1;
+              setGestureScale(1);
+            }
+          }}
+          onTouchMove={(event) => {
+            if (pinchStartDistance.current === null || event.touches.length < 2) return;
+            const first = event.touches[0];
+            const second = event.touches[1];
+            const distance = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+            const scale = Math.max(minZoom / zoomFactor, Math.min(maxZoom / zoomFactor, distance / pinchStartDistance.current));
+            gestureScaleRef.current = scale;
+            setGestureScale(scale);
+          }}
+          onTouchEnd={(event) => {
+            if (event.touches.length < 2) finishPinchZoom();
+          }}
+          onTouchCancel={finishPinchZoom}
+        >
+          <div
+            className="absolute inset-0"
+            style={{ transform: 'scale(' + gestureScale + ')', transformOrigin: 'center center' }}
+          >
+            <iframe
+              key={day.day + '-' + route.key + '-' + zoomFactor}
+              title={day.title + 'の地図（OpenStreetMap）'}
+              src={mapUrl}
+              className="pointer-events-none absolute inset-0 h-full w-full border-0"
+              loading="eager"
+              referrerPolicy="no-referrer"
+              tabIndex={-1}
+              aria-hidden="true"
+            />
+            <svg viewBox="0 0 1000 600" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" aria-label="訪問地点と順番を示す地図">
+              {points.slice(0, -1).map((point, index) => {
+                const next = points[index + 1];
+                const dashed = route.approximateAfter === index;
+                return (
+                  <g key={route.stops[index].id + '-' + route.stops[index + 1].id}>
+                    <line x1={point.x} y1={point.y} x2={next.x} y2={next.y} stroke="#fffdf2" strokeWidth="15" strokeLinecap="round" pointerEvents="none" />
+                    <line x1={point.x} y1={point.y} x2={next.x} y2={next.y} stroke="#e47763" strokeWidth="7" strokeLinecap="round" strokeDasharray={dashed ? '18 16' : undefined} pointerEvents="none" />
+                  </g>
+                );
+              })}
+            </svg>
+            <div className="pointer-events-none absolute inset-0">
+              {points.map((point, index) => {
+                const stop = route.stops[index];
+                const isSelected = selectedStopId === stop.id;
+                return (
+                  <button
+                    key={stop.id}
+                    type="button"
+                    aria-label={'地図上の' + (index + 1) + '番目：' + stop.name}
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedStopId(stop.id)}
+                    className={'pointer-events-auto absolute z-10 grid h-11 w-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-4 bg-[#fffdf5] shadow-lg transition ' + (isSelected ? 'border-[#e47763] ring-2 ring-[#e47763]/30' : 'border-[#0b5962]')}
+                    style={{ left: (point.x / 10) + '%', top: (point.y / 6) + '%' }}
+                  >
+                    <span className="grid h-7 w-7 place-items-center rounded-full bg-[#0b7780] text-xs font-black text-white">{index + 1}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="pointer-events-none absolute left-2 top-2 z-20 rounded-lg bg-[#073f4b]/90 px-2.5 py-1.5 text-[9px] font-black tracking-wider text-white shadow">ROUTE ORDER · {route.stops.length} STOPS</div>
+          <div className="absolute right-2 top-2 z-30 flex items-center gap-1 rounded-xl border border-white/25 bg-[#073f4b]/95 p-1.5 text-white shadow-lg" role="group" aria-label="地図の拡大縮小">
+            <button
+              type="button"
+              aria-label="地図を縮小"
+              title="縮小"
+              disabled={zoomFactor <= minZoom}
+              onClick={() => setZoomFactor((value) => Math.max(minZoom, Number((value / zoomStep).toFixed(2))))}
+              className="grid h-9 w-9 place-items-center rounded-lg text-xl font-black hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-35"
+            >−</button>
+            <span className="min-w-10 text-center text-[10px] font-black tabular-nums">{Math.round(zoomFactor * 100)}%</span>
+            <button
+              type="button"
+              aria-label="地図を拡大"
+              title="拡大"
+              disabled={zoomFactor >= maxZoom}
+              onClick={() => setZoomFactor((value) => Math.min(maxZoom, Number((value * zoomStep).toFixed(2))))}
+              className="grid h-9 w-9 place-items-center rounded-lg text-xl font-black hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-35"
+            >＋</button>
+            <button
+              type="button"
+              aria-label="地図の拡大率をリセット"
+              title="リセット"
+              onClick={() => setZoomFactor(minZoom)}
+              className="rounded-lg px-2 py-2 text-[10px] font-bold hover:bg-white/15"
+            >リセット</button>
+          </div>
         </div>
 
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
