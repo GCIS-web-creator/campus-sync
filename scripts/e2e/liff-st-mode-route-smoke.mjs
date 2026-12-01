@@ -53,7 +53,7 @@ try {
   await page.waitForFunction((previousUrl) => {
     return document.querySelector('iframe[title*="OpenStreetMap"]')?.getAttribute('src') !== previousUrl;
   }, initialMapUrl);
-  await mapZoomGroup.getByText('150%', { exact: true }).waitFor({ state: 'visible' });
+  await mapZoomGroup.getByText('170%', { exact: true }).waitFor({ state: 'visible' });
   await mapZoomGroup.getByRole('button', { name: '地図を縮小' }).click();
   await mapZoomGroup.getByText('100%', { exact: true }).waitFor({ state: 'visible' });
   for (let step = 0; step < 7; step += 1) {

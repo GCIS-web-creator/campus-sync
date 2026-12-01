@@ -125,27 +125,20 @@ test('Web Mercator bounds keep every marker tied to the same world coordinate th
   }
 });
 
-test('Okinawa route map keeps Web Mercator coordinates consistent and links list cards to in-page pins', async () => {
+test('Okinawa reference map uses the shared projection helper and small selectable pins', async () => {
   const map = await readFile(new URL('../components/st-mode/OkinawaItineraryMap.tsx', import.meta.url), 'utf8');
 
-  assert.ok(map.includes('function mercatorX(longitude: number)'));
-  assert.ok(map.includes('const xs = stops.map((stop) => mercatorX(stop.lon));'));
-  assert.ok(map.includes('mercatorX(stop.lon) - bounds.minX'));
+  assert.match(map, /import \{ makeMapBounds, pointOnMap \} from ['"]@\/lib\/st-mode\/okinawa-map-projection['"]/);
+  assert.ok(map.includes('makeMapBounds(route.stops, zoomFactor, selectedStopId)'));
+  assert.ok(map.includes('pointOnMap(stop, bounds)'));
   assert.ok(map.includes('onClick={() => setSelectedStopId(stop.id)}'));
-  assert.ok(map.includes('aria-pressed={selectedStopId === stop.id}'));
   assert.ok(map.includes('地図上で選択中'));
+  assert.ok(map.includes('h-8 w-8'));
+  assert.ok(map.includes('h-4 w-4'));
   assert.ok(map.includes('地図を拡大'));
   assert.ok(map.includes('地図を縮小'));
-  assert.ok(map.includes('2本指でピンチ'));
-  assert.ok(map.includes('touch-pan-y'));
-  assert.ok(map.includes('onTouchStart={(event) =>'));
-  assert.ok(map.includes('onTouchMove={(event) =>'));
-  assert.ok(map.includes('makeMapBounds(route.stops, zoomFactor, selectedStopId)'));
-  assert.ok(map.includes('pointer-events-none absolute inset-0 h-full w-full'));
-  assert.ok(map.includes('御菓子御殿 恩納店'));
-  assert.ok(map.includes('沖縄美ら海水族館'));
-  assert.ok(map.includes('那覇市内エリア（出発・到着）'));
-  assert.ok(map.includes('本部町周辺エリア（出発・到着）'));
+  assert.ok(map.includes('maxZoom = 40'));
+  assert.ok(!map.includes('points.slice(0, -1)'), 'the public reference map must not draw a movement route');
   assert.ok(!map.includes('南西観光ホテル'));
   assert.ok(!map.includes('ロイヤルビューホテル美ら海'));
   assert.ok(!map.includes('ホテルマハイナ'));
