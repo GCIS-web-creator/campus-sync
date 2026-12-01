@@ -33,9 +33,9 @@ const STOP = {
   himeyuri: { id: 'himeyuri', name: 'ひめゆり平和祈念資料館', lat: 26.0965, lon: 127.69034 },
   peacePark: { id: 'peace-park', name: '平和祈念公園', lat: 26.095601, lon: 127.723727, approximate: true },
   churaumi: { id: 'churaumi', name: '沖縄美ら海水族館', lat: 26.694369, lon: 127.878038 },
-  motobuGenki: { id: 'motobu-genki', name: 'マリンピアザ オキナワ／もとぶ元気村', lat: 26.6588, lon: 127.8912, approximate: true },
+  motobuGenki: { id: 'motobu-genki', name: 'マリンピアザ オキナワ／もとぶ元気村', lat: 26.67724871, lon: 127.88623311, approximate: true },
   okashiOnna: { id: 'okashi-onna', name: '御菓子御殿 恩納店', lat: 26.506178, lon: 127.878268 },
-  trainingCenter: { id: 'training-center', name: '恩納村周辺の研修エリア', lat: 26.46, lon: 127.83, approximate: true },
+  trainingCenter: { id: 'training-center', name: '恩納村周辺の研修エリア', lat: 26.462751, lon: 127.822551, approximate: true },
   kadena: { id: 'kadena', name: '道の駅かでな', lat: 26.36794, lon: 127.77419 },
   kokusai: { id: 'kokusai', name: '国際通り（県庁前側エリア）', lat: 26.214479, lon: 127.682809, approximate: true },
 } satisfies Record<string, MapStop>;
