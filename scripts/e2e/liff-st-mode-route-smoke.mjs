@@ -56,8 +56,18 @@ try {
   await mapZoomGroup.getByText('150%', { exact: true }).waitFor({ state: 'visible' });
   await mapZoomGroup.getByRole('button', { name: '地図を縮小' }).click();
   await mapZoomGroup.getByText('100%', { exact: true }).waitFor({ state: 'visible' });
-  await mapZoomGroup.getByRole('button', { name: '地図を拡大' }).click();
-  await mapZoomGroup.getByText('150%', { exact: true }).waitFor({ state: 'visible' });
+  for (let step = 0; step < 7; step += 1) {
+    await mapZoomGroup.getByRole('button', { name: '地図を拡大' }).click();
+  }
+  await mapZoomGroup.getByText('4000%', { exact: true }).waitFor({ state: 'visible' });
+  assert.equal(await mapZoomGroup.getByRole('button', { name: '地図を拡大' }).isDisabled(), true, 'maximum zoom must be reachable');
+  const maxZoomMapUrl = await mapFrame.getAttribute('src');
+  const initialBbox = initialMapUrl.split('bbox=')[1].split('&')[0].split('%2C').map(Number);
+  const maxBbox = maxZoomMapUrl.split('bbox=')[1].split('&')[0].split('%2C').map(Number);
+  assert.ok((maxBbox[2] - maxBbox[0]) < (initialBbox[2] - initialBbox[0]) / 30, 'maximum zoom should materially narrow the real map viewport');
+  const mapPin = page.getByRole('button', { name: /地図上の1番目/ });
+  const pinBox = await mapPin.boundingBox();
+  assert.ok(pinBox && pinBox.width <= 34 && pinBox.height <= 34, 'map pins should remain visually small');
   await mapZoomGroup.getByRole('button', { name: '地図の拡大率をリセット' }).click();
   await mapZoomGroup.getByText('100%', { exact: true }).waitFor({ state: 'visible' });
 

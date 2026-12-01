@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { ST_MODE_LIFF_URL } from '../lib/st-mode/okinawa-st.ts';
+import { makeMapBounds, mercatorX, mercatorY, pointOnMap } from '../lib/st-mode/okinawa-map-projection.ts';
 
 test('Okinawa ST LIFF deep link has a matching route for both public endpoint bases', async () => {
   const standardRoute = await readFile(new URL('../app/liff/st-mode/page.tsx', import.meta.url), 'utf8');
@@ -63,22 +64,66 @@ test('Okinawa ST home puts the four-day itinerary map before the home overview c
   assert.ok(mapIndex >= 0 && overviewIndex > mapIndex, 'the route map must appear first on the home tab');
 });
 
-test('Okinawa ST itinerary map includes four selectable days, class/course routes, and safe route labels', async () => {
+test('Okinawa ST public map contains only broad reference locations, not class/vehicle movement routes', async () => {
   const map = await readFile(new URL('../components/st-mode/OkinawaItineraryMap.tsx', import.meta.url), 'utf8');
   for (const value of [
     "day: 1", "day: 2", "day: 3", "day: 4",
-    '7組・A班', '8組・B班', '1〜3号車', '4号車', '5〜8号車',
-    '恩納村周辺の研修エリア', '道の駅かでな', '国際通り周辺',
-    'openstreetmap.org/export/embed.html',
-    '実際の道路・バス走行ルートではありません',
-    '班別研修の訪問先・時刻は公開マップには表示していません',
+    'ひめゆり平和祈念資料館', '平和祈念公園', '御菓子御殿 恩納店',
+    '沖縄美ら海水族館', 'マリンピアザ オキナワ／もとぶ元気村',
+    '恩納村周辺の研修エリア', '道の駅かでな', '国際通り',
+    '那覇空港（国内線ターミナル）',
+    'REFERENCE LOCATIONS',
+    '班・号車別の訪問先、移動順、時刻、宿泊場所は掲載していません',
   ]) {
-    assert.ok(map.includes(value), 'itinerary map is missing: ' + value);
+    assert.ok(map.includes(value), 'public reference map is missing: ' + value);
+  }
+  for (const privateRouteLabel of ['7組・A班', '8組・B班', '1〜3号車', '4号車', '5〜8号車']) {
+    assert.ok(!map.includes(privateRouteLabel), 'public map must not expose class or bus-course splits');
   }
   assert.match(map, /aria-label="地図の日付を選択"/);
   assert.match(map, /aria-pressed=\{selectedDay === item.day\}/);
+  assert.ok(!map.includes('ROUTE ORDER'));
 });
 
+test('verified map locations use the expected coordinates or an explicit area-approximation flag', async () => {
+  const map = await readFile(new URL('../components/st-mode/OkinawaItineraryMap.tsx', import.meta.url), 'utf8');
+  for (const expected of [
+    "nahaAirport: { id: 'naha-airport', name: '那覇空港（国内線ターミナル）', lat: 26.206281, lon: 127.650589 }",
+    "himeyuri: { id: 'himeyuri', name: 'ひめゆり平和祈念資料館', lat: 26.0965, lon: 127.69034 }",
+    "churaumi: { id: 'churaumi', name: '沖縄美ら海水族館', lat: 26.694369, lon: 127.878038 }",
+    "okashiOnna: { id: 'okashi-onna', name: '御菓子御殿 恩納店', lat: 26.506178, lon: 127.878268 }",
+    "kadena: { id: 'kadena', name: '道の駅かでな', lat: 26.36794, lon: 127.77419 }",
+    "peacePark: { id: 'peace-park', name: '平和祈念公園', lat: 26.095601, lon: 127.723727, approximate: true }",
+    "motobuGenki: { id: 'motobu-genki', name: 'マリンピアザ オキナワ／もとぶ元気村', lat: 26.6588, lon: 127.8912, approximate: true }",
+    "kokusai: { id: 'kokusai', name: '国際通り（県庁前側エリア）', lat: 26.214479, lon: 127.682809, approximate: true }",
+  ]) {
+    assert.ok(map.includes(expected), 'location coordinate or approximation label changed: ' + expected);
+  }
+});
+
+test('Web Mercator bounds keep every marker tied to the same world coordinate through maximum zoom', () => {
+  const stops = [
+    { id: 'himeyuri', lat: 26.0965, lon: 127.69034 },
+    { id: 'peace-park', lat: 26.095601, lon: 127.723727 },
+  ];
+  const base = makeMapBounds(stops, 1);
+  const zoomed = makeMapBounds(stops, 40, 'himeyuri');
+  const baseSpan = base.maxX - base.minX;
+  const zoomSpan = zoomed.maxX - zoomed.minX;
+  assert.ok(Math.abs(baseSpan / zoomSpan - 40) < 1e-6, 'maximum zoom must narrow the viewport by 40x');
+
+  const focused = pointOnMap(stops[0], zoomed);
+  assert.ok(Math.abs(focused.x - 500) < 1e-6);
+  assert.ok(Math.abs(focused.y - 300) < 1e-6);
+
+  for (const stop of stops) {
+    const point = pointOnMap(stop, zoomed);
+    const recoveredX = zoomed.minX + (point.x / 1000) * (zoomed.maxX - zoomed.minX);
+    const recoveredY = zoomed.maxY - (point.y / 600) * (zoomed.maxY - zoomed.minY);
+    assert.ok(Math.abs(recoveredX - mercatorX(stop.lon)) < 1e-10, stop.id + ' longitude moved during zoom');
+    assert.ok(Math.abs(recoveredY - mercatorY(stop.lat)) < 1e-10, stop.id + ' latitude moved during zoom');
+  }
+});
 
 test('Okinawa route map keeps Web Mercator coordinates consistent and links list cards to in-page pins', async () => {
   const map = await readFile(new URL('../components/st-mode/OkinawaItineraryMap.tsx', import.meta.url), 'utf8');
