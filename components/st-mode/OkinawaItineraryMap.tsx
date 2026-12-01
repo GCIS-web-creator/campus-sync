@@ -165,6 +165,7 @@ function inverseMercatorY(value: number) {
 }
 
 function makeMapBounds(stops: MapStop[]) {
+  // Project longitude to radians before fitting the map viewport.
   // Keep both axes in Web Mercator radians. Mixing longitude degrees with
   // Mercator Y radians expands the horizontal bounds by about 57x.
   const xs = stops.map((stop) => mercatorX(stop.lon));
