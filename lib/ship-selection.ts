@@ -6,6 +6,7 @@ export const SHIPS = [
   { id: 'cerberus', name: 'ケルベロス・オウガレア' },
   { id: 'stella', name: 'コンカラニステラ' },
   { id: 'chryso', name: 'クリソレビル' },
+  { id: 'imperial', name: 'インペリアル級戦艦' },
 ] as const;
 
 export type ShipId = (typeof SHIPS)[number]['id'];

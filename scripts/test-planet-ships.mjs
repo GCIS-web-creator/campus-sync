@@ -5,12 +5,14 @@ import { DEFAULT_SHIP_ID, SHIPS, parseShipId, readSelectedShip, subscribeSelecte
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('four vessels are offered and unknown values fall back to the red explorer', () => {
-  assert.deepEqual(SHIPS.map((ship) => ship.id), ['crimson', 'cerberus', 'stella', 'chryso']);
+test('five vessels are offered and unknown values fall back to the red explorer', () => {
+  assert.deepEqual(SHIPS.map((ship) => ship.id), ['crimson', 'cerberus', 'stella', 'chryso', 'imperial']);
   assert.equal(SHIPS[1].name, 'ケルベロス・オウガレア');
   assert.equal(SHIPS[2].name, 'コンカラニステラ');
   assert.equal(SHIPS[3].name, 'クリソレビル');
+  assert.equal(SHIPS[4].name, 'インペリアル級戦艦');
   assert.equal(parseShipId('cerberus'), 'cerberus');
+  assert.equal(parseShipId('imperial'), 'imperial');
   assert.equal(parseShipId('unknown'), DEFAULT_SHIP_ID);
   assert.equal(parseShipId(null), 'crimson');
 });
@@ -19,8 +21,8 @@ test('the choice holds and notifies even without browser storage', () => {
   assert.equal(readSelectedShip(), 'crimson');
   let calls = 0;
   const stop = subscribeSelectedShip(() => { calls += 1; });
-  writeSelectedShip('cerberus');
-  assert.equal(readSelectedShip(), 'cerberus');
+  writeSelectedShip('imperial');
+  assert.equal(readSelectedShip(), 'imperial');
   stop();
   writeSelectedShip('crimson');
   assert.equal(calls, 1);
@@ -34,4 +36,19 @@ test('free flight, star voyage and warp all build the chosen vessel', () => {
   for (const model of ['cerberus-ogrea', 'conquerani-stella', 'chryso-levir']) {
     assert.match(read(`components/planet-world/${model}-vessel.ts`), /userData\.setThrust/);
   }
+  assert.match(read('components/planet-world/vessel-factory.ts'), /ship === 'imperial'/);
+  assert.match(read('components/planet-world/imperial-battleship-vessel.ts'), /loadImperialBattleshipGLB/);
+});
+
+test('the Imperial GLB is prepared, valid glTF 2.0, and wired to the vessel scale', () => {
+  const source = read('components/planet-world/ImperialBattleshipGLB.tsx');
+  const builder = read('components/planet-world/imperial-battleship-vessel.ts');
+  assert.match(source, /buildShipFromScene/);
+  assert.match(source, /userData\.setThrust/);
+  assert.match(builder, /model\.rotation\.y = Math\.PI/);
+  assert.match(builder, /VOYAGE_SCALE\.spacecraftLength \/ 100/);
+  const glb = readFileSync(new URL('../public/models/imperial-battleship.glb', import.meta.url));
+  assert.equal(glb.toString('ascii', 0, 4), 'glTF');
+  assert.equal(glb.readUInt32LE(4), 2);
+  assert.equal(glb.readUInt32LE(8), glb.length);
 });
