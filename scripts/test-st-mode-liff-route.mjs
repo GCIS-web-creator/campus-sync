@@ -93,7 +93,7 @@ test('verified map locations use the expected coordinates or an explicit area-ap
     "churaumi: { id: 'churaumi', name: '沖縄美ら海水族館', lat: 26.694369, lon: 127.878038 }",
     "okashiOnna: { id: 'okashi-onna', name: '御菓子御殿 恩納店', lat: 26.506178, lon: 127.878268 }",
     "kadena: { id: 'kadena', name: '道の駅かでな', lat: 26.36794, lon: 127.77419 }",
-    "peacePark: { id: 'peace-park', name: '平和祈念公園', lat: 26.095601, lon: 127.723727, approximate: true }",
+    "peacePark: { id: 'peace-park', name: '平和祈念公園', lat: 26.094945361602, lon: 127.72328020643, approximate: true }",
     "motobuGenki: { id: 'motobu-genki', name: 'マリンピアザ オキナワ／もとぶ元気村', lat: 26.67724871, lon: 127.88623311, approximate: true }",
     "trainingCenter: { id: 'training-center', name: '恩納村周辺の研修エリア', lat: 26.462751, lon: 127.822551, approximate: true }",
     "kokusai: { id: 'kokusai', name: '国際通り（県庁前側エリア）', lat: 26.214479, lon: 127.682809, approximate: true }",
@@ -105,7 +105,7 @@ test('verified map locations use the expected coordinates or an explicit area-ap
 test('Web Mercator bounds keep every marker tied to the same world coordinate through maximum zoom', () => {
   const stops = [
     { id: 'himeyuri', lat: 26.0964576, lon: 127.6903934 },
-    { id: 'peace-park', lat: 26.095601, lon: 127.723727 },
+    { id: 'peace-park', lat: 26.094945361602, lon: 127.72328020643 },
   ];
   const base = makeMapBounds(stops, 1);
   const zoomed = makeMapBounds(stops, 40, 'himeyuri');
@@ -129,7 +129,7 @@ test('Web Mercator bounds keep every marker tied to the same world coordinate th
 test('OSM raster tiles and pins use the same exact world-pixel transform', () => {
   const stops = [
     { id: 'himeyuri', lat: 26.0964576, lon: 127.6903934 },
-    { id: 'peace-park', lat: 26.095601, lon: 127.723727 },
+    { id: 'peace-park', lat: 26.094945361602, lon: 127.72328020643 },
   ];
   const bounds = makeMapBounds(stops, 1);
   const layer = makeOsmTiles(bounds);
