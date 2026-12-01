@@ -6,13 +6,13 @@ export const SHIPS = [
   { id: 'cerberus', name: 'ケルベロス・オウガレア' },
   { id: 'stella', name: 'コンカラニステラ' },
   { id: 'chryso', name: 'クリソレビル' },
+  { id: 'imperial', name: 'インペリアル級探査艦' },
 ] as const;
 
 export type ShipId = (typeof SHIPS)[number]['id'];
 export const DEFAULT_SHIP_ID: ShipId = 'crimson';
 const STORAGE_KEY = 'campus-sync:ship';
 const listeners = new Set<() => void>();
-// Also kept in memory, so the choice works when storage is unavailable.
 let chosen: ShipId | null = null;
 
 export function parseShipId(value: unknown): ShipId {
