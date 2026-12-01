@@ -92,6 +92,7 @@ test('Okinawa route map keeps Web Mercator coordinates consistent and links list
   assert.ok(map.includes('地図を拡大'));
   assert.ok(map.includes('地図を縮小'));
   assert.ok(map.includes('2本指でピンチ'));
+  assert.ok(map.includes('touch-pan-y'));
   assert.ok(map.includes('onTouchStart={(event) =>'));
   assert.ok(map.includes('onTouchMove={(event) =>'));
   assert.ok(map.includes('makeMapBounds(route.stops, zoomFactor, selectedStopId)'));
