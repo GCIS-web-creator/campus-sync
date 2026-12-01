@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import OkinawaItineraryMap from '@/components/st-mode/OkinawaItineraryMap';
 import {
   OKINAWA_ST_MODE,
   ST_CHECKLIST,
@@ -325,6 +326,8 @@ export default function OkinawaStudyTourPage() {
       <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 pb-12 sm:py-7">
         {activeTab === 'home' && (
           <>
+            <OkinawaItineraryMap today={today} />
+
             <section className="overflow-hidden rounded-[1.75rem] border border-[#dbe6d9] bg-white shadow-sm">
               <div className="grid gap-0 md:grid-cols-[1.2fr_.8fr]">
                 <div className="p-5 sm:p-7">
