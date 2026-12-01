@@ -297,7 +297,7 @@ export default function OkinawaItineraryMap({ today = '' }: { today?: string }) 
         )}
 
         <div
-          className="relative mt-3 aspect-[5/3] touch-none overflow-hidden rounded-2xl border border-[#cfddd4] bg-[#e5eee7]"
+          className="relative mt-3 aspect-[5/3] touch-pan-y overflow-hidden rounded-2xl border border-[#cfddd4] bg-[#e5eee7]"
           aria-label="地図。2本指でピンチして拡大・縮小できます。"
           onTouchStart={(event) => {
             if (event.target instanceof Element && event.target.closest('button')) return;
