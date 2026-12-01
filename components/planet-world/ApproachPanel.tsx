@@ -46,8 +46,8 @@ export default function ApproachPanel({ air }: { air: AirHud }) {
         </p>
       </div>
       <p className="pointer-events-none absolute bottom-[30%] right-3 z-20 hidden max-w-[210px] rounded-xl border border-white/10 bg-slate-950/65 p-2.5 text-[9px] leading-4 text-slate-300 sm:block sm:right-5">
-        着陸の条件：時速{LANDING_MAX_SPEED_KM_S * 3_600}km以下・降下 {LANDING_MAX_SINK_KM_S * 1_000}m/s以下・滑走路の向きに合わせる。<br />
-        離陸：時速{Math.round(TAKEOFF_SPEED_KM_S * 3_600)}km以上で ↑。滑走路脇の4灯は、白2・赤2が正しい降下角です。
+        着水の条件：時速{LANDING_MAX_SPEED_KM_S * 3_600}km以下・降下 {LANDING_MAX_SINK_KM_S * 1_000}m/s以下・水路の向きに合わせる。<br />
+        離水：時速{Math.round(TAKEOFF_SPEED_KM_S * 3_600)}km以上で ↑。水路脇の4灯は、白2・赤2が正しい降下角です。
       </p>
     </>
   );

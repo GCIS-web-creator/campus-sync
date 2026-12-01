@@ -9,6 +9,7 @@ import { readSelectedShip, type ShipId } from '@/lib/ship-selection';
 const BUILDERS = { crimson: makeExplorationVessel, cerberus: makeCerberusOgrea, stella: makeConqueraniStella, chryso: makeChrysoLevir };
 
 /** Builds the viewer's chosen vessel. Every vessel shares length, heading and setThrust. */
-export function makeVessel(renderer: THREE.WebGLRenderer, resources: Array<{ dispose: () => void }>, ship: ShipId = readSelectedShip()) {
-  return applyShipRealism(renderer, BUILDERS[ship](renderer, resources), ship, resources);
+export function makeVessel(renderer: THREE.WebGLRenderer, resources: Array<{ dispose: () => void }>, ship: ShipId = readSelectedShip(), occlusionTile?: number) {
+  // Ships seen only from a distance can be measured more coarsely to save video memory.
+  return applyShipRealism(renderer, BUILDERS[ship](renderer, resources), ship, resources, occlusionTile);
 }

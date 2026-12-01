@@ -32,7 +32,9 @@ import {
 } from '@/lib/planet-free-flight-physics';
 import { getDirectionPointer } from '@/lib/planet-free-flight-pointer';
 import ApproachPanel, { type AirHud } from '@/components/planet-world/ApproachPanel';
-import { addLandingGear } from '@/components/planet-world/flight-gear';
+import HarborPanel from '@/components/planet-world/HarborPanel';
+import { floatClearance } from '@/components/planet-world/flotation';
+import { makeHarbor, type HarborHud } from '@/components/planet-world/harbor-sequence';
 import { makeSurfaceWorld } from '@/components/planet-world/surface-world';
 import { approachGuidance } from '@/lib/planet-approach-guidance';
 import {
@@ -40,6 +42,7 @@ import {
   approachState,
   enterAtmosphere,
   heightAboveGroundKm,
+  isAtPortal,
   makeAirport,
   noseDirection,
   runwayCoordinates,
@@ -281,6 +284,10 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
   const inspectionRef = useRef({ yaw: 0.6, pitch: 0.35, distance: metersToSceneUnits(2_100) });
   const [air, setAir] = useState<AirHud | null>(null);
   const approachRef = useRef(false);
+  const dockRef = useRef(false);
+  const departRef = useRef(false);
+  const fadeRef = useRef<HTMLDivElement>(null);
+  const [harborHud, setHarborHud] = useState<HarborHud | null>(null);
   const [daytime, setDaytime] = useState(true);
   const daytimeRef = useRef(true);
   const landable = hasSpaceport(system.id, stage);
@@ -469,12 +476,15 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
 
     const capital = civilization.cities[0];
     const airport = hasSpaceport(system.id, stage) && capital ? makeAirport(capital.id, capital.name + '空港', capital.lat, capital.lon) : null;
-    const landing = airport ? addLandingGear(craft, resources) : null;
+    const landing = airport ? { clearance: floatClearance(craft) } : null;
     const surfaceCamera = new THREE.PerspectiveCamera(72, width / height, 0.002, 12_000);
     let world: ReturnType<typeof makeSurfaceWorld> | null = null;
     let flight: FlightState | null = null;
     let bank = 0;
     const flightOrientation = new THREE.Quaternion();
+    // Set while the ship is being taken to, kept in, or brought out of the berths.
+    let harbor: ReturnType<typeof makeHarbor> | null = null;
+    let berthing = false;
     const toVector = (v: { x: number; y: number; z: number }) => new THREE.Vector3(v.x, v.y, v.z);
     const orientationOf = (state: FlightState) => {
       const nose = toVector(noseDirection(state));
@@ -503,7 +513,6 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       craft.quaternion.copy(orientationOf(state));
       chaseOrientation.copy(craft.quaternion);
       craft.scale.setScalar(metersToSceneUnits(CRAFT_LENGTH_METERS) / VOYAGE_SCALE.spacecraftLength);
-      if (landing) landing.gear.visible = false;
       scene.add(craft);
       cruising = true;
       flight = null;
@@ -656,7 +665,6 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       const ship = toVector(flight.position);
       const above = heightAboveGroundKm(airport, flight.position) - landing.clearance;
       craft.quaternion.copy(attitude).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), bank));
-      landing.gear.visible = above < 1.5;
 
       const mode = cameraModeRef.current;
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(flightOrientation);
@@ -687,7 +695,16 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       craft.visible = mode !== 'cockpit';
       craft.position.copy(ship).sub(eye);
       craft.userData.setThrust(flight.failure ? 0.04 : keys.has('o') ? 1 : 0.28);
-      world.update({ camera: eye, day: daytimeRef.current, seconds: elapsed });
+      const afloat = runwayCoordinates(airport, flight.position);
+      world.update({
+        camera: eye, day: daytimeRef.current, seconds: elapsed,
+        ship: {
+          along: afloat.along, across: afloat.across,
+          east: toVector(flight.heading).dot(toVector(airport.east)), north: toVector(flight.heading).dot(toVector(airport.north)),
+          // The surface is disturbed while the ship rides on it or skims just above.
+          wake: flight.failure ? 0 : Math.min(1, flight.speed * 7) * Math.max(0, 1 - above / 0.12),
+        },
+      });
       renderer.render(world.scene, surfaceCamera);
       updatePlanetPointer();
 
@@ -703,7 +720,39 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           grounded: flight.grounded,
           failure: flight.failure,
         });
-        setHud(current => ({ ...current, status: flight?.failure ? '着陸失敗' : flight?.grounded ? '地上走行' : '大気圏飛行' }));
+        setHud(current => ({ ...current, status: flight?.failure ? '着陸失敗' : flight?.grounded ? '水上航行' : '大気圏飛行' }));
+        lastHudTime = now;
+      }
+    };
+
+    const startBerthing = (atPortal: boolean) => {
+      if (!flight || !airport || !landing || !world) return;
+      harbor ??= makeHarbor({
+        renderer, airport, craft, clearance: landing.clearance, surfaceCamera, compact: mount.clientWidth < 700, resources,
+      });
+      harbor.enter(flight, world, atPortal);
+      berthing = true;
+      setAir(null);
+      keysRef.current.clear();
+    };
+    const sailHarbor = (dt: number, now: number) => {
+      if (!harbor || !world) return;
+      const result = harbor.frame(dt, {
+        mode: cameraModeRef.current, inspection: inspectionRef.current, day: daytimeRef.current, seconds: elapsed,
+      });
+      if (fadeRef.current) fadeRef.current.style.opacity = result.fade.toFixed(3);
+      if (pointerRef.current) pointerRef.current.style.visibility = 'hidden';
+      if (result.done) {
+        berthing = false;
+        flight = result.done;
+        bank = 0;
+        flightOrientation.copy(orientationOf(result.done));
+        world.scene.add(craft);
+        setHarborHud(null);
+        lastHudTime = 0;
+      } else if (now - lastHudTime > 120) {
+        setHarborHud(result.hud);
+        setHud(current => ({ ...current, status: result.hud.title }));
         lastHudTime = now;
       }
     };
@@ -719,12 +768,39 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         if (airport && landing) {
           const start = approachState(airport, landing.clearance);
           cruising = false;
+          if (berthing && world) {
+            berthing = false;
+            world.scene.add(craft);
+            setHarborHud(null);
+          }
           if (flight) { flight = start; flightOrientation.copy(orientationOf(start)); bank = 0; }
           else beginFlight(start);
           lastHudTime = 0;
         }
       }
+      if (dockRef.current) {
+        dockRef.current = false;
+        if (!berthing && flight?.grounded && !flight.failure) startBerthing(false);
+      }
+      if (departRef.current) {
+        departRef.current = false;
+        harbor?.depart();
+      }
+      if (berthing) {
+        sailHarbor(dt, now);
+        frame = window.requestAnimationFrame(render);
+        return;
+      }
+      // The cover left from leaving the berths lifts once the ship is outside.
+      if (fadeRef.current && Number(fadeRef.current.style.opacity) > 0) {
+        fadeRef.current.style.opacity = Math.max(0, Number(fadeRef.current.style.opacity) - dt / 0.9).toFixed(3);
+      }
       if (flight) {
+        if (airport && isAtPortal(airport, flight)) {
+          startBerthing(true);
+          frame = window.requestAnimationFrame(render);
+          return;
+        }
         flyInAtmosphere(dt, now);
         frame = window.requestAnimationFrame(render);
         return;
@@ -957,7 +1033,17 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       <div ref={mountRef} className="absolute inset-0" aria-label="小型宇宙艇の自由航行3Dシミュレーター" />
       <div className="pointer-events-none absolute inset-0 z-10" style={{ background: 'radial-gradient(ellipse at center, transparent 45%, rgba(0,4,16,.18) 78%, rgba(0,2,8,.66) 100%)' }} />
 
+      <div ref={fadeRef} aria-hidden="true" className="pointer-events-none absolute inset-0 z-[15] bg-black" style={{ opacity: 0 }} />
+
       {air && <ApproachPanel air={air} />}
+      {harborHud && <HarborPanel hud={harborHud} onDepart={() => { departRef.current = true; }} />}
+      {air && air.grounded && !air.failure && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-[38%] z-30 flex justify-center sm:bottom-auto sm:top-16">
+          <button type="button" data-testid="harbor-enter" onClick={() => { dockRef.current = true; }} className="pointer-events-auto rounded-full border border-cyan-200/60 bg-cyan-900/90 px-5 py-2 text-xs font-black text-cyan-50 shadow-[0_0_16px_rgba(80,220,255,.45)] hover:bg-cyan-800">
+            入港する（地下収容施設へ自動誘導）
+          </button>
+        </div>
+      )}
 
       <div ref={pointerRef} data-testid="planet-pointer" aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 z-[25] h-0 w-0">
         <span ref={pointerRingRef} className="absolute left-0 top-0 h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-amber-300 shadow-[0_0_10px_rgba(252,211,77,.8)]" />
@@ -1001,7 +1087,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
               {air?.failure ? 'やり直す（進入開始位置へ）' : '空港の進入開始位置へ'}
             </button>
           )}
-          {air && (
+          {(air || harborHud?.phase === 'taxi') && (
             <button type="button" aria-pressed={!daytime} onClick={() => { daytimeRef.current = !daytimeRef.current; setDaytime(daytimeRef.current); }} className="rounded-lg border border-white/15 bg-slate-950/80 px-3 py-2 text-[10px] font-bold text-slate-100">
               {daytime ? '夜にする' : '昼にする'}
             </button>
@@ -1009,7 +1095,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         </div>
       </div>
 
-      {!air && <div className="pointer-events-none absolute left-3 top-[25%] z-20 grid grid-cols-2 gap-1.5 sm:left-5 sm:grid-cols-1">
+      {!air && !harborHud && <div className="pointer-events-none absolute left-3 top-[25%] z-20 grid grid-cols-2 gap-1.5 sm:left-5 sm:grid-cols-1">
         <div className="min-w-[108px] rounded-lg border border-cyan-200/15 bg-slate-950/65 p-2 backdrop-blur-md">
           <p className="text-[8px] font-bold tracking-wide text-slate-400">VELOCITY</p>
           <p className="mt-1 font-mono text-sm font-black tabular-nums text-cyan-100" data-testid="free-flight-speed">{formatSpeed(hud.speed)}</p>
@@ -1031,7 +1117,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         )}
       </div>}
 
-      {!air && <div className="pointer-events-none absolute bottom-[22%] right-3 z-20 w-[min(188px,42vw)] rounded-xl border border-cyan-200/15 bg-slate-950/70 p-3 backdrop-blur-md sm:bottom-[21%] sm:right-5">
+      {!air && !harborHud && <div className="pointer-events-none absolute bottom-[22%] right-3 z-20 w-[min(188px,42vw)] rounded-xl border border-cyan-200/15 bg-slate-950/70 p-3 backdrop-blur-md sm:bottom-[21%] sm:right-5">
         <div className="flex items-center justify-between gap-2">
           <p className="text-[8px] font-black tracking-[.16em] text-cyan-200">PROPULSION RESERVE</p>
           <p className="font-mono text-[10px] font-black tabular-nums">{hud.deltaV.toFixed(2)} km/s</p>
@@ -1042,7 +1128,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         <p className="mt-2 text-[8px] text-slate-400">姿勢制御スラスター用 Δv {FREE_FLIGHT_DELTA_V_BUDGET_KM_S} km/s · {FREE_FLIGHT_ENGINE_ACCELERATION_KM_S2 * 1_000} m/s²（亜光速ドライブは消費なし）</p>
       </div>}
 
-      <div className="pointer-events-none absolute bottom-2 left-2 right-2 z-20 flex items-end justify-between gap-2 sm:bottom-4 sm:left-5 sm:right-5">
+      {!harborHud && <div className="pointer-events-none absolute bottom-2 left-2 right-2 z-20 flex items-end justify-between gap-2 sm:bottom-4 sm:left-5 sm:right-5">
         <div className="pointer-events-auto max-w-[min(68%,540px)] rounded-xl border border-white/10 bg-slate-950/78 p-2.5 backdrop-blur-md sm:p-3">
           <p className="text-[8px] font-black tracking-[.15em] text-cyan-200">{air ? 'ATMOSPHERIC FLIGHT CONTROLS' : '6-DOF FLIGHT CONTROLS'}</p>
           <div className="mt-1.5 grid grid-cols-4 gap-1 sm:grid-cols-6">
@@ -1062,7 +1148,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           <ControlButton label="SPACE ブレーキ" keyName=" " keysRef={keysRef} />
           <p className="rounded-lg bg-slate-950/70 px-2 py-1 text-[8px] text-slate-400">PC：キーボード / タッチ：ボタン長押し</p>
         </div>
-      </div>
+      </div>}
 
       <div className="pointer-events-none absolute right-3 top-[34%] z-20 hidden rounded-lg border border-white/10 bg-slate-950/55 px-2 py-1.5 text-[8px] text-slate-400 sm:block">
         1 scene unit = 1,000 km · 速度/距離は実単位
