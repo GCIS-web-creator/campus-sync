@@ -1,0 +1,180 @@
+}
+
+/* ------------------------------------------------------------------ */
+/* Lookdev: 柔らかい環境 + 帯状ライト + ライト + ブルーム                  */
+/* ------------------------------------------------------------------ */
+export function setupLookdev(renderer: THREE.WebGLRenderer, scene: THREE.Scene, intensity?: number, theme: ShipTheme = "gold") {
+  const T = SHIP_THEMES[theme];
+  const gold = T.mode === 1;
+  const env = new THREE.Scene();
+  env.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.MeshBasicMaterial({ color: T.envBase, side: THREE.BackSide })));
+  const strip = (w: number, h: number, color: number, k: number, pos: [number, number, number]) => {
+    const m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, toneMapped: false });
+    m.color.multiplyScalar(k);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+    mesh.position.set(...pos);
+    mesh.lookAt(0, 0, 0);
+    env.add(mesh);
+  };
+  if (gold) {
+    // 金の鏡面プレートが面ごとにギラッと光るよう、コントラストの強い帯状ライトを多めに
+    strip(40, 8, 0xffe9b8, 6, [0, 40, 10]);
+    strip(8, 34, 0xffe2a8, 6, [-40, 5, 10]);
+    strip(8, 34, 0xffe9b8, 5, [40, 5, -15]);
+    strip(30, 6, 0xff9a40, 6, [0, -10, -40]);
+    strip(26, 6, 0xffd080, 5, [30, 25, 30]);
+    strip(10, 10, 0xfff0d0, 7, [-25, 30, -30]);
+    strip(6, 24, 0xffb060, 5, [20, -5, 40]);
+    strip(24, 4, 0xffd890, 5, [-20, -25, 25]);
+  } else {
+    strip(40, 6, 0xffffff, 9, [0, 40, 10]);
+    strip(6, 30, 0xdfeaff, 6, [-40, 5, 10]);
+    strip(6, 30, 0xffffff, 5, [40, 5, -15]);
+    strip(30, 4, 0x8a7dff, 4, [0, -10, -40]);
+    strip(30, 5, 0x6a86b8, 2.5, [0, -35, 20]);
+  }
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(env, gold ? 0.01 : 0.02).texture;
+  scene.environmentIntensity = intensity ?? T.envIntensity;
+  pmrem.dispose();
+  env.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.geometry) m.geometry.dispose();
+    if (m.material) (m.material as THREE.Material).dispose();
+  });
+}
+
+/** 主光 + 補助光 + リムライト */
+export function addShipLights(scene: THREE.Scene, theme: ShipTheme = "gold") {
+  const T = SHIP_THEMES[theme];
+  const gold = T.mode === 1;
+  scene.add(new THREE.HemisphereLight(gold ? 0xffe6bf : 0xdbe8ff, gold ? 0x3a2a14 : 0x6a7a96, gold ? 0.4 : 0.55));
+  const key = new THREE.DirectionalLight(T.keyColor, gold ? 2.2 : 1.7);
+  key.position.set(60, 90, 70);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(gold ? 0xffd9a0 : 0xbfd2ff, gold ? 0.7 : 0.6);
+  fill.position.set(-70, 20, -50);
+  scene.add(fill);
+  const rim = new THREE.DirectionalLight(T.rimColor, gold ? 1.6 : 0.9);
+  rim.position.set(0, -40, -80);
+  scene.add(rim);
+}
+
+/** 背景の星(金: 金と白の星屑) */
+export function addStarfield(scene: THREE.Scene, theme: ShipTheme = "gold", count = 2500) {
+  const gold = SHIP_THEMES[theme].mode === 1;
+  const rnd = mulberry32(5);
+  const pos = new Float32Array(count * 3);
+  const colr = new Float32Array(count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < count; i++) {
+    const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = 700 + rnd() * 200;
+    const k = Math.sqrt(1 - u * u);
+    pos.set([r * k * Math.cos(a), r * u, r * k * Math.sin(a)], i * 3);
+    c.set(gold ? (rnd() < 0.6 ? 0xffd27a : 0xffffff) : (rnd() < 0.6 ? 0xbcd0ff : 0xffffff)).multiplyScalar(0.4 + rnd() * 1.2);
+    colr.set([c.r, c.g, c.b], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.BufferAttribute(colr, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.4, vertexColors: true, sizeAttenuation: false, toneMapped: false }));
+  scene.add(pts);
+  return pts;
+}
+
+export function createComposer(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, w: number, h: number, theme: ShipTheme = "gold") {
+  const T = SHIP_THEMES[theme];
+  const composer = new EffectComposer(renderer);
+  composer.setSize(w, h);
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), T.bloom, 0.5, T.bloomThreshold));
+  composer.addPass(new OutputPass());
+  return composer;
+}
+
+/* ------------------------------------------------------------------ */
+/* Standalone viewer                                                    */
+/* ------------------------------------------------------------------ */
+export default function ImperialExplorerGLBViewer({
+  url = "/models/imperial-explorer.glb",
+  theme = "gold",
+  autoRotate = true,
+  height = 520,
+}: {
+  url?: string;
+  theme?: ShipTheme;
+  autoRotate?: boolean;
+  height?: number | string;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let disposed = false;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = SHIP_THEMES[theme].exposure;
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(SHIP_THEMES[theme].bg);
+    setupLookdev(renderer, scene, undefined, theme);
+    addShipLights(scene, theme);
+    addStarfield(scene, theme);
+
+    const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 2000);
+    camera.position.set(110, 45, 100);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.autoRotate = autoRotate;
+    controls.autoRotateSpeed = 0.6;
+
+    const composer = createComposer(renderer, scene, camera, host.clientWidth || 800, host.clientHeight || 520, theme);
+    let ship: ShipGLB | null = null;
+    loadImperialExplorerGLB(url, 100, theme)
+      .then((s) => {
+        if (disposed) return disposeObject(s);
+        ship = s;
+        scene.add(s);
+      })
+      .catch((e) => console.error("GLB load failed:", e));
+
+    const resize = () => {
+      const w = host.clientWidth || 800;
+      const h = host.clientHeight || 520;
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(host);
+
+    let raf = 0;
+    const clock = new THREE.Clock();
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      ship?.userData.update(clock.getElapsedTime());
+      controls.update();
+      composer.render();
+    };
+    loop();
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      controls.dispose();
+      if (ship) disposeObject(ship);
+      composer.dispose();
+      renderer.dispose();
+      host.removeChild(renderer.domElement);
+    };
+  }, [url, theme, autoRotate]);
+
+  return <div ref={hostRef} style={{ width: "100%", height }} />;
+}

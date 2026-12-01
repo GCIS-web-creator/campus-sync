@@ -1,29 +1,20 @@
-import * as THREE from 'three';
-import { loadImperialBattleshipGLB, disposeObject, type ShipGLB } from '@/components/planet-world/ImperialBattleshipGLB';
+import type * as THREE from 'three';
+import { disposeObject, loadImperialExplorerGLB } from '@/components/planet-world/ImperialExplorationVessel';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
 
 type Resource = { dispose: () => void };
 
-/**
- * Adds the imported Imperial Battleship without making the flight/warp scenes
- * wait for network loading. A lightweight holder is returned synchronously;
- * the GLB is attached as soon as it arrives.
- *
- * The authoring builder points the bow along +Z. CampusSync vessels use -Z,
- * so the loaded model is turned around once, then fitted to the shared 1 km scale.
- */
-export function makeImperialBattleship(resources: Resource[]) {
+export function makeImperialExplorationVessel(_renderer: THREE.WebGLRenderer, resources: Resource[]) {
   const holder = new THREE.Group();
-  holder.name = 'CampusSync Imperial Battleship';
+  holder.name = 'CampusSync Imperial Exploration Vessel';
   let disposed = false;
-  let loaded: ShipGLB | null = null;
+  let loaded: (THREE.Group & { userData: { update: (timeSec: number) => void; setThrust: (intensity: number) => void } }) | null = null;
   let thrust = 1;
 
   holder.userData.setThrust = (intensity: number) => {
     thrust = THREE.MathUtils.clamp(intensity, 0, 1);
     loaded?.userData.setThrust(thrust);
   };
-
   holder.userData.update = (seconds: number) => {
     loaded?.userData.update(seconds);
   };
@@ -39,19 +30,18 @@ export function makeImperialBattleship(resources: Resource[]) {
     },
   });
 
-  void loadImperialBattleshipGLB('/models/imperial-battleship.glb', 100, 'gold')
+  void loadImperialExplorerGLB('/models/imperial-explorer.glb', 100, 'gold')
     .then((model) => {
       if (disposed) {
         disposeObject(model);
         return;
       }
 
+      // The supplied hull's bow points along +Z; CampusSync vessels use -Z.
       model.rotation.y = Math.PI;
       model.scale.setScalar(VOYAGE_SCALE.spacecraftLength / 100);
       model.userData.setThrust(thrust);
 
-      // Keep the liquid-metal reflection and engine flame animations alive in
-      // the existing voyage/free-flight/warp render loops.
       let updateAttached = false;
       model.traverse((object) => {
         if (!updateAttached && object instanceof THREE.Mesh) {
@@ -64,7 +54,7 @@ export function makeImperialBattleship(resources: Resource[]) {
       holder.add(model);
     })
     .catch((error: unknown) => {
-      console.error('Imperial Battleship GLB could not be loaded:', error);
+      console.error('Imperial exploration vessel GLB could not be loaded:', error);
     });
 
   return holder;

@@ -10,7 +10,7 @@ test('five vessels are offered and unknown values fall back to the red explorer'
   assert.equal(SHIPS[1].name, 'ケルベロス・オウガレア');
   assert.equal(SHIPS[2].name, 'コンカラニステラ');
   assert.equal(SHIPS[3].name, 'クリソレビル');
-  assert.equal(SHIPS[4].name, 'インペリアル級戦艦');
+  assert.equal(SHIPS[4].name, 'インペリアル級探査艦');
   assert.equal(parseShipId('cerberus'), 'cerberus');
   assert.equal(parseShipId('imperial'), 'imperial');
   assert.equal(parseShipId('unknown'), DEFAULT_SHIP_ID);
@@ -37,17 +37,26 @@ test('free flight, star voyage and warp all build the chosen vessel', () => {
     assert.match(read(`components/planet-world/${model}-vessel.ts`), /userData\.setThrust/);
   }
   assert.match(read('components/planet-world/vessel-factory.ts'), /ship === 'imperial'/);
-  assert.match(read('components/planet-world/imperial-battleship-vessel.ts'), /loadImperialBattleshipGLB/);
+  assert.match(read('components/planet-world/vessel-factory.ts'), /makeImperialExplorationVessel/);
+  assert.match(read('components/planet-world/imperial-exploration-vessel.ts'), /loadImperialExplorerGLB/);
 });
 
-test('the Imperial GLB is prepared, valid glTF 2.0, and wired to the vessel scale', () => {
-  const source = read('components/planet-world/ImperialBattleshipGLB.tsx');
-  const builder = read('components/planet-world/imperial-battleship-vessel.ts');
-  assert.match(source, /buildShipFromScene/);
-  assert.match(source, /userData\.setThrust/);
+test('the fifth vessel is a non-weapon explorer with scan animation and engine thrust only', () => {
+  const source = read('components/planet-world/ImperialExplorationVessel.tsx');
+  const builder = read('components/planet-world/imperial-exploration-vessel.ts');
+  assert.match(source, /sensorDome/);
+  assert.match(source, /equipmentBay/);
+  assert.match(source, /scannerRings/);
+  assert.match(source, /ship\.userData\.setThrust/);
+  assert.doesNotMatch(source, /missile|rocket|cannon|projectile|warhead|launch cell|中性子砲|ミサイル|ロケット|砲塔/i);
   assert.match(builder, /model\.rotation\.y = Math\.PI/);
   assert.match(builder, /VOYAGE_SCALE\.spacecraftLength \/ 100/);
-  const glb = readFileSync(new URL('../public/models/imperial-battleship.glb', import.meta.url));
+  assert.match(builder, /model\.userData\.setThrust\(thrust\)/);
+});
+
+test('the supplied GLB is a complete glTF 2.0 asset in public/models', () => {
+  const glb = readFileSync(new URL('../public/models/imperial-explorer.glb', import.meta.url));
+  assert.equal(glb.length, 32544);
   assert.equal(glb.toString('ascii', 0, 4), 'glTF');
   assert.equal(glb.readUInt32LE(4), 2);
   assert.equal(glb.readUInt32LE(8), glb.length);
