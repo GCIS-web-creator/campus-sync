@@ -500,6 +500,8 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         airport, surfaceUrl: getPlanetSurfaceTextureUrl(system.id), atmosphereColor: system.atmosphereColor,
         planetNumber: numericPlanetId, stage, compact: mount.clientWidth < 700, resources,
       });
+      // The orbit view and the surface view are two renderings of one descent: dip through black between them.
+      if (fadeRef.current) fadeRef.current.style.opacity = '0.85';
       flight = state;
       bank = 0;
       flightOrientation.copy(orientationOf(state));
@@ -512,6 +514,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       motion = { ...motion, positionKm: state.position, velocityKmS: { x: nose.x * speed, y: nose.y * speed, z: nose.z * speed } };
       craft.quaternion.copy(orientationOf(state));
       chaseOrientation.copy(craft.quaternion);
+      if (fadeRef.current) fadeRef.current.style.opacity = '0.85';
       craft.scale.setScalar(metersToSceneUnits(CRAFT_LENGTH_METERS) / VOYAGE_SCALE.spacecraftLength);
       scene.add(craft);
       cruising = true;
@@ -762,6 +765,9 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       const dt = Math.max(0, Math.min(0.05, (now - lastFrameTime) / 1000));
       lastFrameTime = now;
       elapsed += dt;
+      if (!berthing && fadeRef.current && Number(fadeRef.current.style.opacity) > 0) {
+        fadeRef.current.style.opacity = Math.max(0, Number(fadeRef.current.style.opacity) - dt / 0.9).toFixed(3);
+      }
 
       if (approachRef.current) {
         approachRef.current = false;
@@ -790,10 +796,6 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         sailHarbor(dt, now);
         frame = window.requestAnimationFrame(render);
         return;
-      }
-      // The cover left from leaving the berths lifts once the ship is outside.
-      if (fadeRef.current && Number(fadeRef.current.style.opacity) > 0) {
-        fadeRef.current.style.opacity = Math.max(0, Number(fadeRef.current.style.opacity) - dt / 0.9).toFixed(3);
       }
       if (flight) {
         if (airport && isAtPortal(airport, flight)) {
@@ -1137,7 +1139,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
             ))}
           </div>
           <p className="mt-1.5 text-[8px] leading-4 text-slate-400">{air
-              ? '↑↓：機首の上げ下げ · ←→：旋回（地上では向き変え） · O：加速 / L：減速 · Space：ブレーキ · 上昇して高度160kmを超えると宇宙へ'
+              ? '↑↓：機首の上げ下げ · ←→：旋回（地上では向き変え） · O：加速 / L：減速 · Space：ブレーキ · 上昇して高度1,300kmを超えると宇宙へ'
               : '矢印：機首の向き · O：加速 / L：減速（最大0.9c） · Space：ブレーキ · W/A/S/D/R/Fで慣性飛行に戻る · 360°観察中はドラッグで回転・ホイールでズーム'}</p>
         </div>
         <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1">
