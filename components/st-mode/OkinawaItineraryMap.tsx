@@ -7,7 +7,6 @@ type MapStop = {
   name: string;
   lat: number;
   lon: number;
-  time?: string;
   approximate?: boolean;
 };
 type MapRoute = {
@@ -28,16 +27,15 @@ type MapDay = {
 };
 
 const STOP = {
-  nahaAirport: { id: 'naha-airport', name: '那覇空港', lat: 26.206667, lon: 127.650592, time: '12:40着' },
+  nahaAirport: { id: 'naha-airport', name: '那覇空港', lat: 26.206667, lon: 127.650592 },
   himeyuri: { id: 'himeyuri', name: 'ひめゆり平和祈念資料館', lat: 26.096569, lon: 127.690244 },
   peacePark: { id: 'peace-park', name: '平和祈念公園', lat: 26.094945, lon: 127.723280 },
-  nanseiHotel: { id: 'nansei-hotel', name: '南西観光ホテル', lat: 26.2173755, lon: 127.6920965 },
+  nahaArea: { id: 'naha-area', name: '那覇市内エリア（出発・到着）', lat: 26.21, lon: 127.68, approximate: true },
   churaumi: { id: 'churaumi', name: '沖縄美ら海水族館', lat: 26.6945, lon: 127.8781 },
   motobuGenki: { id: 'motobu-genki', name: 'マリンピアザ オキナワ／もとぶ元気村', lat: 26.6588, lon: 127.8912 },
   okashiOnna: { id: 'okashi-onna', name: '御菓子御殿 恩納店', lat: 26.506178, lon: 127.878268 },
-  royalView: { id: 'royal-view', name: 'ロイヤルビューホテル美ら海', lat: 26.695227, lon: 127.879184 },
-  trainingCenter: { id: 'training-center', name: '沖縄研修道場（恩納村・谷茶）', lat: 26.464243, lon: 127.830718, approximate: true },
-  mahaina: { id: 'mahaina', name: 'ホテルマハイナ ウェルネスリゾート', lat: 26.682924, lon: 127.882345 },
+  motobuArea: { id: 'motobu-area', name: '本部町周辺エリア（出発・到着）', lat: 26.65, lon: 127.89, approximate: true },
+  trainingCenter: { id: 'training-center', name: '恩納村周辺の研修エリア', lat: 26.46, lon: 127.83, approximate: true },
   kadena: { id: 'kadena', name: '道の駅かでな', lat: 26.368192, lon: 127.774048 },
   kokusai: { id: 'kokusai', name: '国際通り周辺', lat: 26.214053, lon: 127.680977 },
 } satisfies Record<string, MapStop>;
@@ -47,27 +45,27 @@ const MAP_DAYS: MapDay[] = [
     day: 1,
     date: '12/04（金）',
     title: '平和学習・那覇へ',
-    summary: '那覇空港から南部の平和学習施設を訪れ、那覇市内のホテルへ。',
+    summary: '那覇空港から南部の平和学習施設を訪れ、那覇市内エリアへ。',
     defaultRoute: '7',
     routes: [
       {
         key: '7',
         label: '7組・A班',
         stops: [
-          { ...STOP.nahaAirport, time: '12:40' },
-          { ...STOP.himeyuri, time: '14:00〜15:10' },
-          { ...STOP.peacePark, time: '15:20〜16:30' },
-          { ...STOP.nanseiHotel, time: '17:30着' },
+          { ...STOP.nahaAirport },
+          { ...STOP.himeyuri },
+          { ...STOP.peacePark },
+          { ...STOP.nahaArea },
         ],
       },
       {
         key: '8',
         label: '8組・B班',
         stops: [
-          { ...STOP.nahaAirport, time: '12:40' },
-          { ...STOP.peacePark, time: '14:10〜15:20' },
-          { ...STOP.himeyuri, time: '15:30〜16:40' },
-          { ...STOP.nanseiHotel, time: '17:40着' },
+          { ...STOP.nahaAirport },
+          { ...STOP.peacePark },
+          { ...STOP.himeyuri },
+          { ...STOP.nahaArea },
         ],
       },
     ],
@@ -83,10 +81,10 @@ const MAP_DAYS: MapDay[] = [
         key: '1-3',
         label: '1〜3号車',
         stops: [
-          { ...STOP.nanseiHotel, time: '08:00発' },
-          { ...STOP.churaumi, time: '09:45〜12:45' },
-          { ...STOP.motobuGenki, time: '12:55昼食／13:45体験' },
-          { ...STOP.royalView, time: '17:20頃着' },
+          { ...STOP.nahaArea },
+          { ...STOP.churaumi },
+          { ...STOP.motobuGenki },
+          { ...STOP.motobuArea },
         ],
         note: 'マリンピアザ オキナワともとぶ元気村は同じ住所の施設群として1つのピンにまとめています。',
       },
@@ -94,9 +92,9 @@ const MAP_DAYS: MapDay[] = [
         key: '4',
         label: '4号車',
         stops: [
-          { ...STOP.nanseiHotel, time: '08:20発' },
-          { ...STOP.churaumi, time: '14:25〜17:25' },
-          { ...STOP.royalView, time: '17:30着' },
+          { ...STOP.nahaArea },
+          { ...STOP.churaumi },
+          { ...STOP.motobuArea },
         ],
         unlocated: ['清流リバートレッキング', '御菓子御殿 名護店'],
         note: '体験地と昼食地は、工程資料だけでは地図上の正確な地点を確定できないためピンを置いていません。',
@@ -105,10 +103,10 @@ const MAP_DAYS: MapDay[] = [
         key: '5-8',
         label: '5〜8号車',
         stops: [
-          { ...STOP.nanseiHotel, time: '08:20発' },
-          { ...STOP.okashiOnna, time: '12:10〜13:20昼食' },
-          { ...STOP.churaumi, time: '14:20〜17:20' },
-          { ...STOP.royalView, time: '17:25着' },
+          { ...STOP.nahaArea },
+          { ...STOP.okashiOnna },
+          { ...STOP.churaumi },
+          { ...STOP.motobuArea },
         ],
         unlocated: ['ニライカナイ体験学習'],
         note: 'ニライカナイ体験学習の開催地点は資料上で特定できないため、推測したピンは置いていません。',
@@ -118,20 +116,18 @@ const MAP_DAYS: MapDay[] = [
   {
     day: 3,
     date: '12/06（日）',
-    title: '沖縄研修道場・タクシー班別研修',
-    summary: 'ホテルから沖縄研修道場へ。その後の班別研修は提出済みの班別行程表に従います。',
+    title: '研修・班別学習',
+    summary: '本部町周辺エリアから恩納村周辺の研修エリアへ。班別研修の詳細な訪問先はこの公開マップには表示しません。',
     defaultRoute: 'shared',
     routes: [
       {
         key: 'shared',
         label: '共通行程',
         stops: [
-          { ...STOP.royalView, time: '08:00／08:15発' },
-          { ...STOP.trainingCenter, time: '09:15／09:30着', approximate: true },
-          { ...STOP.mahaina, time: '17:30着' },
+          { ...STOP.motobuArea },
+          { ...STOP.trainingCenter, approximate: true },
         ],
-        approximateAfter: 1,
-        note: '沖縄研修道場のピンは恩納村・谷茶の住所エリアを示す目安です。12:30〜17:00のタクシー班別研修は個人・班ごとに異なるため、経路や訪問先を表示しません。点線はその区間の道路ルートではなく、次の共通集合先を示す案内線です。',
+        note: '研修エリアの位置は恩納村周辺の目安です。班別研修の訪問先・時刻は公開マップには表示していません。',
       },
     ],
   },
@@ -146,15 +142,19 @@ const MAP_DAYS: MapDay[] = [
         key: 'shared',
         label: '共通行程',
         stops: [
-          { ...STOP.mahaina, time: '08:30／09:00発' },
-          { ...STOP.kadena, time: '09:55〜10:50' },
-          { ...STOP.kokusai, time: '11:10／11:40着' },
-          { ...STOP.nahaAirport, time: '14:20集合' },
+          { ...STOP.motobuArea },
+          { ...STOP.kadena },
+          { ...STOP.kokusai },
+          { ...STOP.nahaAirport },
         ],
       },
     ],
   },
 ];
+
+function mercatorX(longitude: number) {
+  return longitude * Math.PI / 180;
+}
 
 function mercatorY(latitude: number) {
   const radians = Math.max(-85.05112878, Math.min(85.05112878, latitude)) * Math.PI / 180;
@@ -165,7 +165,9 @@ function inverseMercatorY(value: number) {
 }
 
 function makeMapBounds(stops: MapStop[]) {
-  const xs = stops.map((stop) => stop.lon);
+  // Keep both axes in Web Mercator radians. Mixing longitude degrees with
+  // Mercator Y radians expands the horizontal bounds by about 57x.
+  const xs = stops.map((stop) => mercatorX(stop.lon));
   const ys = stops.map((stop) => mercatorY(stop.lat));
   let minX = Math.min(...xs);
   let maxX = Math.max(...xs);
@@ -184,14 +186,14 @@ function makeMapBounds(stops: MapStop[]) {
   maxY = centerY + spanY / 2;
   return {
     minX, maxX, minY, maxY,
-    west: minX, east: maxX,
+    west: minX * 180 / Math.PI, east: maxX * 180 / Math.PI,
     south: inverseMercatorY(minY), north: inverseMercatorY(maxY),
   };
 }
 
 function pointOnMap(stop: MapStop, bounds: ReturnType<typeof makeMapBounds>) {
   return {
-    x: ((stop.lon - bounds.minX) / (bounds.maxX - bounds.minX)) * 1000,
+    x: ((mercatorX(stop.lon) - bounds.minX) / (bounds.maxX - bounds.minX)) * 1000,
     y: ((bounds.maxY - mercatorY(stop.lat)) / (bounds.maxY - bounds.minY)) * 600,
   };
 }
@@ -199,6 +201,7 @@ function pointOnMap(stop: MapStop, bounds: ReturnType<typeof makeMapBounds>) {
 export default function OkinawaItineraryMap({ today = '' }: { today?: string }) {
   const [selectedDay, setSelectedDay] = useState(1);
   const [selectedRoutes, setSelectedRoutes] = useState<Record<number, string>>({});
+  const [selectedStopId, setSelectedStopId] = useState('');
   useEffect(() => {
     const currentDay = MAP_DAYS.find((item) => item.date.slice(3, 5) === today.slice(8, 10) && today.startsWith('2026-12-'));
     if (currentDay) setSelectedDay(currentDay.day);
@@ -209,6 +212,10 @@ export default function OkinawaItineraryMap({ today = '' }: { today?: string }) 
   const route = day.routes.find((item) => item.key === routeKey) ?? day.routes[0];
   const bounds = useMemo(() => makeMapBounds(route.stops), [route]);
   const points = route.stops.map((stop) => pointOnMap(stop, bounds));
+  const selectedStop = route.stops.find((stop) => stop.id === selectedStopId) ?? route.stops[0];
+  useEffect(() => {
+    setSelectedStopId(route.stops[0]?.id ?? '');
+  }, [route]);
   const bbox = [bounds.west, bounds.south, bounds.east, bounds.north].map((value) => value.toFixed(6)).join(',');
   const mapUrl = 'https://www.openstreetmap.org/export/embed.html?bbox=' + encodeURIComponent(bbox) + '&layer=mapnik';
 
@@ -240,6 +247,7 @@ export default function OkinawaItineraryMap({ today = '' }: { today?: string }) 
       </div>
 
       <div className="p-3 sm:p-5">
+        <p className="mb-2 rounded-xl bg-[#f3f6ee] px-3 py-2 text-[10px] leading-5 text-[#617a78]">公開用マップでは、宿泊施設の正確な場所と細かな時刻を表示せず、周辺エリアとして案内しています。</p>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h3 className="text-lg font-black text-[#17494d]">{day.title}</h3>
@@ -273,47 +281,72 @@ export default function OkinawaItineraryMap({ today = '' }: { today?: string }) 
             loading="eager"
             referrerPolicy="no-referrer"
           />
-          <svg viewBox="0 0 1000 600" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+          <svg viewBox="0 0 1000 600" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-label="訪問地点と順番を示す地図">
             {points.slice(0, -1).map((point, index) => {
               const next = points[index + 1];
               const dashed = route.approximateAfter === index;
               return (
                 <g key={route.stops[index].id + '-' + route.stops[index + 1].id}>
-                  <line x1={point.x} y1={point.y} x2={next.x} y2={next.y} stroke="#fffdf2" strokeWidth="15" strokeLinecap="round" />
-                  <line x1={point.x} y1={point.y} x2={next.x} y2={next.y} stroke="#e47763" strokeWidth="7" strokeLinecap="round" strokeDasharray={dashed ? '18 16' : undefined} />
+                  <line x1={point.x} y1={point.y} x2={next.x} y2={next.y} stroke="#fffdf2" strokeWidth="15" strokeLinecap="round" pointerEvents="none" />
+                  <line x1={point.x} y1={point.y} x2={next.x} y2={next.y} stroke="#e47763" strokeWidth="7" strokeLinecap="round" strokeDasharray={dashed ? '18 16' : undefined} pointerEvents="none" />
                 </g>
               );
             })}
-            {points.map((point, index) => (
-              <g key={route.stops[index].id} transform={'translate(' + point.x + ' ' + point.y + ')'}>
-                <circle r="23" fill="#fffdf5" stroke="#0b5962" strokeWidth="5" />
-                <circle r="17" fill="#0b7780" />
-                <text textAnchor="middle" dominantBaseline="central" fill="#ffffff" fontSize="19" fontWeight="900">{index + 1}</text>
-              </g>
-            ))}
+            {points.map((point, index) => {
+              const stop = route.stops[index];
+              const isSelected = selectedStopId === stop.id;
+              return (
+                <g
+                  key={stop.id}
+                  transform={'translate(' + point.x + ' ' + point.y + ')'}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={'地図上の' + (index + 1) + '番目：' + stop.name}
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedStopId(stop.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setSelectedStopId(stop.id);
+                    }
+                  }}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <circle r={isSelected ? 30 : 23} fill="#fffdf5" stroke={isSelected ? '#e47763' : '#0b5962'} strokeWidth="5" />
+                  <circle r="17" fill="#0b7780" />
+                  <text textAnchor="middle" dominantBaseline="central" fill="#ffffff" fontSize="19" fontWeight="900" pointerEvents="none">{index + 1}</text>
+                </g>
+              );
+            })}
           </svg>
           <div className="pointer-events-none absolute left-2 top-2 rounded-lg bg-[#073f4b]/90 px-2.5 py-1.5 text-[9px] font-black tracking-wider text-white shadow">ROUTE ORDER · {route.stops.length} STOPS</div>
         </div>
 
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {route.stops.map((stop, index) => (
-            <a
+            <button
               key={stop.id}
-              href={'https://www.openstreetmap.org/?mlat=' + stop.lat + '&mlon=' + stop.lon + '#map=15/' + stop.lat + '/' + stop.lon}
-              target="_blank"
-              rel="noreferrer"
-              className="flex min-w-0 items-center gap-3 rounded-xl border border-[#e0e9e1] bg-[#f7faf4] p-3 transition hover:border-[#8dbcb0] hover:bg-[#edf5ef]"
+              type="button"
+              aria-pressed={selectedStopId === stop.id}
+              onClick={() => setSelectedStopId(stop.id)}
+              className={'flex min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition ' + (selectedStopId === stop.id ? 'border-[#0b7780] bg-[#eaf4ed] ring-2 ring-[#0b7780]/20' : 'border-[#e0e9e1] bg-[#f7faf4] hover:border-[#8dbcb0] hover:bg-[#edf5ef]')}
             >
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#0b7780] text-sm font-black text-white">{index + 1}</span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-black leading-5 text-[#17494d]">{stop.name}</span>
-                <span className="mt-0.5 block text-[10px] font-semibold text-[#6d8580]">{stop.time ?? '訪問予定'}</span>
-                {stop.approximate && <span className="mt-1 inline-block rounded-full bg-[#fff0d4] px-2 py-0.5 text-[9px] font-bold text-[#8b5d1f]">位置はエリア目安</span>}
+                <span className="mt-1 inline-block rounded-full bg-[#fff0d4] px-2 py-0.5 text-[9px] font-bold text-[#8b5d1f]">{stop.approximate ? '位置はエリア目安' : '地図上の訪問地点'}</span>
               </span>
-              <span className="shrink-0 text-xs font-black text-[#0b7780]">地図 ↗</span>
-            </a>
+              <span className="shrink-0 text-xs font-black text-[#0b7780]">{selectedStopId === stop.id ? '選択中' : '地図で見る'}</span>
+            </button>
           ))}
         </div>
+
+        {selectedStop && (
+          <div className="mt-3 rounded-xl border border-[#b9d8cc] bg-[#eef7f0] p-3" aria-live="polite">
+            <p className="text-xs font-black text-[#17494d]">地図上で選択中：{selectedStop.name}</p>
+            <p className="mt-1 text-[11px] leading-5 text-[#58716a]">{selectedStop.approximate ? 'ピンは周辺エリアの目安です。正確な施設・宿泊場所を示すものではありません。' : '番号付きのピンが地図上の訪問地点です。'}</p>
+          </div>
+        )}
 
         {route.unlocated && route.unlocated.length > 0 && (
           <div className="mt-3 rounded-xl border border-dashed border-[#d5c49d] bg-[#fff8e8] p-3">
