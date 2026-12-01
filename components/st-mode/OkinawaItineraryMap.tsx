@@ -35,7 +35,7 @@ const STOP = {
   motobuGenki: { id: 'motobu-genki', name: 'マリンピアザ オキナワ／もとぶ元気村', lat: 26.6588, lon: 127.8912 },
   okashiOnna: { id: 'okashi-onna', name: '御菓子御殿 恩納店', lat: 26.506178, lon: 127.878268 },
   motobuArea: { id: 'motobu-area', name: '本部町周辺エリア（出発・到着）', lat: 26.6594, lon: 127.8912, approximate: true },
-  trainingCenter: { id: 'training-center', name: '沖縄研修道場（恩納村・谷茶）', lat: 26.464243, lon: 127.830718, approximate: true },
+  trainingCenter: { id: 'training-center', name: '恩納村周辺の研修エリア', lat: 26.464243, lon: 127.830718, approximate: true },
   kadena: { id: 'kadena', name: '道の駅かでな', lat: 26.368192, lon: 127.774048 },
   kokusai: { id: 'kokusai', name: '国際通り周辺', lat: 26.214053, lon: 127.680977 },
 } satisfies Record<string, MapStop>;
@@ -116,7 +116,7 @@ const MAP_DAYS: MapDay[] = [
   {
     day: 3,
     date: '12/06（日）',
-    title: '沖縄研修道場・タクシー班別研修',
+    title: '研修・班別学習',
     summary: '本部町周辺エリアから恩納村周辺の研修エリアへ。班別研修の詳細な訪問先はこの公開マップには表示しません。',
     defaultRoute: 'shared',
     routes: [
