@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { ST_MODE_LIFF_URL } from '../lib/st-mode/okinawa-st.ts';
-import { makeMapBounds, mercatorX, mercatorY, pointOnMap } from '../lib/st-mode/okinawa-map-projection.ts';
+import { makeMapBounds, makeOsmTiles, mercatorX, mercatorY, pointOnMap } from '../lib/st-mode/okinawa-map-projection.ts';
 
 test('Okinawa ST LIFF deep link has a matching route for both public endpoint bases', async () => {
   const standardRoute = await readFile(new URL('../app/liff/st-mode/page.tsx', import.meta.url), 'utf8');
@@ -89,7 +89,7 @@ test('verified map locations use the expected coordinates or an explicit area-ap
   const map = await readFile(new URL('../components/st-mode/OkinawaItineraryMap.tsx', import.meta.url), 'utf8');
   for (const expected of [
     "nahaAirport: { id: 'naha-airport', name: '那覇空港（国内線ターミナル）', lat: 26.206281, lon: 127.650589 }",
-    "himeyuri: { id: 'himeyuri', name: 'ひめゆり平和祈念資料館', lat: 26.0965, lon: 127.69034 }",
+    "himeyuri: { id: 'himeyuri', name: 'ひめゆり平和祈念資料館', lat: 26.0964576, lon: 127.6903934 }",
     "churaumi: { id: 'churaumi', name: '沖縄美ら海水族館', lat: 26.694369, lon: 127.878038 }",
     "okashiOnna: { id: 'okashi-onna', name: '御菓子御殿 恩納店', lat: 26.506178, lon: 127.878268 }",
     "kadena: { id: 'kadena', name: '道の駅かでな', lat: 26.36794, lon: 127.77419 }",
@@ -104,7 +104,7 @@ test('verified map locations use the expected coordinates or an explicit area-ap
 
 test('Web Mercator bounds keep every marker tied to the same world coordinate through maximum zoom', () => {
   const stops = [
-    { id: 'himeyuri', lat: 26.0965, lon: 127.69034 },
+    { id: 'himeyuri', lat: 26.0964576, lon: 127.6903934 },
     { id: 'peace-park', lat: 26.095601, lon: 127.723727 },
   ];
   const base = makeMapBounds(stops, 1);
@@ -126,11 +126,52 @@ test('Web Mercator bounds keep every marker tied to the same world coordinate th
   }
 });
 
+test('OSM raster tiles and pins use the same exact world-pixel transform', () => {
+  const stops = [
+    { id: 'himeyuri', lat: 26.0964576, lon: 127.6903934 },
+    { id: 'peace-park', lat: 26.094945361602, lon: 127.72328020643 },
+  ];
+  const bounds = makeMapBounds(stops, 1);
+  const layer = makeOsmTiles(bounds);
+  assert.ok(layer.tiles.length >= 4, 'the visible map should be covered by raster tiles');
+  assert.ok(layer.zoom >= 0 && layer.zoom <= 19);
+  assert.ok(layer.tiles.every((tile) => tile.src === `https://tile.openstreetmap.org/${tile.zoom}/${tile.x}/${tile.y}.png`));
+
+  const worldPixels = 256 * 2 ** layer.zoom;
+  const westPixel = ((bounds.minX + Math.PI) / (Math.PI * 2)) * worldPixels;
+  const northPixel = ((Math.PI - bounds.maxY) / (Math.PI * 2)) * worldPixels;
+  const spanPixelX = ((bounds.maxX - bounds.minX) / (Math.PI * 2)) * worldPixels;
+  const spanPixelY = ((bounds.maxY - bounds.minY) / (Math.PI * 2)) * worldPixels;
+  assert.ok(Math.abs(spanPixelX * layer.scale - 1000) < 1e-6);
+  assert.ok(Math.abs(spanPixelY * layer.scale - 600) < 1e-6);
+
+  for (const stop of stops) {
+    const marker = pointOnMap(stop, bounds);
+    const worldX = ((stop.lon + 180) / 360) * worldPixels;
+    const worldY = ((Math.PI - mercatorY(stop.lat)) / (Math.PI * 2)) * worldPixels;
+    const tileLayerPoint = {
+      x: (worldX - westPixel) * layer.scale,
+      y: (worldY - northPixel) * layer.scale,
+    };
+    assert.ok(Math.abs(tileLayerPoint.x - marker.x) < 1e-6, stop.id + ' pin must match the tile longitude');
+    assert.ok(Math.abs(tileLayerPoint.y - marker.y) < 1e-6, stop.id + ' pin must match the tile latitude');
+  }
+
+  const left = Math.min(...layer.tiles.map((tile) => tile.left));
+  const top = Math.min(...layer.tiles.map((tile) => tile.top));
+  const right = Math.max(...layer.tiles.map((tile) => tile.left + tile.size));
+  const bottom = Math.max(...layer.tiles.map((tile) => tile.top + tile.size));
+  assert.ok(left <= 0 && top <= 0 && right >= 1000 && bottom >= 600, 'tiles must fully cover the map viewport');
+});
+
 test('Okinawa reference map uses the shared projection helper and small selectable pins', async () => {
   const map = await readFile(new URL('../components/st-mode/OkinawaItineraryMap.tsx', import.meta.url), 'utf8');
 
   assert.match(map, /import \{ makeMapBounds, pointOnMap \} from ['"]@\/lib\/st-mode\/okinawa-map-projection['"]/);
   assert.ok(map.includes('makeMapBounds(route.stops, zoomFactor, selectedStopId)'));
+  assert.ok(map.includes('makeOsmTiles(bounds)'));
+  assert.ok(map.includes('data-map-tile-layer'));
+  assert.ok(!map.includes('<iframe'), 'the OSM iframe must not independently rescale the map beneath pins');
   assert.ok(map.includes('pointOnMap(stop, bounds)'));
   assert.ok(map.includes('onClick={() => setSelectedStopId(stop.id)}'));
   assert.ok(map.includes('地図上で選択中'));
