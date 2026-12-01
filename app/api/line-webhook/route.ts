@@ -2138,9 +2138,10 @@ async function handleLineEvents(
     if (assignmentHandled) return;
 
     // 学校情報AI・会話AIは、メッセージ先頭が「CSAI」のときだけ起動する。
-    // LINE公式アカウントへの通常の投稿には、BotからAI返信しない。
+    // 「CSAI今日の学食」のように区切りなしの日本語質問も受け付ける。
+    // ASCII英字が続く通常語（例: CSAIplease）はコマンドとして扱わない。
     const normalizedMessage = messageText.normalize('NFKC').trim();
-    const hasTrigger = /^CSAI(?=$|[\s:：、,]|沖縄)/iu.test(normalizedMessage);
+    const hasTrigger = /^CSAI(?=$|[\s:：、,]|[^\x00-\x7F])/iu.test(normalizedMessage);
     const isDirectChat = event.source?.type === 'user';
     const isGroupOrRoom = event.source?.type === 'group' || event.source?.type === 'room';
     if (!isDirectChat && !isGroupOrRoom) return;
