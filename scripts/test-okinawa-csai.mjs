@@ -12,10 +12,30 @@ const [guide, webhook, itinerary, weatherRoute, stConfig] = await Promise.all([
   read('lib/st-mode/okinawa-st.ts'),
 ]);
 
-test('CSAI Okinawa mode requires the explicit CSAI prefix and accepts the compact Okinawa command', () => {
+test('CSAI prefix accepts contiguous Japanese questions while remaining explicit', () => {
   const triggerLine = webhook.split(String.fromCharCode(10)).find(line => line.includes('const hasTrigger ='));
-  assert.ok(triggerLine?.includes('沖縄'));
-  assert.ok(triggerLine?.startsWith('    const hasTrigger = /^CSAI'));
+  assert.ok(triggerLine, 'missing CSAI trigger matcher');
+  const literal = triggerLine.match(/const hasTrigger = (\/.+\/[a-z]+)\.test/);
+  assert.ok(literal, 'could not read the actual trigger expression from the webhook');
+  const parsed = literal[1].match(/^\/(.*)\/([a-z]+)$/);
+  assert.ok(parsed, 'invalid trigger expression');
+  const trigger = new RegExp(parsed[1], parsed[2]);
+  const matches = message => trigger.test(message.normalize('NFKC').trim());
+
+  assert.equal(matches('CSAI今日の学食'), true);
+  assert.equal(matches('CSAI 今日の学食'), true);
+  assert.equal(matches('CSAI：今日の学食'), true);
+  assert.equal(matches('CSAI、今日の学食'), true);
+  assert.equal(matches('CSAI沖縄の予定'), true);
+  assert.equal(matches('CSAI'), true);
+  assert.equal(matches('CSAIplease'), false);
+  assert.equal(matches('今日の学食'), false);
+
+  const compactQuestion = 'CSAI今日の学食'
+    .replace(/^CSAI/iu, '')
+    .replace(/^[\sへ:：,、-]+/u, '')
+    .trim();
+  assert.equal(compactQuestion, '今日の学食');
   assert.match(webhook, /if \(!hasTrigger\) return;/);
   assert.match(webhook, /getOkinawaCsaiReply\(question, new Date\(\), getCampusSyncBaseUrl\(\)\)/);
 });

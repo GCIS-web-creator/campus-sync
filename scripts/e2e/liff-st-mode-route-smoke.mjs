@@ -44,6 +44,23 @@ try {
   await page.getByRole('heading', { name: 'OKINAWA ST' }).waitFor({ state: 'visible', timeout: 30000 });
   await page.getByRole('tab', { name: /ホーム/ }).waitFor({ state: 'visible' });
 
+  const mapZoomGroup = page.getByRole('group', { name: '地図の拡大縮小' });
+  await mapZoomGroup.waitFor({ state: 'visible' });
+  const mapFrame = page.locator('iframe[title*="OpenStreetMap"]');
+  const initialMapUrl = await mapFrame.getAttribute('src');
+  assert.match(await mapZoomGroup.locator('span').textContent(), /100%/);
+  await mapZoomGroup.getByRole('button', { name: '地図を拡大' }).click();
+  await page.waitForFunction((previousUrl) => {
+    return document.querySelector('iframe[title*="OpenStreetMap"]')?.getAttribute('src') !== previousUrl;
+  }, initialMapUrl);
+  await mapZoomGroup.getByText('150%', { exact: true }).waitFor({ state: 'visible' });
+  await mapZoomGroup.getByRole('button', { name: '地図を縮小' }).click();
+  await mapZoomGroup.getByText('100%', { exact: true }).waitFor({ state: 'visible' });
+  await mapZoomGroup.getByRole('button', { name: '地図を拡大' }).click();
+  await mapZoomGroup.getByText('150%', { exact: true }).waitFor({ state: 'visible' });
+  await mapZoomGroup.getByRole('button', { name: '地図の拡大率をリセット' }).click();
+  await mapZoomGroup.getByText('100%', { exact: true }).waitFor({ state: 'visible' });
+
   assert.equal(await page.getByRole('heading', { name: '沖縄の4日間の天気' }).count(), 0, 'Weather details must not crowd the home screen');
 
   await page.getByRole('tab', { name: /天気/ }).click();
