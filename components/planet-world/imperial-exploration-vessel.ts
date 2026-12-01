@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { disposeObject, loadImperialExplorerGLB } from '@/components/planet-world/ImperialExplorationVessel';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
 
