@@ -78,3 +78,20 @@ test('Okinawa ST itinerary map includes four selectable days, class/course route
   assert.match(map, /aria-label="地図の日付を選択"/);
   assert.match(map, /aria-pressed=\{selectedDay === item.day\}/);
 });
+
+
+test('Okinawa route map keeps Web Mercator coordinates consistent and links list cards to in-page pins', async () => {
+  const map = await readFile(new URL('../components/st-mode/OkinawaItineraryMap.tsx', import.meta.url), 'utf8');
+
+  assert.match(map, /function mercatorX\\(longitude: number\\)/);
+  assert.match(map, /const xs = stops\\.map\\(\\(stop\\) => mercatorX\\(stop\\.lon\\)\\)/);
+  assert.match(map, /mercatorX\\(stop\\.lon\\) - bounds\\.minX/);
+  assert.match(map, /onClick=\\{\\(\\) => setSelectedStopId\\(stop\\.id\\)\\}/);
+  assert.match(map, /aria-pressed=\\{selectedStopId === stop\\.id\\}/);
+  assert.match(map, /地図上で選択中/);
+  assert.match(map, /御菓子御殿 恩納店/);
+  assert.match(map, /沖縄美ら海水族館/);
+  assert.doesNotMatch(map, /南西観光ホテル|ロイヤルビューホテル美ら海|ホテルマハイナ/);
+  assert.doesNotMatch(map, /time:\\s*'/);
+  assert.doesNotMatch(map, /地図 ↗/);
+});
