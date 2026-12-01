@@ -94,7 +94,8 @@ test('verified map locations use the expected coordinates or an explicit area-ap
     "okashiOnna: { id: 'okashi-onna', name: '御菓子御殿 恩納店', lat: 26.506178, lon: 127.878268 }",
     "kadena: { id: 'kadena', name: '道の駅かでな', lat: 26.36794, lon: 127.77419 }",
     "peacePark: { id: 'peace-park', name: '平和祈念公園', lat: 26.095601, lon: 127.723727, approximate: true }",
-    "motobuGenki: { id: 'motobu-genki', name: 'マリンピアザ オキナワ／もとぶ元気村', lat: 26.6588, lon: 127.8912, approximate: true }",
+    "motobuGenki: { id: 'motobu-genki', name: 'マリンピアザ オキナワ／もとぶ元気村', lat: 26.67724871, lon: 127.88623311, approximate: true }",
+    "trainingCenter: { id: 'training-center', name: '恩納村周辺の研修エリア', lat: 26.462751, lon: 127.822551, approximate: true }",
     "kokusai: { id: 'kokusai', name: '国際通り（県庁前側エリア）', lat: 26.214479, lon: 127.682809, approximate: true }",
   ]) {
     assert.ok(map.includes(expected), 'location coordinate or approximation label changed: ' + expected);
