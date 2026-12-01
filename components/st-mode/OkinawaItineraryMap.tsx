@@ -31,7 +31,7 @@ const STOP = {
   // Exact facility entrances are used where independently verified.
   nahaAirport: { id: 'naha-airport', name: '那覇空港（国内線ターミナル）', lat: 26.206281, lon: 127.650589 },
   himeyuri: { id: 'himeyuri', name: 'ひめゆり平和祈念資料館', lat: 26.0964576, lon: 127.6903934 },
-  peacePark: { id: 'peace-park', name: '平和祈念公園', lat: 26.095601, lon: 127.723727, approximate: true },
+  peacePark: { id: 'peace-park', name: '平和祈念公園', lat: 26.094945361602, lon: 127.72328020643, approximate: true },
   churaumi: { id: 'churaumi', name: '沖縄美ら海水族館', lat: 26.694369, lon: 127.878038 },
   motobuGenki: { id: 'motobu-genki', name: 'マリンピアザ オキナワ／もとぶ元気村', lat: 26.67724871, lon: 127.88623311, approximate: true },
   okashiOnna: { id: 'okashi-onna', name: '御菓子御殿 恩納店', lat: 26.506178, lon: 127.878268 },
