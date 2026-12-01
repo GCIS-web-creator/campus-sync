@@ -30,7 +30,7 @@ type MapDay = {
 const STOP = {
   // Exact facility entrances are used where independently verified.
   nahaAirport: { id: 'naha-airport', name: '那覇空港（国内線ターミナル）', lat: 26.206281, lon: 127.650589 },
-  himeyuri: { id: 'himeyuri', name: 'ひめゆり平和祈念資料館', lat: 26.0965, lon: 127.69034 },
+  himeyuri: { id: 'himeyuri', name: 'ひめゆり平和祈念資料館', lat: 26.0964576, lon: 127.6903934 },
   peacePark: { id: 'peace-park', name: '平和祈念公園', lat: 26.095601, lon: 127.723727, approximate: true },
   churaumi: { id: 'churaumi', name: '沖縄美ら海水族館', lat: 26.694369, lon: 127.878038 },
   motobuGenki: { id: 'motobu-genki', name: 'マリンピアザ オキナワ／もとぶ元気村', lat: 26.67724871, lon: 127.88623311, approximate: true },
