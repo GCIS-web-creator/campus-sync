@@ -164,7 +164,7 @@ function inverseMercatorY(value: number) {
   return (2 * Math.atan(Math.exp(value)) - Math.PI / 2) * 180 / Math.PI;
 }
 
-function makeMapBounds(stops: MapStop[], zoomFactor = 1) {
+function makeMapBounds(stops: MapStop[], zoomFactor = 1, focusStopId = '') {
   // Project longitude to radians before fitting the map viewport.
   // Keep both axes in Web Mercator radians. Mixing longitude degrees with
   // Mercator Y radians expands the horizontal bounds by about 57x.
@@ -174,8 +174,9 @@ function makeMapBounds(stops: MapStop[], zoomFactor = 1) {
   let maxX = Math.max(...xs);
   let minY = Math.min(...ys);
   let maxY = Math.max(...ys);
-  const centerX = (minX + maxX) / 2;
-  const centerY = (minY + maxY) / 2;
+  const focusStop = zoomFactor > 1.001 ? stops.find((stop) => stop.id === focusStopId) : undefined;
+  const centerX = focusStop ? mercatorX(focusStop.lon) : (minX + maxX) / 2;
+  const centerY = focusStop ? mercatorY(focusStop.lat) : (minY + maxY) / 2;
   let spanX = Math.max(maxX - minX, 0.015) * 1.28;
   let spanY = Math.max(maxY - minY, 0.015) * 1.28;
   const targetAspect = 5 / 3;
@@ -221,7 +222,7 @@ export default function OkinawaItineraryMap({ today = '' }: { today?: string }) 
   const day = MAP_DAYS.find((item) => item.day === selectedDay) ?? MAP_DAYS[0];
   const routeKey = selectedRoutes[day.day] ?? day.defaultRoute;
   const route = day.routes.find((item) => item.key === routeKey) ?? day.routes[0];
-  const bounds = useMemo(() => makeMapBounds(route.stops, zoomFactor), [route, zoomFactor]);
+  const bounds = useMemo(() => makeMapBounds(route.stops, zoomFactor, selectedStopId), [route, zoomFactor, selectedStopId]);
   const points = route.stops.map((stop) => pointOnMap(stop, bounds));
   const selectedStop = route.stops.find((stop) => stop.id === selectedStopId) ?? route.stops[0];
   useEffect(() => {
