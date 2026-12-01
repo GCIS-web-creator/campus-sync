@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { makeMapBounds, pointOnMap } from '@/lib/st-mode/okinawa-map-projection';
+import { makeMapBounds, makeOsmTiles, pointOnMap } from '@/lib/st-mode/okinawa-map-projection';
 
 type MapStop = {
   id: string;
@@ -116,6 +116,7 @@ export default function OkinawaItineraryMap({ today = '' }: { today?: string }) 
   const route = day.routes.find((item) => item.key === routeKey) ?? day.routes[0];
   const bounds = useMemo(() => makeMapBounds(route.stops, zoomFactor, selectedStopId), [route, zoomFactor, selectedStopId]);
   const points = route.stops.map((stop) => pointOnMap(stop, bounds));
+  const mapTiles = useMemo(() => makeOsmTiles(bounds), [bounds]);
   const selectedStop = route.stops.find((stop) => stop.id === selectedStopId) ?? route.stops[0];
   useEffect(() => {
     setSelectedStopId(route.stops[0]?.id ?? '');
@@ -132,8 +133,7 @@ export default function OkinawaItineraryMap({ today = '' }: { today?: string }) 
     gestureScaleRef.current = 1;
     pinchStartDistance.current = null;
   };
-  const bbox = [bounds.west, bounds.south, bounds.east, bounds.north].map((value) => value.toFixed(6)).join(',');
-  const mapUrl = 'https://www.openstreetmap.org/export/embed.html?bbox=' + encodeURIComponent(bbox) + '&layer=mapnik';
+  const mapBoundsLabel = [bounds.west, bounds.south, bounds.east, bounds.north].map((value) => value.toFixed(6)).join(',');
 
   return (
     <section className="overflow-hidden rounded-[1.75rem] border border-[#c9ded5] bg-[#fffefa] shadow-lg" aria-label="沖縄修学旅行の4日間施設マップ">
@@ -220,16 +220,31 @@ export default function OkinawaItineraryMap({ today = '' }: { today?: string }) 
             className="absolute inset-0"
             style={{ transform: 'scale(' + gestureScale + ')', transformOrigin: 'center center' }}
           >
-            <iframe
-              key={day.day + '-' + route.key + '-' + zoomFactor}
-              title={day.title + 'の地図（OpenStreetMap）'}
-              src={mapUrl}
-              className="pointer-events-none absolute inset-0 h-full w-full border-0"
-              loading="eager"
-              referrerPolicy="no-referrer"
-              tabIndex={-1}
+            <div
+              data-map-tile-layer
+              data-map-bounds={mapBoundsLabel}
+              data-map-zoom={mapTiles.zoom}
+              className="pointer-events-none absolute inset-0 overflow-hidden"
               aria-hidden="true"
-            />
+            >
+              {mapTiles.tiles.map((tile) => (
+                <img
+                  key={tile.key}
+                  src={tile.src}
+                  alt=""
+                  draggable={false}
+                  loading="eager"
+                  decoding="async"
+                  className="absolute max-w-none select-none"
+                  style={{
+                    left: (tile.left / 10) + '%',
+                    top: (tile.top / 6) + '%',
+                    width: (tile.size / 10) + '%',
+                    height: (tile.size / 6) + '%',
+                  }}
+                />
+              ))}
+            </div>
             <div className="pointer-events-none absolute inset-0">
               {points.map((point, index) => {
                 const stop = route.stops[index];
