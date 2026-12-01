@@ -24,8 +24,8 @@ export type FreeFlightMotionResult = {
   thrustAccelerationKmS2: Vector3Km;
 };
 
-export const FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM = 6_371;
-export const FREE_FLIGHT_REFERENCE_PLANET_MU_KM3_S2 = 398_600.4418;
+export const FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM = 7_500; // A 15,000 km world.
+export const FREE_FLIGHT_REFERENCE_PLANET_MU_KM3_S2 = 551_812.5; // 9.81 m/s² at the surface.
 export const FREE_FLIGHT_REFERENCE_MOON_RADIUS_KM = 1_737.4;
 export const FREE_FLIGHT_REFERENCE_MOON_MU_KM3_S2 = 4_902.8;
 export const FREE_FLIGHT_REFERENCE_MOON_DISTANCE_KM = 384_400;
