@@ -89,6 +89,13 @@ test('Okinawa route map keeps Web Mercator coordinates consistent and links list
   assert.ok(map.includes('onClick={() => setSelectedStopId(stop.id)}'));
   assert.ok(map.includes('aria-pressed={selectedStopId === stop.id}'));
   assert.ok(map.includes('地図上で選択中'));
+  assert.ok(map.includes('地図を拡大'));
+  assert.ok(map.includes('地図を縮小'));
+  assert.ok(map.includes('2本指でピンチ'));
+  assert.ok(map.includes('onTouchStart={(event) =>'));
+  assert.ok(map.includes('onTouchMove={(event) =>'));
+  assert.ok(map.includes('makeMapBounds(route.stops, zoomFactor)'));
+  assert.ok(map.includes('pointer-events-none absolute inset-0 h-full w-full'));
   assert.ok(map.includes('御菓子御殿 恩納店'));
   assert.ok(map.includes('沖縄美ら海水族館'));
   assert.ok(map.includes('那覇市内エリア（出発・到着）'));
