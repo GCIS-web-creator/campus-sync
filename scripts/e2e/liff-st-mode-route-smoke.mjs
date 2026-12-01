@@ -34,6 +34,11 @@ try {
     locale: 'ja-JP',
     reducedMotion: 'reduce',
   });
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'image/png',
+    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ2cAAAAASUVORK5CYII=', 'base64'),
+  }));
   await page.route('**/api/st-mode/weather', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -46,13 +51,15 @@ try {
 
   const mapZoomGroup = page.getByRole('group', { name: '地図の拡大縮小' });
   await mapZoomGroup.waitFor({ state: 'visible' });
-  const mapFrame = page.locator('iframe[title*="OpenStreetMap"]');
-  const initialMapUrl = await mapFrame.getAttribute('src');
+  const mapLayer = page.locator('[data-map-tile-layer]');
+  await mapLayer.waitFor({ state: 'visible' });
+  assert.ok(await mapLayer.locator('img').count() > 0, 'the map should render individual OSM raster tiles');
+  const initialMapBounds = await mapLayer.getAttribute('data-map-bounds');
   assert.match(await mapZoomGroup.locator('span').textContent(), /100%/);
   await mapZoomGroup.getByRole('button', { name: '地図を拡大' }).click();
-  await page.waitForFunction((previousUrl) => {
-    return document.querySelector('iframe[title*="OpenStreetMap"]')?.getAttribute('src') !== previousUrl;
-  }, initialMapUrl);
+  await page.waitForFunction((previousBounds) => {
+    return document.querySelector('[data-map-tile-layer]')?.getAttribute('data-map-bounds') !== previousBounds;
+  }, initialMapBounds);
   await mapZoomGroup.getByText('170%', { exact: true }).waitFor({ state: 'visible' });
   await mapZoomGroup.getByRole('button', { name: '地図を縮小' }).click();
   await mapZoomGroup.getByText('100%', { exact: true }).waitFor({ state: 'visible' });
@@ -61,9 +68,9 @@ try {
   }
   await mapZoomGroup.getByText('4000%', { exact: true }).waitFor({ state: 'visible' });
   assert.equal(await mapZoomGroup.getByRole('button', { name: '地図を拡大' }).isDisabled(), true, 'maximum zoom must be reachable');
-  const maxZoomMapUrl = await mapFrame.getAttribute('src');
-  const initialBbox = initialMapUrl.split('bbox=')[1].split('&')[0].split('%2C').map(Number);
-  const maxBbox = maxZoomMapUrl.split('bbox=')[1].split('&')[0].split('%2C').map(Number);
+  const maxMapBounds = await mapLayer.getAttribute('data-map-bounds');
+  const initialBbox = initialMapBounds.split(',').map(Number);
+  const maxBbox = maxMapBounds.split(',').map(Number);
   assert.ok((maxBbox[2] - maxBbox[0]) < (initialBbox[2] - initialBbox[0]) / 30, 'maximum zoom should materially narrow the real map viewport');
   const mapPin = page.getByRole('button', { name: /地図上の1番目/ });
   const pinBox = await mapPin.boundingBox();
