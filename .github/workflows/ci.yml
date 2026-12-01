@@ -38,6 +38,9 @@ jobs:
       - name: Test CSAI Okinawa mode guidance
         if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: npm run test:okinawa-csai
+      - name: Test Okinawa ST LIFF map controls and zoom gestures
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
+        run: node --experimental-strip-types --test scripts/test-st-mode-liff-route.mjs
       - name: Test school exam range subject matching
         if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
         run: node --experimental-strip-types --test scripts/test-school-range-matching.mjs
