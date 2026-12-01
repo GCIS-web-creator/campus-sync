@@ -66,10 +66,10 @@ export function makeConqueraniStella(renderer: THREE.WebGLRenderer, resources: R
   };
   // Lacquered armour with a deep green lustre.
   const pale = keep(new THREE.MeshPhysicalMaterial({
-    color: '#7fc4a2', metalness: 0.96, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.04,
+    color: '#58ad87', metalness: 0.96, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.04,
     envMap, envMapIntensity: 1.7, flatShading: true, side: THREE.DoubleSide,
   }));
-  applyShipSelfLight(pale, { fill: 0.07, key: 0.3, rim: '#38ffa0', rimStrength: 0.55 });
+  applyShipSelfLight(pale, { fill: 0.02, key: 0.26, rim: '#38ffa0', rimStrength: 0.55 });
   const shade = metal('#31483f', 0.92, 0.22, { fill: 0.13, key: 0.5, rim: '#4dffab', rimStrength: 0.28 });
   const black = metal('#12141a', 0.88, 0.22, { fill: 0.3, key: 0.9, rim: '#8ea0c8', rimStrength: 0.14 });
   const basic = (color: string) => keep(new THREE.MeshBasicMaterial({ color, toneMapped: false }));

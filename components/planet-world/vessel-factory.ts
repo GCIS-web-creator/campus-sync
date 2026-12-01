@@ -3,12 +3,12 @@ import { makeCerberusOgrea } from '@/components/planet-world/cerberus-ogrea-vess
 import { makeExplorationVessel } from '@/components/planet-world/crimson-exploration-vessel';
 import { makeChrysoLevir } from '@/components/planet-world/chryso-levir-vessel';
 import { makeConqueraniStella } from '@/components/planet-world/conquerani-stella-vessel';
+import { applyShipRealism } from '@/components/planet-world/ship-realism';
 import { readSelectedShip, type ShipId } from '@/lib/ship-selection';
+
+const BUILDERS = { crimson: makeExplorationVessel, cerberus: makeCerberusOgrea, stella: makeConqueraniStella, chryso: makeChrysoLevir };
 
 /** Builds the viewer's chosen vessel. Every vessel shares length, heading and setThrust. */
 export function makeVessel(renderer: THREE.WebGLRenderer, resources: Array<{ dispose: () => void }>, ship: ShipId = readSelectedShip()) {
-  if (ship === 'cerberus') return makeCerberusOgrea(renderer, resources);
-  if (ship === 'stella') return makeConqueraniStella(renderer, resources);
-  if (ship === 'chryso') return makeChrysoLevir(renderer, resources);
-  return makeExplorationVessel(renderer, resources);
+  return applyShipRealism(renderer, BUILDERS[ship](renderer, resources), ship, resources);
 }

@@ -149,15 +149,6 @@ export function makeChrysoLevir(renderer: THREE.WebGLRenderer, resources: Resour
         port(surfacePoint(blade, z, outer + tilt * side, FACET).addScaledVector(normal, 0.007), normal.addScaledVector(ALONG, -0.45), 0.0049);
       }
     }
-    // Deck turrets with twin barrels.
-    for (const z of [-0.13, 0.0, 0.2]) {
-      const top = sectionAt(blade, z)[4] + 0.011;
-      tube(0.008, 0.011, 0.026, shade, [x, top, z], 6);
-      for (const offset of [-0.0042, 0.0042]) {
-        tube(0.0017, 0.0022, 0.045, dark, [x + offset, top + 0.003, z - 0.032], 8);
-        add(new THREE.SphereGeometry(0.0018, 8, 6), azure, [x + offset, top + 0.003, z - 0.056]);
-      }
-    }
     // Missile cells set into an outboard sponson.
     const rack = side * (BEAM + 0.043);
     box(0.027, 0.026, 0.13, shade, [rack, -0.004, 0.09]);
