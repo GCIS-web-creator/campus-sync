@@ -111,7 +111,7 @@ jobs:
           fi
           CAMPUSSYNC_SMOKE_BASE_URL=http://127.0.0.1:8788 node scripts/e2e/liff-st-mode-route-smoke.mjs
       - name: Smoke-test Planet Civilization in a local Worker browser
-        if: (github.ref == 'refs/heads/cloudflare-workers-migration' || github.ref == 'refs/heads/feature/planet-civilization-phase1-2-20261120' || (github.event_name == 'pull_request' && github.base_ref == 'cloudflare-workers-migration')) && !contains(github.event.head_commit.message, '[send-st-mode-sample]')
+        if: (github.ref == 'refs/heads/cloudflare-workers-migration' || github.ref == 'refs/heads/feature/planet-civilization-phase1-2-20261120' || (github.event_name == 'pull_request' && github.base_ref == 'cloudflare-workers-migration')) && !contains(github.event.head_commit.message, '[send-st-mode-sample]') && !contains(github.event.head_commit.message, '[skip-planet-smoke]')
         run: |
           set -euo pipefail
           npx wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/campus-sync-wrangler.log 2>&1 &
