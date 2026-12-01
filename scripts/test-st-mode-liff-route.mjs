@@ -129,7 +129,7 @@ test('Web Mercator bounds keep every marker tied to the same world coordinate th
 test('OSM raster tiles and pins use the same exact world-pixel transform', () => {
   const stops = [
     { id: 'himeyuri', lat: 26.0964576, lon: 127.6903934 },
-    { id: 'peace-park', lat: 26.094945361602, lon: 127.72328020643 },
+    { id: 'peace-park', lat: 26.095601, lon: 127.723727 },
   ];
   const bounds = makeMapBounds(stops, 1);
   const layer = makeOsmTiles(bounds);
