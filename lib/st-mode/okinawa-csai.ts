@@ -407,30 +407,47 @@ function buildHotelAnswer(): OkinawaCsaiReply {
   };
 }
 
-function buildFlightAnswer(): OkinawaCsaiReply {
-  return {
-    text: [
-      '✈️ 飛行機・空港の案内',
-      '',
+function buildFlightAnswer(question: string): OkinawaCsaiReply {
+  const date = getExplicitDate(question);
+  const lines = ['✈️ 飛行機・空港の案内', ''];
+
+  if (!date || date === '2026-12-04') {
+    lines.push(
       '【往路｜12月4日】',
       '・8:00 羽田空港 第1ターミナル B1「太陽の塔」前集合',
       '・8:15ごろから保安検査・搭乗口へ移動',
       '・JAL909便 9:40 羽田発 → 12:40 那覇着',
       '',
+    );
+  }
+
+  if (!date || date === '2026-12-07') {
+    lines.push(
       '【復路｜12月7日】',
       '・14:20を目安に那覇空港3階出発ロビーへ集合',
       '・14:30 点呼完了',
       '・JAL914便 15:45 那覇発 → 18:00 羽田着予定',
       '',
-      '【空港で気を付けること】',
-      '・搭乗券に書かれた自分の座席に座ってください。',
-      '・保安検査や集合は先生・添乗員の案内に従い、単独で別行動しないでください。',
-      '・到着時や降機時は、座席周辺と荷物棚の忘れ物を確認してください。',
-      '・便の時刻や搭乗口は変更されることがあります。空港・航空会社の当日表示と先生の指示を優先してください。',
-      '',
-      '那覇空港の当日フライト情報：' + RESOURCES.nahaFlights,
-      'JALの手荷物ルール：' + RESOURCES.jalBaggage,
-    ].join('\n'),
+    );
+  }
+
+  if (date && date !== '2026-12-04' && date !== '2026-12-07') {
+    lines.push(shortDate(date) + 'は、行程表上の飛行機移動日はありません。往路は12月4日、復路は12月7日です。', '');
+  }
+
+  lines.push(
+    '【空港で気を付けること】',
+    '・搭乗券に書かれた自分の座席に座ってください。',
+    '・保安検査や集合は先生・添乗員の案内に従い、単独で別行動しないでください。',
+    '・到着時や降機時は、座席周辺と荷物棚の忘れ物を確認してください。',
+    '・便の時刻や搭乗口は変更されることがあります。空港・航空会社の当日表示と先生の指示を優先してください。',
+    '',
+    '那覇空港の当日フライト情報：' + RESOURCES.nahaFlights,
+    'JALの手荷物ルール：' + RESOURCES.jalBaggage,
+  );
+
+  return {
+    text: lines.join('\n'),
     quickReplies: [
       { label: '持ち物・荷物', text: 'CSAI 沖縄 持ち物と飛行機' },
       { label: 'モバイルバッテリー', text: 'CSAI 沖縄 モバイルバッテリーのルール' },
@@ -775,7 +792,7 @@ export async function getOkinawaCsaiReply(question: string, now = new Date(), ba
   }
   if (/バッテリー|充電|モバイル/.test(q)) return buildBatteryAnswer();
   if (/飛行機|航空|空港|搭乗|jal909|jal914|保安検査|搭乗口|手荷物/.test(q)) {
-    return buildFlightAnswer();
+    return buildFlightAnswer(question);
   }
 
   if (/4日間|全日程|全行程|全体行程|4日分/.test(q)) return buildFourDayOverview();
