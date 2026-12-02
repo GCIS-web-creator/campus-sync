@@ -36,6 +36,10 @@ const STYLES: Record<ShipId, Style> = {
     armour: '#b88a2c', steel: '#2a2114', lens: '#ffc14a', window: '#ffe2a6',
     turrets: [...pairs(0.074, -0.13, 'top', 0.019), ...pairs(0.074, 0, 'top', 0.022), ...pairs(0.074, 0.09, 'top', 0.022), ...pairs(0.074, -0.24, 'bottom', 0.017), ...pairs(0.074, -0.08, 'bottom', 0.021), ...pairs(0.074, 0.1, 'bottom', 0.021), ...pairs(0.074, 0.26, 'bottom', 0.019), ...pairs(0.074, 0.3, 'top', 0.021)],
   },
+  imperial: {
+    armour: '#d2a047', steel: '#1a2631', lens: '#72e7ff', window: '#ffe4ac',
+    turrets: [],
+  },
 };
 
 const RAYS: Record<Face, [origin: (a: number, z: number) => THREE.Vector3, direction: THREE.Vector3]> = {
@@ -148,16 +152,22 @@ export function applyShipRealism(renderer: THREE.WebGLRenderer, ship: THREE.Grou
     const normal = hit.normal.lerp(hit.outward, 0.65).normalize();
     turrets.push({ position: hit.point.addScaledVector(normal, size * 0.02), rest: upright(normal), size, phase: index * 1.9 });
   });
-  const turretParts = makeTurretParts(resources);
   const turretMatrices = (seconds: number) => turrets.map(({ position, rest, size, phase }) => {
     const swing = Math.sin(seconds * 0.23 + phase) * 0.55 + Math.sin(seconds * 0.071 + phase * 2.3) * 0.25;
     const turn = rest.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), swing));
     return new THREE.Matrix4().compose(position, turn, new THREE.Vector3(size, size, size));
   });
-  const rest = turretMatrices(0);
-  const turretMeshes = ([[turretParts.armour, armour], [turretParts.steel, steel], [turretParts.bore, dark], [turretParts.lens, lens]] as const)
-    .map(([geometry, material]) => instanced(geometry, material, rest));
-
+  const turretMeshes: THREE.InstancedMesh[] = [];
+  if (style.turrets.length > 0) {
+    const turretParts = makeTurretParts(resources);
+    const rest = turretMatrices(0);
+    turretMeshes.push(...([
+      [turretParts.armour, armour],
+      [turretParts.steel, steel],
+      [turretParts.bore, dark],
+      [turretParts.lens, lens],
+    ] as const).map(([geometry, material]) => instanced(geometry, material, rest)));
+  }
   // ---- deck hardware scattered over the hull ---------------------------------
   let seed = 23;
   const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
