@@ -1029,6 +1029,125 @@ async function replyPlain(
   }
 }
 
+function splitOkinawaFlexText(value: string, maxLength = 1400): string[] {
+  const chunks: string[] = [];
+  let current = '';
+  for (const line of value.split('\\n')) {
+    const candidate = current ? current + '\\n' + line : line;
+    if (Array.from(candidate).length <= maxLength) {
+      current = candidate;
+      continue;
+    }
+    if (current) chunks.push(current);
+    current = '';
+    let remaining = Array.from(line);
+    while (remaining.length > maxLength) {
+      chunks.push(remaining.slice(0, maxLength).join(''));
+      remaining = remaining.slice(maxLength);
+    }
+    current = remaining.join('');
+  }
+  if (current) chunks.push(current);
+  return chunks.slice(0, 6);
+}
+
+function buildOkinawaCsaiFlexMessage(
+  question: string,
+  reply: { text: string; quickReplies: Array<{ label: string; text: string }> },
+) {
+  const answerChunks = splitOkinawaFlexText(reply.text);
+  const bodyContents: Record<string, unknown>[] = [
+    {
+      type: 'box', layout: 'vertical', backgroundColor: '#E8F5F3',
+      cornerRadius: '12px', paddingAll: '12px', spacing: 'xs',
+      contents: [
+        { type: 'text', text: 'YOUR QUESTION / 質問', size: 'xxs', weight: 'bold', color: '#0F766E' },
+        { type: 'text', text: question.trim().slice(0, 180) || '沖縄モード', size: 'sm', color: '#0F172A', wrap: true },
+      ],
+    },
+    { type: 'separator', color: '#D8E5E3', margin: 'md' },
+  ];
+
+  for (const [index, chunk] of answerChunks.entries()) {
+    bodyContents.push({
+      type: 'box', layout: 'vertical',
+      backgroundColor: index % 2 === 0 ? '#F8FAFC' : '#FFFFFF',
+      cornerRadius: '10px', paddingAll: '12px', spacing: 'xs',
+      contents: [{ type: 'text', text: chunk, size: 'sm', color: '#1E293B', wrap: true }],
+    });
+  }
+
+  return {
+    type: 'flex',
+    altText: ('🌺 CSAI 沖縄｜' + (question ? question + '｜' : '') + reply.text).slice(0, 400),
+    contents: {
+      type: 'bubble',
+      size: 'mega',
+      header: {
+        type: 'box', layout: 'vertical', backgroundColor: '#123C43',
+        paddingAll: '18px', spacing: 'xs',
+        contents: [
+          { type: 'text', text: 'CAMPUSSYNC  /  OKINAWA ST', size: 'xs', color: '#99F6E4', weight: 'bold' },
+          { type: 'text', text: '🌺 沖縄修学旅行ガイド', size: 'xl', color: '#FFFFFF', weight: 'bold', wrap: true },
+          { type: 'text', text: '2026.12.04 — 12.07  •  SOKA HIGH SCHOOL', size: 'xxs', color: '#CDE7E3', wrap: true },
+        ],
+      },
+      body: {
+        type: 'box', layout: 'vertical', paddingAll: '16px', spacing: 'md',
+        contents: bodyContents,
+      },
+      footer: {
+        type: 'box', layout: 'vertical', paddingAll: '10px',
+        backgroundColor: '#F1F5F9', spacing: 'xs',
+        contents: [
+          { type: 'text', text: '学校のしおり・先生の最新案内を最優先してください。', size: 'xxs', color: '#64748B', wrap: true },
+        ],
+      },
+    },
+    quickReply: {
+      items: reply.quickReplies.slice(0, 13).map(option => ({
+        type: 'action',
+        action: {
+          type: 'message',
+          label: Array.from(option.label).slice(0, 20).join(''),
+          text: option.text.slice(0, 300),
+        },
+      })),
+    },
+  };
+}
+
+async function replyOkinawaFlex(
+  replyToken: string,
+  question: string,
+  reply: { text: string; quickReplies: Array<{ label: string; text: string }> },
+  accessToken: string,
+  destinationType: 'user' | 'group' | 'room',
+  destinationId: string | null,
+): Promise<void> {
+  const message = buildOkinawaCsaiFlexMessage(question, reply);
+  const messages = applyCampusSyncFlexFooters([message]);
+  try {
+    const response = await fetch('https://api.line.me/v2/bot/message/reply', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ replyToken, messages }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+    });
+    await recordLineDeliveryResponse(response, {
+      channel: 'reply', destinationType, destinationId,
+      kind: 'campus_ai_okinawa_flex', accessToken, messages,
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      console.error('LINE Okinawa CSAI Flex reply failed:', response.status, detail.slice(0, 500));
+    }
+  } catch (error) {
+    console.error('LINE Okinawa CSAI Flex reply request failed:', error instanceof Error ? error.name : 'unknown');
+  }
+}
+
 const CAMPUSSYNC_MINI_APP_URL = 'https://miniapp.line.me/2012791695-OIyf4BUb';
 
 function isLineMiniAppCommand(question: string): boolean {
@@ -1967,6 +2086,9 @@ async function handleLineAssignmentContribution(
   const normalized = messageText.normalize('NFKC').replace(/[\s　]/g, '').toLowerCase();
   const isStartCommand = normalized.includes('csai') && /(課題.{0,4}(追加|登録)|(追加|登録).*課題)/.test(normalized);
   const isCancelCommand = /^(中止|キャンセル|やめる)$/.test(normalized);
+  // 「CSAI 沖縄」など別機能の明示コマンドを、課題入力セッションが横取りしない。
+  const isAnotherCsaiCommand = /^CSAI(?=$|[\\s:：、,]|[^\\x00-\\x7F])/iu.test(messageText.normalize('NFKC').trim());
+  if (isAnotherCsaiCommand && !isStartCommand) return false;
   const admin = getLineAssignmentAdmin();
   if (!admin) {
     if (isStartCommand) await replyPlain(replyToken, '課題登録サービスの設定を確認できません。しばらくしてからもう一度お試しください。', accessToken);
@@ -2161,12 +2283,11 @@ async function handleLineEvents(
         : event.source?.type === 'group'
           ? event.source.groupId || null
           : event.source?.userId || null;
-      await replyPlain(
+      await replyOkinawaFlex(
         event.replyToken,
-        okinawaReply.text,
+        question,
+        okinawaReply,
         channelAccessToken,
-        okinawaReply.quickReplies,
-        'campus_ai_okinawa',
         okinawaDestinationType,
         okinawaDestinationId,
       );
