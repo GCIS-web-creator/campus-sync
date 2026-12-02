@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { gunzipSync } from 'node:zlib';
 import { DEFAULT_SHIP_ID, SHIPS, parseShipId, readSelectedShip, subscribeSelectedShip, writeSelectedShip } from '../lib/ship-selection.ts';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -54,8 +55,11 @@ test('the fifth vessel is a non-weapon explorer with scan animation and engine t
   assert.match(builder, /model\.userData\.setThrust\(thrust\)/);
 });
 
-test('the supplied GLB is a complete glTF 2.0 asset in public/models', () => {
-  const glb = readFileSync(new URL('../public/models/imperial-explorer.glb', import.meta.url));
+test('the supplied low-poly GLB is stored losslessly as compressed model data', () => {
+  const encoded = [1, 2, 3, 4]
+    .map((part) => read(`public/models/imperial-explorer.glb.gz.b64.part${part}`))
+    .join('');
+  const glb = gunzipSync(Buffer.from(encoded, 'base64'));
   assert.equal(glb.length, 32544);
   assert.equal(glb.toString('ascii', 0, 4), 'glTF');
   assert.equal(glb.readUInt32LE(4), 2);
