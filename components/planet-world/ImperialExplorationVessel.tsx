@@ -401,7 +401,23 @@ export function buildShipFromScene(source: THREE.Object3D, length = 100, theme: 
 }
 
 export async function loadImperialExplorerGLB(url: string, length = 100, theme: ShipTheme = 'gold'): Promise<ShipGLB> {
-  const gltf = await new GLTFLoader().loadAsync(url);
+  // The repository stores the original GLB as four base64 chunks of one gzip
+  // stream so the model asset stays compact in Git while decoding to the exact GLB.
+  const chunks = await Promise.all([1, 2, 3, 4].map(async (part) => {
+    const response = await fetch(`${url}.part${part}`);
+    if (!response.ok) throw new Error(`Imperial explorer model part ${part} returned HTTP ${response.status}`);
+    return response.text();
+  }));
+  const encoded = chunks.join('').replace(/\\s/g, '');
+  const decoded = atob(encoded);
+  const compressed = new Uint8Array(decoded.length);
+  for (let index = 0; index < decoded.length; index += 1) compressed[index] = decoded.charCodeAt(index);
+  const stream = new Blob([compressed.buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const arrayBuffer = await new Response(stream).arrayBuffer();
+
+  const gltf = await new Promise<import('three/examples/jsm/loaders/GLTFLoader.js').GLTF>((resolve, reject) => {
+    new GLTFLoader().parse(arrayBuffer, '', resolve, reject);
+  });
   return buildShipFromScene(gltf.scene, length, theme);
 }
 
