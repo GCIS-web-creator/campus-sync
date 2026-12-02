@@ -1032,8 +1032,8 @@ async function replyPlain(
 function splitOkinawaFlexText(value: string, maxLength = 1400): string[] {
   const chunks: string[] = [];
   let current = '';
-  for (const line of value.split('\\n')) {
-    const candidate = current ? current + '\\n' + line : line;
+  for (const line of value.split('\n')) {
+    const candidate = current ? current + '\n' + line : line;
     if (Array.from(candidate).length <= maxLength) {
       current = candidate;
       continue;
@@ -2087,7 +2087,7 @@ async function handleLineAssignmentContribution(
   const isStartCommand = normalized.includes('csai') && /(課題.{0,4}(追加|登録)|(追加|登録).*課題)/.test(normalized);
   const isCancelCommand = /^(中止|キャンセル|やめる)$/.test(normalized);
   // 「CSAI 沖縄」など別機能の明示コマンドを、課題入力セッションが横取りしない。
-  const isAnotherCsaiCommand = /^CSAI(?=$|[\\s:：、,]|[^\\x00-\\x7F])/iu.test(messageText.normalize('NFKC').trim());
+  const isAnotherCsaiCommand = /^CSAI(?=$|[\s:：、,]|[^\x00-\x7F])/iu.test(messageText.normalize('NFKC').trim());
   if (isAnotherCsaiCommand && !isStartCommand) return false;
   const admin = getLineAssignmentAdmin();
   if (!admin) {
