@@ -33,6 +33,8 @@ import {
 import { getDirectionPointer } from '@/lib/planet-free-flight-pointer';
 import ApproachPanel, { type AirHud } from '@/components/planet-world/ApproachPanel';
 import HarborPanel from '@/components/planet-world/HarborPanel';
+import { makeReliefSource } from '@/components/planet-world/relief-texture';
+import { loadEarthlikeTexture } from '@/components/planet-world/earthlike-surface';
 import { floatClearance } from '@/components/planet-world/flotation';
 import { makeHarbor, type HarborHud } from '@/components/planet-world/harbor-sequence';
 import { makeSurfaceWorld } from '@/components/planet-world/surface-world';
@@ -144,33 +146,123 @@ function makePlanetTexture(seed: number, atmosphereColor: string) {
 
 
 function makeCloudTexture(seed: number) {
+  const width = 1536;
+  const height = 768;
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  canvas.width = width;
+  canvas.height = height;
   const context = canvas.getContext('2d');
   if (!context) return new THREE.CanvasTexture(canvas);
-  const random = seeded(seed + 97);
-  for (let index = 0; index < 230; index += 1) {
-    const x = random() * canvas.width;
-    const y = random() * canvas.height;
-    const width = 18 + random() * 82;
-    const height = 5 + random() * 22;
-    context.save();
-    context.translate(x, y);
-    context.rotate((random() - 0.5) * 0.9);
-    context.fillStyle = 'rgba(255,255,255,' + (0.06 + random() * 0.16).toFixed(3) + ')';
-    context.shadowColor = 'rgba(255,255,255,0.55)';
-    context.shadowBlur = 10 + random() * 16;
-    context.beginPath();
-    context.ellipse(0, 0, width, height, 0, 0, Math.PI * 2);
-    context.fill();
-    context.restore();
+  let state = (seed + 97) >>> 0;
+  const random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+  const size = 256;
+  const lattice = Float32Array.from({ length: size * size }, () => random());
+  // Value noise whose longitude wraps around the planet after `across` cells.
+  const noise = (lon: number, lat: number, across: number, down: number) => {
+    const px = lon * across;
+    const py = lat * down;
+    const x0 = Math.floor(px);
+    const y0 = Math.floor(py);
+    const fx = px - x0;
+    const fy = py - y0;
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const wrap = (index: number) => ((index % across) + across) % across;
+    const at = (ix: number, iy: number) => lattice[(Math.min(size - 1, Math.max(0, iy)) * size + wrap(ix) % size)];
+    const a = at(x0, y0);
+    const b = at(x0 + 1, y0);
+    const c = at(x0, y0 + 1);
+    const d = at(x0 + 1, y0 + 1);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  };
+  const gauss = (value: number, centre: number, spread: number) => Math.exp(-(((value - centre) / spread) ** 2));
+  // Depressions: spiral storms in the westerly belts of both hemispheres, a few at high latitude.
+  const storms = Array.from({ length: 11 }, (_, index) => {
+    const north = index % 2 === 0;
+    const latitude = (0.55 + random() * 0.5) * (north ? 1 : -1);
+    return { lon: random() * Math.PI * 2, lat: latitude, reach: 0.18 + random() * 0.18, spin: north ? 1 : -1, power: 0.7 + random() * 0.6 };
+  });
+  const image = context.createImageData(width, height);
+  for (let y = 0; y < height; y += 1) {
+    const lat = (0.5 - (y + 0.5) / height) * Math.PI;
+    const squeeze = Math.max(0.12, Math.cos(lat));
+    for (let x = 0; x < width; x += 1) {
+      const lon = ((x + 0.5) / width) * Math.PI * 2;
+      // Wind bends the sampling point: storms twist it, the jets shear it.
+      let sampleLon = lon;
+      let sampleLat = lat;
+      let storm = 0;
+      for (const centre of storms) {
+        let dLon = lon - centre.lon;
+        dLon -= Math.round(dLon / (Math.PI * 2)) * Math.PI * 2;
+        const dx = dLon * Math.max(0.3, Math.cos(centre.lat));
+        const dy = lat - centre.lat;
+        const r = Math.hypot(dx, dy) / centre.reach;
+        if (r > 2.6) continue;
+        const twist = centre.spin * centre.power * 3.1 * Math.exp(-r * r * 0.55) * smoothstep(2.6, 1.7, r);
+        const cos = Math.cos(twist);
+        const sin = Math.sin(twist);
+        sampleLon += ((dx * cos - dy * sin) - dx) / Math.max(0.3, Math.cos(centre.lat));
+        sampleLat += (dx * sin + dy * cos) - dy;
+        storm = Math.max(storm, Math.exp(-r * r * 0.5) * centre.power);
+      }
+      const u = (((sampleLon / (Math.PI * 2)) % 1) + 1) % 1;
+      const v = Math.min(0.999, Math.max(0.001, 0.5 - sampleLat / Math.PI));
+      // Big swells first, then the ragged detail, warped by a slower noise.
+      const warpU = (noise(u, v, 8, 6) - 0.5) * 0.05;
+      const warpV = (noise(u + 0.37, v, 9, 6) - 0.5) * 0.06;
+      let amount = 0;
+      let weight = 0;
+      let strength = 1;
+      for (let octave = 0; octave < 7; octave += 1) {
+        const across = 6 * 2 ** octave;
+        amount += noise(u + warpU, v + warpV, across, Math.max(2, across / 3)) * strength;
+        weight += strength;
+        strength *= 0.6;
+      }
+      amount = Math.min(1, Math.max(0, (amount / weight - 0.5) * 2.7 + 0.5));
+      const absLat = Math.abs(lat);
+      // Cover by latitude: a narrow band of storm cloud at the equator, clear subtropical belts,
+      // broad cloud under the westerly storm tracks and over the poles.
+      let cover = 0.6 + gauss(absLat, 0.04, 0.1) * 0.35 - gauss(absLat, 0.45, 0.14) * 0.3
+        + gauss(absLat, 0.98, 0.26) * 0.3 + smoothstep(1.25, 1.5, absLat) * 0.08 + storm * 0.4;
+      cover = Math.min(0.95, Math.max(0.02, cover));
+      // Trade-wind cumulus: small scattered cells in the belts between the equator and the dry zones.
+      const cells = noise(u, v, 180, 70) * 0.55 + noise(u, v, 90, 36) * 0.45;
+      const trades = gauss(absLat, 0.27, 0.12) * (1 - storm);
+      const threshold = 0.8 - cover * 0.5;
+      // Ragged cumulus edges and lumpy tops from fine noise.
+      const fine = noise(u + warpU, v + warpV, 220, 90) * 0.55 + noise(u, v, 440, 180) * 0.45;
+      const edge = (fine - 0.5) * 0.22;
+      let density = smoothstep(threshold + edge, threshold + 0.16 + edge, amount);
+      density = Math.max(density, smoothstep(0.64, 0.78, cells) * trades * 0.8);
+      // Thin cloud is greyer, thick cloud tops are bright white.
+      const bright = 140 + Math.round(115 * (0.55 * smoothstep(threshold, threshold + 0.4, amount) + 0.45 * smoothstep(0.25, 0.75, fine)));
+      const at4 = (y * width + x) * 4;
+      image.data[at4] = Math.min(255, bright);
+      image.data[at4 + 1] = Math.min(255, bright + 2);
+      image.data[at4 + 2] = 255;
+      image.data[at4 + 3] = Math.round(255 * Math.min(1, density));
+    }
   }
+  context.putImageData(image, 0, 0);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
   texture.needsUpdate = true;
   return texture;
+}
+
+function smoothstep(low: number, high: number, value: number) {
+  const t = Math.min(1, Math.max(0, (value - low) / (high - low)));
+  return t * t * (3 - 2 * t);
 }
 
 function makeAtmosphere(radius: number, color: string) {
@@ -328,26 +420,14 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     const planetRadius = planetRadiusKm / KM_PER_SCENE_UNIT;
     const numericPlanetId = Number.parseInt(system.id.slice(-3), 10) || 1;
     const fallbackTexture = makePlanetTexture(numericPlanetId, system.atmosphereColor);
-    const loader = new THREE.TextureLoader();
     let planetMaterial: THREE.MeshStandardMaterial;
-    const planetTexture = loader.load(
-      getPlanetSurfaceTextureUrl(system.id),
-      (loaded) => {
-        loaded.colorSpace = THREE.SRGBColorSpace;
-        loaded.wrapS = THREE.RepeatWrapping;
-        loaded.wrapT = THREE.ClampToEdgeWrapping;
-        loaded.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
-        loaded.needsUpdate = true;
-      },
-      undefined,
-      () => {
-        planetMaterial.map = fallbackTexture;
-        planetMaterial.needsUpdate = true;
-      },
-    );
-    planetTexture.colorSpace = THREE.SRGBColorSpace;
-    planetTexture.wrapS = THREE.RepeatWrapping;
-    planetTexture.wrapT = THREE.ClampToEdgeWrapping;
+    const reliefSource = makeReliefSource();
+    resources.push({ dispose: reliefSource.dispose });
+    const planetTexture = loadEarthlikeTexture(getPlanetSurfaceTextureUrl(system.id), () => {
+      planetMaterial.map = fallbackTexture;
+      planetMaterial.needsUpdate = true;
+    }, reliefSource.fill);
+    planetTexture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
     planetMaterial = new THREE.MeshStandardMaterial({
       map: planetTexture,
       roughness: 0.9,
@@ -371,11 +451,36 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     const cloudMaterial = new THREE.MeshStandardMaterial({
       map: cloudTexture,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.95,
+      color: '#ffffff',
+      emissive: '#dfe9ff',
+      emissiveIntensity: 0.12,
       roughness: 1,
       metalness: 0,
       depthWrite: false,
     });
+    // Winds carry the cloud: trade winds blow it west near the equator, the westerlies carry it east
+    // in the middle latitudes, and the polar easterlies push it west again near the poles.
+    const windClock = { value: 0 };
+    cloudMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.uWindClock = windClock;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          uniform float uWindClock;
+          float zonalWind(float lat) {
+            float a = abs(lat);
+            float belts = -cos(3.0 * lat) * (1.0 - smoothstep(1.05, 1.25, a));
+            return belts * 0.6 - 0.45 * smoothstep(1.05, 1.4, a);
+          }`)
+        .replace('#include <map_fragment>', `
+          vec2 windUv = vMapUv;
+          windUv.x -= zonalWind((vMapUv.y - 0.5) * 3.14159265) * uWindClock;
+          // The flow also meanders north and south as it goes.
+          windUv.y += sin(windUv.x * 18.8496 + uWindClock * 40.0) * 0.004 * (1.0 - abs(vMapUv.y - 0.5) * 1.6);
+          vec4 cloudTexel = texture2D(map, windUv);
+          cloudTexel.rgb *= vec3(1.18, 1.3, 1.5);
+          diffuseColor *= cloudTexel;`);
+    };
     const clouds = new THREE.Mesh(new THREE.SphereGeometry(planetRadius * 1.012, 128, 96), cloudMaterial);
     scene.add(clouds);
     resources.push(clouds.geometry, cloudMaterial, cloudTexture);
@@ -498,7 +603,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       // The ground map has to line up with the orbit view.
       world ??= makeSurfaceWorld({
         airport, surfaceUrl: getPlanetSurfaceTextureUrl(system.id), atmosphereColor: system.atmosphereColor,
-        planetNumber: numericPlanetId, stage, compact: mount.clientWidth < 700, resources,
+        planetNumber: numericPlanetId, stage, compact: mount.clientWidth < 700, relief: reliefSource.texture, resources,
       });
       // The orbit view and the surface view are two renderings of one descent: dip through black between them.
       if (fadeRef.current) fadeRef.current.style.opacity = '0.85';
@@ -920,6 +1025,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       // The planet holds still where there is a spaceport, so city lights stay over their cities.
       if (!airport) planet.rotation.y += dt * 0.00017;
       clouds.rotation.y += dt * 0.00019;
+      windClock.value += dt * 0.00013;
       moonMeshes.forEach((moon, index) => { moon.rotation.y += dt * (0.00018 + index * 0.00004); });
       if (star) star.rotation.y += dt * 0.000025;
       stellarEffects.forEach(effect => effect.update(elapsed));

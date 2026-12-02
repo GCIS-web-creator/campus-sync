@@ -45,7 +45,7 @@ test('holding the approach path lands on the runway, and braking stops the ship 
 test('a stopped ship accelerates and takes off again', () => {
   const landed = fly(approachState(airport, CLEARANCE), {}, 200, 'touchdown').state;
   const stopped = fly(landed, { brake: true }, 60, 'failure').state;
-  const away = fly(stopped, state => ({ throttle: 1, pitch: state.speed > 0.285 ? 1 : 0 }), 60, 'takeoff');
+  const away = fly(stopped, state => ({ throttle: 1, pitch: state.speed > 0.47 ? 1 : 0 }), 60, 'takeoff');
   assert.equal(away.event, 'takeoff');
   assert.ok(fly(away.state, { throttle: 1 }, 10, 'failure').state.position && altitudeKm(fly(away.state, { throttle: 1 }, 10, 'failure').state.position) > 0.15);
 });
@@ -56,7 +56,7 @@ test('too fast, too steep, crooked or off-runway touchdowns fail', () => {
     const state = { ...start, ...change(start) };
     return fly(state, {}, 400, 'touchdown');
   };
-  assert.equal(low(() => ({ speed: 0.9 })).event, 'failure');
+  assert.equal(low(() => ({ speed: 1.3 })).event, 'failure');
   assert.match(low(() => ({ pitch: -0.5 })).state.failure, /水路の外|急すぎ/);
   const diving = fly({ ...approachState(airport, CLEARANCE), position: fly(approachState(airport, CLEARANCE), {}, 112, 'failure').state.position, pitch: -0.3 }, {}, 60, 'touchdown');
   assert.equal(diving.event, 'failure');

@@ -2,6 +2,7 @@
 // is a fictional simulation tuned for a kilometre-long ship, not real aerodynamics.
 import type { Vector3Km } from './planet-free-flight-physics.ts';
 import { FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM } from './planet-free-flight-physics.ts';
+import { getActiveRelief, reliefKmAt } from './planet-relief.ts';
 
 const R = FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM;
 
@@ -9,16 +10,16 @@ export const ATMOSPHERE_ENTRY_ALTITUDE_KM = 1_200;
 export const ATMOSPHERE_EXIT_ALTITUDE_KM = 1_300;
 export const RUNWAY_LENGTH_KM = 25;
 export const RUNWAY_WIDTH_KM = 2;
-export const STALL_SPEED_KM_S = 0.2;
-export const TAKEOFF_SPEED_KM_S = 0.28;
-export const APPROACH_SPEED_KM_S = 0.36;
-export const LANDING_MAX_SPEED_KM_S = 0.5;
-export const LANDING_MAX_SINK_KM_S = 0.03;
+export const STALL_SPEED_KM_S = 0.33;
+export const TAKEOFF_SPEED_KM_S = 0.46;
+export const APPROACH_SPEED_KM_S = 0.6;
+export const LANDING_MAX_SPEED_KM_S = 0.8;
+export const LANDING_MAX_SINK_KM_S = 0.05;
 export const LANDING_MAX_HEADING_ERROR = 12 * Math.PI / 180;
 export const GLIDE_ANGLE = 4 * Math.PI / 180;
 /** Distance of the aiming point past the runway threshold. */
 export const AIM_POINT_KM = 2;
-const APPROACH_DISTANCE_KM = 24;
+const APPROACH_DISTANCE_KM = 36;
 
 const add = (a: Vector3Km, b: Vector3Km): Vector3Km => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 const scale = (a: Vector3Km, s: number): Vector3Km => ({ x: a.x * s, y: a.y * s, z: a.z * s });
@@ -95,8 +96,11 @@ export function terrainHeightKm(airport: Airport, direction: Vector3Km) {
   const point = scale(direction, R);
   const wave = (list: readonly (readonly [number, number, number, number])[]) =>
     list.reduce((sum, [x, y, z, phase]) => sum + Math.sin(point.x * x + point.y * y + point.z * z + phase), 0) / list.length;
-  const hills = Math.max(0, wave(HILL_WAVES) + 0.22) ** 1.6 * shape.hillKm;
-  const mountains = Math.max(0, wave(MOUNTAIN_WAVES)) ** 1.5 * shape.mountainHeightKm * smooth(...shape.mountainKm, distance);
+  // The map decides where the highlands, ranges and plains are; the waves add local texture.
+  const relief = reliefKmAt(getActiveRelief(), direction.x, direction.y, direction.z);
+  const hills = Math.max(0, wave(HILL_WAVES) + 0.22) ** 1.6 * shape.hillKm * (0.3 + relief * 0.28);
+  const grain = 0.55 + 0.9 * Math.max(0, wave(MOUNTAIN_WAVES) + 0.5);
+  const mountains = relief * grain * smooth(...shape.mountainKm, distance);
   return (hills + mountains) * reach;
 }
 
@@ -132,10 +136,10 @@ export type FlightInput = { dtSeconds: number; pitch: number; turn: number; thro
 export type FlightEvent = 'none' | 'touchdown' | 'takeoff' | 'failure' | 'exit';
 
 export const altitudeKm = (position: Vector3Km) => length(position) - R;
-export const maxAtmosphereSpeedKmS = (altitude: number) => 0.7 + Math.max(0, altitude) * 0.04;
+export const maxAtmosphereSpeedKmS = (altitude: number) => 1.2 + Math.max(0, altitude) * 0.06;
 
 /** Over the city, low down, ships must keep to this speed. */
-export const CITY_SPEED_LIMIT_KM_S = 0.55;
+export const CITY_SPEED_LIMIT_KM_S = 0.9;
 export const CITY_LIMIT_RADIUS_KM = 26;
 export const CITY_LIMIT_CEILING_KM = 4;
 export function overCity(airport: Airport, position: Vector3Km) {
@@ -229,16 +233,16 @@ export function stepAtmosphericFlight(state: FlightState, input: FlightInput, ai
   let heading = unit(add(scale(state.heading, Math.cos(angle)), scale(left, Math.sin(angle))));
 
   if (grounded) {
-    const drive = input.throttle > 0 ? 0.014 : input.throttle < 0 ? -0.01 : -0.001;
-    speed = clamp(speed + (drive - (input.brake ? 0.02 : 0)) * dt, 0, CITY_SPEED_LIMIT_KM_S);
+    const drive = input.throttle > 0 ? 0.03 : input.throttle < 0 ? -0.02 : -0.002;
+    speed = clamp(speed + (drive - (input.brake ? 0.04 : 0)) * dt, 0, CITY_SPEED_LIMIT_KM_S);
     pitch = 0;
   } else {
-    const rate = 0.02 + speed * 0.4;
-    speed += (input.throttle * rate - (input.brake ? 0.03 + speed * 0.9 : 0) - 0.006 * Math.sin(pitch)) * dt;
+    const rate = 0.045 + speed * 0.55;
+    speed += (input.throttle * rate - (input.brake ? 0.06 + speed * 1.1 : 0) - 0.006 * Math.sin(pitch)) * dt;
     const limit = speedLimitKmS(airport, state.position);
     if (speed > limit) speed = Math.max(limit, speed - (speed - limit) * 1.2 * dt - 0.02 * dt);
     speed = Math.max(0.1, speed);
-    pitch = clamp(pitch + clamp(input.pitch, -1, 1) * 0.3 * dt, -0.7, 0.7);
+    pitch = clamp(pitch + clamp(input.pitch, -1, 1) * 0.38 * dt, -0.7, 0.7);
   }
 
   const lift = clamp(speed / STALL_SPEED_KM_S, 0, 1);

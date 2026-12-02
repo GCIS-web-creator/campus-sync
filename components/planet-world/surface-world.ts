@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeFacadeMaterial, type CityUniforms } from '@/components/planet-world/city-shaders';
+import { loadEarthlikeTexture } from '@/components/planet-world/earthlike-surface';
 import { makeGlowFactory } from '@/components/planet-world/ship-self-lighting';
 import { buildCityLayout, type CityShape } from '@/lib/planet-city';
 import { FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM, type Vector3Km } from '@/lib/planet-free-flight-physics';
@@ -59,6 +60,7 @@ function terrainChunk() {
     uniform vec3 uAirportUp;
     uniform vec3 uAirportEast;
     uniform vec3 uAirportNorth;
+    uniform sampler2D uRelief;
     ${waves('hillWave', HILL_WAVES)}
     ${waves('mountainWave', MOUNTAIN_WAVES)}
     float terrain(vec3 direction) {
@@ -71,8 +73,11 @@ function terrainChunk() {
       float reach = (1.0 - corridor) * (1.0 - basin) * (1.0 - smoothstep(${pair(shape.fadeKm)}, distance_));
       if (reach <= 0.0) return 0.0;
       vec3 point = direction * ${number(R)};
-      float hills = pow(max(hillWave(point) + 0.22, 0.0), 1.6) * ${number(shape.hillKm)};
-      float mountains = pow(max(mountainWave(point), 0.0), 1.5) * ${number(shape.mountainHeightKm)} * smoothstep(${pair(shape.mountainKm)}, distance_);
+      vec2 mapUv = vec2(fract(atan(direction.z, -direction.x) / 6.2831853), 0.5 + asin(clamp(direction.y, -1.0, 1.0)) / 3.14159265);
+      float relief = textureLod(uRelief, mapUv, 0.0).r;
+      float hills = pow(max(hillWave(point) + 0.22, 0.0), 1.6) * ${number(shape.hillKm)} * (0.3 + relief * 0.28);
+      float grain = 0.55 + 0.9 * max(mountainWave(point) + 0.5, 0.0);
+      float mountains = relief * grain * smoothstep(${pair(shape.mountainKm)}, distance_);
       return (hills + mountains) * reach;
     }`;
 }
@@ -162,6 +167,10 @@ function terrainMaterial(uniforms: Record<string, THREE.IUniform>) {
         float forest = smoothstep(0.58, 0.7, sNoise(q * 0.55 + 31.0) + (fine - 0.5) * 0.28 + (sNoise(q * 3.7) - 0.5) * 0.16);
         land = mix(land, vec3(0.025, 0.07, 0.025) * (0.7 + fine * 0.6), forest * (1.0 - farmed) * smoothstep(500.0, 200.0, range));
         vec3 color = mix(land, base * 0.8, water * smoothstep(30.0, 120.0, range));
+        // Where the map shows dry yellow-green country, bare steppe and desert.
+        float dryLand = (1.0 - water) * smoothstep(0.42, 0.58, base.r) * smoothstep(50.0, 200.0, range);
+        vec3 sand = mix(vec3(0.46, 0.36, 0.21), vec3(0.74, 0.6, 0.37), sNoise(q * 0.45) * 0.7 + sNoise(q * 3.1) * 0.3) * (0.82 + fine * 0.3);
+        color = mix(color, sand, dryLand * 0.92);
 
         // Slope of the land, worked out per pixel so that ridges stay crisp.
         vec3 normal = d;
@@ -182,10 +191,10 @@ function terrainMaterial(uniforms: Record<string, THREE.IUniform>) {
         }
         // Woods on the slopes, bare rock where it is steep or high, snow on the summits.
         float wooded = smoothstep(0.015, 0.12, vHeight) * smoothstep(0.34, 0.62, sNoise(q * 0.8 + 7.0) + (sNoise(q * 4.3) - 0.5) * 0.35);
-        color = mix(color, vec3(0.03, 0.082, 0.03) * (0.7 + fine * 0.7), wooded * (1.0 - smoothstep(1.1, 1.7, vHeight)));
+        color = mix(color, vec3(0.03, 0.082, 0.03) * (0.7 + fine * 0.7), wooded * (1.0 - dryLand) * (1.0 - smoothstep(1.8, 2.6, vHeight)));
         vec3 rock = mix(vec3(0.16, 0.13, 0.11), vec3(0.3, 0.26, 0.22), sNoise(q * 1.3 + vHeight * 9.0)) * (0.75 + fine * 0.5);
-        color = mix(color, rock, max(smoothstep(0.55, 1.1, slope) * smoothstep(0.08, 0.3, vHeight), smoothstep(1.0, 2.0, vHeight + broad * 0.5)));
-        color = mix(color, vec3(0.82, 0.86, 0.92), smoothstep(2.3, 2.9, vHeight + broad * 0.7 - slope * 0.3));
+        color = mix(color, rock, max(smoothstep(0.55, 1.1, slope) * smoothstep(0.08, 0.3, vHeight), smoothstep(1.7, 3.0, vHeight + broad * 0.5)));
+        color = mix(color, vec3(0.82, 0.86, 0.92), smoothstep(3.4, 4.3, vHeight + broad * 0.7 - slope * 0.3));
 
         // The city thins out gradually into suburbs, villages and the roads between them.
         vec2 fromCity = q - vec2(0.0, ${number(CITY_NORTH_KM)});
@@ -653,6 +662,7 @@ export function makeSurfaceWorld(options: {
   planetNumber: number;
   stage: number;
   compact: boolean;
+  relief: THREE.Texture;
   resources: Resources;
 }) {
   const { airport, resources } = options;
@@ -662,9 +672,7 @@ export function makeSurfaceWorld(options: {
   const north = vector(airport.north);
   const sunDirection = up.clone().multiplyScalar(0.62).addScaledVector(east, -0.45).addScaledVector(north, -0.64).normalize();
 
-  const surface = new THREE.TextureLoader().load(options.surfaceUrl);
-  surface.colorSpace = THREE.SRGBColorSpace;
-  surface.wrapS = THREE.RepeatWrapping;
+  const surface = loadEarthlikeTexture(options.surfaceUrl);
   surface.generateMipmaps = false;
   surface.minFilter = THREE.LinearFilter;
   resources.push(surface);
@@ -684,6 +692,7 @@ export function makeSurfaceWorld(options: {
     uAirportUp: { value: up },
     uAirportEast: { value: east },
     uAirportNorth: { value: north },
+    uRelief: { value: options.relief },
     uMaxArc: { value: 0.1 },
   });
   const groundGeometry = groundGrid(options.compact ? 170 : 240, options.compact ? 192 : 288);
