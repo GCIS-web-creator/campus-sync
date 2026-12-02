@@ -78,9 +78,12 @@ try {
   });
   const pageErrors = [];
   const webglErrors = [];
+  const imperialModelErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('console', message => {
-    if (message.type() === 'error' && /shader|webgl|glsl|program/i.test(message.text())) webglErrors.push(message.text());
+    if (message.type() !== 'error') return;
+    if (/shader|webgl|glsl|program/i.test(message.text())) webglErrors.push(message.text());
+    if (/Imperial explorer GLB could not be loaded/i.test(message.text())) imperialModelErrors.push(message.text());
   });
 
   await page.route('**/*', async route => {
@@ -282,8 +285,22 @@ try {
   await page.getByText('5 ARTIFICIAL SATELLITES', { exact: true }).waitFor({ state: 'visible' });
   assert.ok(planetGetCalls >= 1, 'Planet API should load on first view');
 
-  // Exercise the new free-flight mode in a real WebGL browser session.
+  // Select the supplied fifth vessel and verify all four real model-data
+  // chunks are fetched by the browser before the 3D scene becomes active.
+  await page.getByRole('button', { name: '星系ビュー', exact: true }).click();
+  const imperialChoice = page.getByRole('button', { name: 'インペリアル級探査艦', exact: true });
+  await imperialChoice.waitFor({ state: 'visible' });
+  await imperialChoice.click();
+  assert.equal(await imperialChoice.getAttribute('aria-pressed'), 'true', 'Fifth Imperial explorer should become the selected vessel');
+  const imperialPartResponses = [1, 2, 3, 4].map((part) => page.waitForResponse((response) => {
+    const pathname = new URL(response.url()).pathname;
+    return pathname === `/models/imperial-explorer.glb.gz.b64.part${part}`;
+  }, { timeout: 60000 }));
+  // Exercise the new free-flight mode in a real WebGL browser session; this
+  // makes the selected Imperial GLB builder run instead of testing only the selector.
   await page.getByRole('button', { name: '自由航行 · 無料', exact: true }).click();
+  const loadedImperialParts = await Promise.all(imperialPartResponses);
+  assert.deepEqual(loadedImperialParts.map((response) => response.status()), [200, 200, 200, 200], 'All four original GLB data chunks should load successfully');
   await page.locator('[aria-label="小型宇宙艇の自由航行3Dシミュレーター"]').waitFor({ state: 'visible' });
   await page.getByText('CAMPUSSYNC · FREE FLIGHT', { exact: true }).waitFor({ state: 'visible' });
   await page.getByText('NON-COMBAT EXPLORATION SIMULATOR', { exact: true }).waitFor({ state: 'visible' });
@@ -291,6 +308,10 @@ try {
   await page.getByText('ALTITUDE', { exact: true }).waitFor({ state: 'visible' });
   await page.getByText('ACCELERATION', { exact: true }).waitFor({ state: 'visible' });
   await page.getByText('PROPULSION RESERVE', { exact: true }).waitFor({ state: 'visible' });
+  // A malformed payload or GLTF parse failure is reported by the vessel
+  // loader; allow its async parse/render continuation to complete before asserting.
+  await page.waitForTimeout(1200);
+  assert.deepEqual(imperialModelErrors, [], 'The supplied Imperial GLB should parse and attach without loader errors');
   await page.getByRole('button', { name: '操縦席', exact: true }).click();
   await page.getByRole('button', { name: '360°観察', exact: true }).click();
   await page.getByRole('button', { name: '追跡視点', exact: true }).click();
