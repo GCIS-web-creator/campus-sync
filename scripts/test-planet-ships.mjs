@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import { DEFAULT_SHIP_ID, SHIPS, parseShipId, readSelectedShip, subscribeSelectedShip, writeSelectedShip } from '../lib/ship-selection.ts';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -54,9 +55,10 @@ test('the fifth vessel is a non-weapon explorer with scan animation and engine t
   assert.match(builder, /model\.userData\.setThrust\(thrust\)/);
 });
 
-test('the supplied GLB is a complete glTF 2.0 asset in public/models', () => {
+test('the supplied GLB is regenerated from the canonical checked source pack', () => {
   const glb = readFileSync(new URL('../public/models/imperial-explorer.glb', import.meta.url));
   assert.equal(glb.length, 32544);
+  assert.equal(createHash('sha256').update(glb).digest('hex'), 'd652b48119b6706b02b9aece0637bd5a1f807fd2f34d1bd6f564471bdaf0e698');
   assert.equal(glb.toString('ascii', 0, 4), 'glTF');
   assert.equal(glb.readUInt32LE(4), 2);
   assert.equal(glb.readUInt32LE(8), glb.length);
