@@ -196,7 +196,7 @@ export function makeHarbor(options: {
       : phase === 'arrive'
         ? { phase, title: '地下収容施設', text: travelled < 5.4 ? '地下通路を下っています' : '第' + berth.number + 'バースへ接岸します' }
         : phase === 'parked'
-          ? { phase, title: '収容完了', text: name + 'は第' + berth.number + 'バースに停泊しました。ほか3隻も停泊中です' }
+          ? { phase, title: '収容完了', text: name + 'は第' + berth.number + 'バースに停泊しました。ほか' + (SHIPS.length - 1) + '隻も停泊中です' }
           : { phase, title: '出港中', text: 'バースを離れて水路へ戻ります' };
     return { done, fade, hud };
   };
