@@ -70,6 +70,38 @@ test('the guide reuses the existing cached Naha weather endpoint rather than mak
   assert.match(weatherRoute, /api\.open-meteo\.com/);
 });
 
+
+test('schedule intent is evaluated before generic hotel, meal, and etiquette topics', () => {
+  const scheduleIndex = guide.indexOf('const asksSchedule =');
+  const hotelIndex = guide.indexOf("if (/ホテル|宿泊|部屋|点呼");
+  const mealIndex = guide.indexOf("if (/食事|夕食|朝食");
+  const etiquetteIndex = guide.indexOf("if (/文化|マナー");
+  assert.ok(scheduleIndex >= 0, 'missing schedule intent classifier');
+  assert.ok(hotelIndex > scheduleIndex, 'hotel category is checked before schedule questions');
+  assert.ok(mealIndex > scheduleIndex, 'meal category is checked before schedule questions');
+  assert.ok(etiquetteIndex > scheduleIndex, 'etiquette category is checked before schedule questions');
+  assert.match(guide, /function buildFourDayOverview/);
+  assert.match(guide, /function buildDayOneClassAnswer/);
+  assert.match(guide, /平和学習|ひめゆり/);
+});
+
+test('Okinawa questions use Flex Message replies and preserve follow-up buttons', () => {
+  assert.match(webhook, /function buildOkinawaCsaiFlexMessage/);
+  assert.match(webhook, /function replyOkinawaFlex/);
+  assert.match(webhook, /kind: 'campus_ai_okinawa_flex'/);
+  assert.match(webhook, /messages: applyCampusSyncFlexFooters\(\[message\]\)/);
+  const handlerStart = webhook.indexOf('const okinawaReply = await getOkinawaCsaiReply');
+  const handlerEnd = webhook.indexOf('// 「CSAI ミニアプリ」', handlerStart);
+  const handler = webhook.slice(handlerStart, handlerEnd);
+  assert.match(handler, /await replyOkinawaFlex\(/);
+  assert.doesNotMatch(handler, /await replyPlain\(/);
+});
+
+test('CSAI feature commands are not intercepted by assignment input sessions', () => {
+  assert.match(webhook, /const isAnotherCsaiCommand =/);
+  assert.match(webhook, /if \(isAnotherCsaiCommand && !isStartCommand\) return false;/);
+});
+
 test('packing, flight, hotel, meal, and emergency guidance preserve critical school and public safety rules', () => {
   assert.match(guide, /モバイルバッテリーは手荷物のみ/);
   assert.match(guide, /160Wh以下/);
