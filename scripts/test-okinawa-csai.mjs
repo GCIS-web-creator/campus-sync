@@ -82,6 +82,7 @@ test('schedule intent is evaluated before generic hotel, meal, and etiquette top
   assert.ok(etiquetteIndex > scheduleIndex, 'etiquette category is checked before schedule questions');
   assert.match(guide, /function buildFourDayOverview/);
   assert.match(guide, /function buildDayOneClassAnswer/);
+  assert.match(guide, /function buildFlightAnswer\\(question: string\\)/);
   assert.match(guide, /平和学習|ひめゆり/);
 });
 
