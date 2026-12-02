@@ -30,7 +30,7 @@ export function makeImperialExplorationVessel(_renderer: THREE.WebGLRenderer, re
     },
   });
 
-  void loadImperialExplorerGLB('/models/imperial-explorer.glb', 100, 'gold')
+  void loadImperialExplorerGLB('/models/imperial-explorer.glb.gz.b64', 100, 'gold')
     .then((model) => {
       if (disposed) {
         disposeObject(model);
