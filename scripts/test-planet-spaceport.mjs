@@ -120,7 +120,7 @@ test('a ship stopped at the entrance is recognised, and the quay stops a slow sh
 test('every ship has its own berth and the other three are already docked', () => {
   for (const { id } of SHIPS) {
     const others = dockedShips(id);
-    assert.equal(others.length, 3);
+    assert.equal(others.length, SHIPS.length - 1);
     const own = berthOf(id);
     assert.ok(others.every(ship => Math.abs(ship.x - own.x) >= 1));
     const path = arrivalPath(id);

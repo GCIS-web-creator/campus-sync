@@ -1,0 +1,220 @@
+"use client";
+
+/**
+ * ImperialExplorationVessel.tsx
+ * Builds the supplied low-poly hull into a gold-plated deep-space explorer.
+ * Its additions are strictly non-weapon systems: navigation sensors,
+ * rotating observation rings, communications aerials, utility bays,
+ * radiator panels and illuminated propulsion nozzles.
+ *
+ * The original hull is kept intact; the procedural pass adds the material,
+ * panel-line and lighting treatment used by the CampusSync spacecraft viewer.
+ */
+import { useEffect, useRef } from "react";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+
+/* ------------------------------------------------------------------ */
+/* Palette (参考画像からサンプリング: 明部 #92afc0 / 中間 #677988 / 影 #3a4452) */
+/* ------------------------------------------------------------------ */
+export type ShipTheme = "gold" | "silver";
+export interface ThemeDef {
+  mode: 0 | 1; // 0 = 塗装装甲 / 1 = 黒い下地 + 金属プレート
+  paint: number; shade: number; panel: number; gunmetal: number; glow: number; glowCyan: number;
+  chrome: number; flame: number; darkMetal: number;
+  bg: number; envBase: number; envIntensity: number; exposure: number;
+  keyColor: number; rimColor: number; bloom: number; bloomThreshold: number;
+}
+export const SHIP_THEMES: Record<ShipTheme, ThemeDef> = {
+  silver: {
+    mode: 0,
+    paint: 0x86a3b4, // 淡い青灰色の装甲(明部)
+    shade: 0x566676, panel: 0x1a1f2e, gunmetal: 0x56657a,
+    glow: 0xb7a6ff, glowCyan: 0xb4ecff, chrome: 0xeef5f9, flame: 0x8a7dff, darkMetal: 0.45,
+    bg: 0x04060e, envBase: 0x5b6b82, envIntensity: 1.0, exposure: 0.9,
+    keyColor: 0xffffff, rimColor: 0x8a7dff, bloom: 0.35, bloomThreshold: 1.5,
+  },
+  gold: {
+    mode: 1,
+    paint: 0xffc84e, // 金のプレート
+    shade: 0xa8761e, // 腹側の暗い金
+    panel: 0x0b0a0d, // 黒い下地
+    gunmetal: 0x1a161a, glow: 0xffa83a, glowCyan: 0xffe0a0, chrome: 0xffd98a, flame: 0xff9a2e, darkMetal: 0.85,
+    bg: 0x040302, envBase: 0x8a6a3a, envIntensity: 1.7, exposure: 1.0,
+    keyColor: 0xfff0d0, rimColor: 0xff9a40, bloom: 0.45, bloomThreshold: 2.6,
+  },
+};
+/** 旧名互換 */
+export const SHIP_COLORS = SHIP_THEMES.silver;
+
+/* ------------------------------------------------------------------ */
+/* GLSL                                                                 */
+/* ------------------------------------------------------------------ */
+const NOISE_GLSL = /* glsl */ `
+float sHash(vec3 p){ p = fract(p*0.3183099 + vec3(0.1,0.2,0.3)); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float sHash2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+float sNoise(vec3 x){
+  vec3 i = floor(x); vec3 f = fract(x); f = f*f*(3.0-2.0*f);
+  return mix(
+    mix(mix(sHash(i+vec3(0,0,0)), sHash(i+vec3(1,0,0)), f.x), mix(sHash(i+vec3(0,1,0)), sHash(i+vec3(1,1,0)), f.x), f.y),
+    mix(mix(sHash(i+vec3(0,0,1)), sHash(i+vec3(1,0,1)), f.x), mix(sHash(i+vec3(0,1,1)), sHash(i+vec3(1,1,1)), f.x), f.y),
+    f.z);
+}
+`;
+
+/** 装甲マテリアル。silver=淡い青灰色マット塗装 / gold=黒い下地に浮かぶ金の鏡面プレート+発光ライン */
+export function createArmorMaterial(theme: ShipTheme = "gold"): THREE.MeshPhysicalMaterial {
+  const T = SHIP_THEMES[theme];
+  const gold = T.mode === 1;
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    metalness: gold ? 1.0 : 0.12,
+    roughness: gold ? 0.2 : 0.55,
+    clearcoat: gold ? 0.0 : 0.25,
+    clearcoatRoughness: gold ? 0.08 : 0.35,
+    flatShading: true,
+    envMapIntensity: gold ? 1.3 : 1.0,
+  });
+  const col = (hex: number) => new THREE.Color(hex);
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uPaint = { value: col(T.paint) };
+    shader.uniforms.uShade = { value: col(T.shade) };
+    shader.uniforms.uPanel = { value: col(T.panel) };
+    shader.uniforms.uGlow = { value: col(T.glow) };
+    shader.uniforms.uCyan = { value: col(T.glowCyan) };
+    shader.uniforms.uMode = { value: T.mode };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>\nvarying vec3 vSP;\nvarying vec3 vSN;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvSP = position;\nvSN = normal;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+uniform vec3 uPaint; uniform vec3 uShade; uniform vec3 uPanel; uniform vec3 uGlow; uniform vec3 uCyan; uniform float uMode;
+varying vec3 vSP;
+varying vec3 vSN;
+${NOISE_GLSL}`,
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+vec3 shipEmis = vec3(0.0);
+float shipRough = 0.55;
+float shipMetal = 0.12;
+{
+  vec3 p = vSP;
+  vec3 n = normalize(vSN);
+  vec3 an = abs(n);
+  vec2 pu; float axis;
+  if (an.y >= an.x && an.y >= an.z) { pu = p.xz; axis = 1.0; }
+  else if (an.x >= an.z)            { pu = p.yz; axis = 0.0; }
+  else                              { pu = p.xy; axis = 2.0; }
+  vec2 w = vec2(sNoise(p*0.12), sNoise(p*0.12 + vec3(7.3,1.7,4.1)));
+  pu += (w - 0.5) * 1.6;
+  float cs = 6.5;
+  vec2 g = pu / cs;
+  vec2 ci = floor(g);
+  vec2 f = fract(g);
+  float h = sHash2(ci + axis*41.0 + ((n.x+n.y+n.z) > 0.0 ? 7.0 : 0.0));
+  float d = min(min(f.x, 1.0-f.x), min(f.y, 1.0-f.y)) * cs;
+  float aa = fwidth(d);
+  float line = 1.0 - smoothstep(0.03, 0.06 + 1.2*aa, d);
+  float inner = step(0.12, f.x) * step(f.x, 0.88) * step(0.12, f.y) * step(f.y, 0.88);
+  float dotL = step(0.30, h) * (1.0 - step(0.38, h)) * (1.0 - smoothstep(0.045, 0.07, length(f - vec2(0.88, 0.12))));
+  float strip = step(0.50, h) * (1.0 - step(0.53, h)) * inner * step(0.44, f.y) * step(f.y, 0.56);
+
+  if (uMode > 0.5) {
+    // ---- 金: 黒い下地 + 浮いた金属プレート ----
+    float inset = smoothstep(0.0, 0.10, min(min(f.x, 1.0-f.x), min(f.y, 1.0-f.y)));
+    float plate = smoothstep(0.26, 0.30, h) * inset;
+    vec3 goldc = mix(uShade, uPaint, smoothstep(-0.6, 0.4, n.y));
+    goldc *= 0.62 + 0.80*h;
+    goldc = mix(goldc, uPaint*1.35, step(0.88, h)*0.7);
+    goldc *= 0.92 + 0.16*sNoise(p*0.25);       // 金の微妙なムラ
+    goldc = mix(goldc, uShade*0.4, line*0.5);
+    // 黒い下地側の発光シーム(h 0.10-0.14) / 金プレート上の六角風リング(h 0.60-0.66)
+    float seam = step(0.10, h) * (1.0 - step(0.14, h)) * inner * step(0.40, f.y) * step(f.y, 0.60);
+    float ring = step(0.60, h) * (1.0 - step(0.66, h)) * smoothstep(0.30, 0.36, d) * (1.0 - smoothstep(0.52, 0.58, d)) * plate;
+    diffuseColor.rgb = mix(uPanel, goldc, plate);
+    shipMetal = mix(0.7, 1.0, plate);
+    shipRough = mix(0.40, 0.09 + 0.10*h, plate);
+    shipEmis = uGlow * (ring*2.8 + seam*2.4 + strip*2.0) + uCyan * dotL * 3.0;
+  } else {
+    // ---- 銀: 淡い青灰色のマット塗装 ----
+    vec3 base = mix(uShade, uPaint, smoothstep(-0.7, 0.35, n.y));
+    base *= 0.90 + 0.20*h;
+    base *= 0.92 + 0.16*sNoise(p*0.05);
+    vec3 c = base;
+    float vent = step(0.945, h);
+    c = mix(c, uPanel, vent * inner * 0.9);
+    vec2 sub = fract(f*5.0) - 0.5;
+    float holes = step(0.87, h) * (1.0 - step(0.945, h)) * inner * (1.0 - smoothstep(0.20, 0.27, length(sub)));
+    c = mix(c, uPanel*0.7, holes*0.9);
+    c = mix(c, uShade*0.55, line*0.7);
+    shipEmis = uCyan * dotL * 2.0 + uGlow * strip * 1.6;
+    diffuseColor.rgb = c;
+    shipRough = mix(0.58, 0.34, clamp(vent + line*0.5, 0.0, 1.0));
+    shipMetal = 0.12;
+  }
+}`,
+      )
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\nroughnessFactor = shipRough;`)
+      .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>\nmetalnessFactor = shipMetal;`)
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance += shipEmis;`);
+  };
+  mat.customProgramCacheKey = () => "imperial-armor-v4-" + theme;
+  return mat;
+}
+
+/** 液体金属(鏡面クローム)。頂点がゆっくりうねる */
+export function createChromeMaterial(theme: ShipTheme = "gold"): THREE.MeshPhysicalMaterial {
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: SHIP_THEMES[theme].chrome,
+    metalness: 1.0,
+    roughness: 0.05,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    envMapIntensity: 1.8,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = { value: 0 };
+    mat.userData.shader = shader;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>\nuniform float uTime;`)
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+float wob = sin(position.x*0.9 + uTime*1.6) * sin(position.y*1.1 - uTime*1.3) * sin(position.z*0.8 + uTime*1.1);
+transformed += normal * wob * 0.35;`,
+      );
+  };
+  mat.customProgramCacheKey = () => "imperial-chrome-v4-" + theme;
+  return mat;
+}
+
+/* ------------------------------------------------------------------ */
+/* ジオメトリ小道具                                                      */
+/* ------------------------------------------------------------------ */
+const V3 = THREE.Vector3;
+
+/** position だけの非インデックス形状にして面法線を計算(=フラットシェード用) */
+function clean(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const ni = g.index ? g.toNonIndexed() : g;
+  const p = ni.getAttribute("position");
+  const arr = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    arr[i * 3] = p.getX(i);
+    arr[i * 3 + 1] = p.getY(i);
+    arr[i * 3 + 2] = p.getZ(i);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.BufferAttribute(arr, 3));
+  out.computeVertexNormals();
+  return out;
+}

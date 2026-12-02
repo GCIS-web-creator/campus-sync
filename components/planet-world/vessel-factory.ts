@@ -3,6 +3,7 @@ import { makeCerberusOgrea } from '@/components/planet-world/cerberus-ogrea-vess
 import { makeExplorationVessel } from '@/components/planet-world/crimson-exploration-vessel';
 import { makeChrysoLevir } from '@/components/planet-world/chryso-levir-vessel';
 import { makeConqueraniStella } from '@/components/planet-world/conquerani-stella-vessel';
+import { makeImperialExplorationVessel } from '@/components/planet-world/imperial-exploration-vessel';
 import { applyShipRealism } from '@/components/planet-world/ship-realism';
 import { readSelectedShip, type ShipId } from '@/lib/ship-selection';
 
@@ -10,6 +11,9 @@ const BUILDERS = { crimson: makeExplorationVessel, cerberus: makeCerberusOgrea, 
 
 /** Builds the viewer's chosen vessel. Every vessel shares length, heading and setThrust. */
 export function makeVessel(renderer: THREE.WebGLRenderer, resources: Array<{ dispose: () => void }>, ship: ShipId = readSelectedShip(), occlusionTile?: number) {
+  // The imported explorer owns its gold shader, scan animation and fittings.
+  // Skip generic fittings for this vessel; they are already part of its model.
+  if (ship === 'imperial') return makeImperialExplorationVessel(renderer, resources);
   // Ships seen only from a distance can be measured more coarsely to save video memory.
   return applyShipRealism(renderer, BUILDERS[ship](renderer, resources), ship, resources, occlusionTile);
 }

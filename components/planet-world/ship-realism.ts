@@ -18,7 +18,8 @@ type Style = { armour: string; steel: string; lens: string; window: string; turr
 
 // Mounts are in ship lengths. A side mount's first number is its height (y).
 const pairs = (x: number, z: number, face: Face, size: number): Mount[] => [[x, z, face, size], [-x, z, face, size]];
-const STYLES: Record<ShipId, Style> = {
+type StyledShipId = Exclude<ShipId, 'imperial'>;
+const STYLES: Record<StyledShipId, Style> = {
   crimson: {
     armour: '#7a1019', steel: '#4b4f58', lens: '#7fe9ff', window: '#ffd9b0',
     turrets: [...pairs(0.045, 0.14, 'top', 0.021), ...pairs(0.022, -0.1, 'top', 0.015), ...pairs(0.14, 0.25, 'top', 0.019), ...pairs(0.14, 0.27, 'bottom', 0.017), [0, 0.04, 'bottom', 0.024]],
@@ -48,7 +49,7 @@ const RAYS: Record<Face, [origin: (a: number, z: number) => THREE.Vector3, direc
 const isHullMetal = (material: THREE.Material | THREE.Material[]): material is THREE.MeshStandardMaterial =>
   material instanceof THREE.MeshStandardMaterial && !material.customProgramCacheKey().includes('liquid');
 
-export function applyShipRealism(renderer: THREE.WebGLRenderer, ship: THREE.Group, id: ShipId, resources: Resources, occlusionTile?: number) {
+export function applyShipRealism(renderer: THREE.WebGLRenderer, ship: THREE.Group, id: StyledShipId, resources: Resources, occlusionTile?: number) {
   const style = STYLES[id];
   const unit = VOYAGE_SCALE.spacecraftLength;
   const uniforms: HullSurfaceUniforms = {

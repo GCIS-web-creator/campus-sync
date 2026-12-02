@@ -1,0 +1,130 @@
+      armor.push(put(new THREE.BoxGeometry(2.3, 0.12, 0.28), [1.25, sensorY + 2.0, sensorZ], [0, 0, 0.12]));
+    }
+  }
+
+  /* ---- 上面: 回転式の観測・通信ドーム(非武装) ---- */
+  const rotatingSensors: Array<{ x: number; y: number; z: number; scale: number; speed: number }> = [];
+  const sensorDome = (x: number, z: number, s: number) => {
+    const y0 = topY(x, z);
+    if (y0 === null) return;
+    dark.push(put(new THREE.CylinderGeometry(3.2 * s, 3.6 * s, 1.2 * s, 10), [x, y0 + 0.35 * s, z]));
+    chrome.push(put(new THREE.SphereGeometry(2.45 * s, 28, 18), [x, y0 + 1.35 * s, z], [0, 0, 0], [1, 0.72, 1.1]));
+    glow.push(put(new THREE.TorusGeometry(2.8 * s, 0.1 * s, 8, 32), [x, y0 + 0.78 * s, z], [Math.PI / 2, 0, 0]));
+    armor.push(put(new THREE.CylinderGeometry(0.12 * s, 0.18 * s, 2.8 * s, 6), [x, y0 + 3.1 * s, z - 1.6 * s]));
+    rotatingSensors.push({ x, y: y0 + 1.55 * s, z, scale: s, speed: 0.18 + rotatingSensors.length * 0.07 });
+  };
+  sensorDome(0, 27, 0.82);
+  sensorDome(0, 8, 1.0);
+  sensorDome(0, -17, 0.72);
+
+  /* ---- 側面: 研究機器・補給用ユーティリティベイ(非武装) ---- */
+  const equipmentBay = (sign: number, z: number, big: number) => {
+    const y = midY(z);
+    const xs = sideX(sign, y, z);
+    if (xs === null) return;
+    const w = 5.8 * big, h = 6.4 * big, l = 15.5 * big;
+    const cx = xs + sign * (w / 2 - 1.2);
+    dark.push(put(new THREE.BoxGeometry(w, h, l), [cx, y, z]));
+    armor.push(put(new THREE.BoxGeometry(w + 0.8, 0.9, l * 0.84), [cx, y + h / 2 + 0.3, z - 0.35]));
+    armor.push(put(new THREE.BoxGeometry(w + 0.8, 0.9, l * 0.84), [cx, y - h / 2 - 0.3, z - 0.35]));
+    armor.push(put(new THREE.BoxGeometry(0.9, h * 0.84, l * 0.9), [cx + sign * (w / 2 + 0.2), y, z]));
+    // Recessed radiator louvers and service-panel dividers.
+    for (let index = 0; index < 5; index += 1) {
+      const zPanel = z - l * 0.34 + index * l * 0.17;
+      armor.push(put(new THREE.BoxGeometry(0.55, h * 0.48, 0.42 * big), [cx + sign * (w / 2 + 0.72), y, zPanel]));
+      dark.push(put(new THREE.BoxGeometry(0.18, h * 0.38, 0.22 * big), [cx + sign * (w / 2 + 0.77), y, zPanel]));
+      glow.push(put(new THREE.SphereGeometry(0.35 * big, 10, 8), [cx + sign * (w / 2 + 0.9), y + h * 0.22, zPanel]));
+    }
+    for (const offset of [-1, 1]) {
+      armor.push(put(new THREE.BoxGeometry(0.55, h * 0.72, 0.5 * big), [cx + sign * (w / 2 + 0.78), y + offset * h * 0.28, z]));
+    }
+  };
+  for (const sign of [-1, 1]) {
+    equipmentBay(sign, -8, 1.0);
+    equipmentBay(sign, -28, 0.84);
+  }
+
+  /* ---- 艦尾: スラスター ---- */
+  for (const x of [-10, 0, 10]) {
+    const y = midY(zStern + 6);
+    dark.push(put(new THREE.CylinderGeometry(4.3, 5.0, 5, 10), [x, y, zStern - 0.5], [HALF, 0, 0]));
+    glow.push(put(new THREE.CylinderGeometry(3.2, 3.2, 0.5, 14), [x, y, zStern - 3.2], [HALF, 0, 0]));
+    flame.push(put(new THREE.ConeGeometry(2.8, 12, 14, 1, true), [x, y, zStern - 9.6], [-HALF, 0, 0]));
+  }
+
+  /* ---- マテリアル / メッシュ ---- */
+  const armorMat = createArmorMaterial(theme);
+  const chromeMat = createChromeMaterial(theme);
+  const darkMat = new THREE.MeshStandardMaterial({ color: T.gunmetal, metalness: T.darkMetal, roughness: 0.38, flatShading: true });
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0x20243a, emissive: T.glow, emissiveIntensity: 5.5 });
+  const flameMat = new THREE.MeshBasicMaterial({
+    color: T.flame, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  });
+
+  const ship = new THREE.Group() as ShipGLB;
+  const add = (geos: THREE.BufferGeometry[], mat: THREE.Material, smooth = false) => {
+    if (!geos.length) return;
+    const merged = mergeGeometries(geos.map(smooth ? (g) => g : clean), false);
+    if (merged) ship.add(new THREE.Mesh(merged, mat));
+  };
+  add(armor, armorMat);
+  add(dark, darkMat);
+  // 滑らかに見せたい液体金属 / 発光は法線を維持
+  const smoothPrep = (geos: THREE.BufferGeometry[]) =>
+    geos.map((g) => {
+      const o = new THREE.BufferGeometry();
+      const ni = g.index ? g.toNonIndexed() : g;
+      o.setAttribute("position", ni.getAttribute("position"));
+      o.setAttribute("normal", ni.getAttribute("normal"));
+      return o;
+    });
+  add(smoothPrep(chrome), chromeMat, true);
+  add(smoothPrep(glow), glowMat, true);
+  add(smoothPrep(flame), flameMat, true);
+
+  // Small rotating rings on the observation domes. These are sensors, not turrets.
+  const scannerRings: Array<{ group: THREE.Group; speed: number }> = [];
+  rotatingSensors.forEach(({ x, y, z, scale, speed }) => {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.35 * scale, 0.09 * scale, 8, 32), chromeMat);
+    ring.rotation.x = Math.PI / 2;
+    group.add(ring);
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(0.22 * scale, 10, 8), glowMat);
+    marker.position.set(2.35 * scale, 0, 0);
+    group.add(marker);
+    ship.add(group);
+    scannerRings.push({ group, speed });
+  });
+
+  let thrustIntensity = 1;
+  ship.userData.setThrust = (intensity: number) => {
+    thrustIntensity = THREE.MathUtils.clamp(intensity, 0, 1);
+  };
+  ship.userData.update = (t: number) => {
+    const sh = chromeMat.userData.shader as THREE.WebGLProgramParametersWithUniforms | undefined;
+    if (sh) sh.uniforms.uTime.value = t;
+    flameMat.opacity = (0.17 + 0.05 * Math.sin(t * 9.0)) * (0.35 + 0.65 * thrustIntensity);
+    scannerRings.forEach(({ group, speed }) => { group.rotation.y = t * speed; });
+  };
+  return ship;
+}
+
+export async function loadImperialExplorerGLB(url: string, length = 100, theme: ShipTheme = "gold"): Promise<ShipGLB> {
+  const gltf = await new GLTFLoader().loadAsync(url);
+  try {
+    return buildShipFromScene(gltf.scene, length, theme);
+  } finally {
+    // buildShipFromScene clones the source geometry before applying its own materials.
+    disposeObject(gltf.scene);
+  }
+}
+
+export function disposeObject(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.geometry) m.geometry.dispose();
+    const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+    if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
+    else if (mat) mat.dispose();
+  });
