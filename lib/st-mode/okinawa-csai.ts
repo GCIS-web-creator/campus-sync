@@ -293,7 +293,7 @@ function buildDayAnswer(day: (typeof ST_DAYS)[number], question: string): Okinaw
     ...day.items.map(item => (item.time ? '【' + item.time + '】' : '【時間未指定】') + item.title + (item.details ? '\n' + item.details : '')),
   ];
 
-  if (day.day === 1 && /7組|8組|班別|夕食|ひめゆり|平和祈念/.test(question)) {
+  if (day.day === 1 && /7組|8組|班別|夕食|ひめゆり|平和祈念|全体行程|全行程|時刻順|詳しい行程/.test(question)) {
     const requestedClass = /8組/.test(question) ? '8組' : /7組/.test(question) ? '7組' : '';
     const groups = requestedClass
       ? ST_DAY_ONE_GROUP_SCHEDULES.filter(group => group.group === requestedClass)
