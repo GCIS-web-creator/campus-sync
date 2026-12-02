@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { makeFacadeMaterial, type CityUniforms } from '@/components/planet-world/city-shaders';
+import { loadEarthlikeTexture } from '@/components/planet-world/earthlike-surface';
 import { makeGlowFactory } from '@/components/planet-world/ship-self-lighting';
 import { buildCityLayout, type CityShape } from '@/lib/planet-city';
 import { FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM, type Vector3Km } from '@/lib/planet-free-flight-physics';
 import {
-  AIM_POINT_KM, GLIDE_ANGLE, RUNWAY_LENGTH_KM, RUNWAY_WIDTH_KM, TERRAIN_SHAPE, TERRAIN_WAVES, type Airport,
+  AIM_POINT_KM, CANAL, GLIDE_ANGLE, HILL_WAVES, MOUNTAIN_WAVES, RUNWAY_LENGTH_KM, RUNWAY_WIDTH_KM, TERRAIN_SHAPE,
+  terrainHeightKm, type Airport,
 } from '@/lib/planet-spaceport';
 
 // Everything seen below the top of the atmosphere, drawn in kilometres around the
@@ -12,9 +14,12 @@ import {
 
 type Resources = Array<{ dispose: () => void }>;
 const R = FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM;
-/** City blocks begin this far north of the runway. */
-const CITY_NORTH_KM = 9;
-const CITY_RADIUS_KM = 22;
+/** Centre of the city, this far north of the waterway. */
+const CITY_NORTH_KM = TERRAIN_SHAPE.cityNorthKm;
+/** Size of the street blocks, shared by the ground paint and the outer buildings. */
+const BLOCK_KM = 0.32;
+/** The liquid surface stands this far above the ground. */
+const LIQUID_LIFT = 0.006;
 
 const vector = (v: Vector3Km) => new THREE.Vector3(v.x, v.y, v.z);
 const number = (value: number) => value.toFixed(5);
@@ -42,9 +47,42 @@ const AIR = /* glsl */ `
   }
 `;
 
+/** The same land as terrainHeightKm, written for the shaders. */
+function terrainChunk() {
+  const waves = (name: string, list: readonly (readonly [number, number, number, number])[]) => `float ${name}(vec3 point) {
+    float sum = 0.0;
+    ${list.map(([x, y, z, phase]) => `sum += sin(dot(point, vec3(${number(x)}, ${number(y)}, ${number(z)})) + ${number(phase)});`).join('\n    ')}
+    return sum / ${number(list.length)};
+  }`;
+  const shape = TERRAIN_SHAPE;
+  const pair = ([a, b]: readonly [number, number]) => `${number(a)}, ${number(b)}`;
+  return /* glsl */ `
+    uniform vec3 uAirportUp;
+    uniform vec3 uAirportEast;
+    uniform vec3 uAirportNorth;
+    uniform sampler2D uRelief;
+    ${waves('hillWave', HILL_WAVES)}
+    ${waves('mountainWave', MOUNTAIN_WAVES)}
+    float terrain(vec3 direction) {
+      vec3 offset = direction - uAirportUp;
+      float distance_ = ${number(R)} * length(offset);
+      float east = ${number(R)} * dot(offset, uAirportEast);
+      float north = ${number(R)} * dot(offset, uAirportNorth);
+      float corridor = (1.0 - smoothstep(${pair(shape.corridorKm)}, abs(north))) * (1.0 - smoothstep(${pair(shape.corridorEndKm)}, abs(east)));
+      float basin = 1.0 - smoothstep(${pair(shape.cityFlatKm)}, length(vec2(east, north - ${number(shape.cityNorthKm)})));
+      float reach = (1.0 - corridor) * (1.0 - basin) * (1.0 - smoothstep(${pair(shape.fadeKm)}, distance_));
+      if (reach <= 0.0) return 0.0;
+      vec3 point = direction * ${number(R)};
+      vec2 mapUv = vec2(fract(atan(direction.z, -direction.x) / 6.2831853), 0.5 + asin(clamp(direction.y, -1.0, 1.0)) / 3.14159265);
+      float relief = textureLod(uRelief, mapUv, 0.0).r;
+      float hills = pow(max(hillWave(point) + 0.22, 0.0), 1.6) * ${number(shape.hillKm)} * (0.3 + relief * 0.28);
+      float grain = 0.55 + 0.9 * max(mountainWave(point) + 0.5, 0.0);
+      float mountains = relief * grain * smoothstep(${pair(shape.mountainKm)}, distance_);
+      return (hills + mountains) * reach;
+    }`;
+}
+
 function terrainMaterial(uniforms: Record<string, THREE.IUniform>) {
-  const waves = TERRAIN_WAVES.map(([x, y, z, phase]) =>
-    `sum += sin(dot(point, vec3(${number(x)}, ${number(y)}, ${number(z)})) + ${number(phase)});`).join('\n        ');
   return new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `
@@ -53,22 +91,12 @@ function terrainMaterial(uniforms: Record<string, THREE.IUniform>) {
       uniform vec3 uUp;
       uniform vec3 uTangent;
       uniform vec3 uBitangent;
-      uniform vec3 uAirportUp;
       uniform float uAltitude;
       uniform float uMaxArc;
       varying vec3 vView;
       varying vec3 vDirection;
       varying float vHeight;
-      float terrain(vec3 direction) {
-        float distance_ = ${number(R)} * length(direction - uAirportUp);
-        float reach = smoothstep(${number(TERRAIN_SHAPE.flatKm)}, ${number(TERRAIN_SHAPE.fullKm)}, distance_)
-          * (1.0 - smoothstep(${number(TERRAIN_SHAPE.fadeStartKm)}, ${number(TERRAIN_SHAPE.fadeEndKm)}, distance_));
-        if (reach <= 0.0) return 0.0;
-        vec3 point = direction * ${number(R)};
-        float sum = 0.0;
-        ${waves}
-        return pow(max(sum / ${number(TERRAIN_WAVES.length)}, 0.0), 1.5) * ${number(TERRAIN_SHAPE.heightKm * 2)} * reach;
-      }
+      ${terrainChunk()}
       void main() {
         // position.x is the angle around the point below the camera, position.y the reach.
         float arc = position.y * position.y * position.y * uMaxArc;
@@ -87,14 +115,22 @@ function terrainMaterial(uniforms: Record<string, THREE.IUniform>) {
     fragmentShader: /* glsl */ `
       #include <logdepthbuf_pars_fragment>
       uniform sampler2D uSurface;
-      uniform vec3 uAirportUp;
-      uniform vec3 uAirportEast;
-      uniform vec3 uAirportNorth;
       varying vec3 vView;
       varying vec3 vDirection;
       varying float vHeight;
+      ${terrainChunk()}
       ${AIR}
       ${NOISE}
+      // Street lamps: round pools of light scattered over a grid, averaging out in the distance.
+      vec3 lamps(vec2 q, float spacing, float share, float pixel) {
+        vec2 cell = floor(q / spacing);
+        vec2 at = fract(q / spacing) - 0.5 - (vec2(sHash(cell + 3.0), sHash(cell + 11.0)) - 0.5) * 0.5;
+        float d = length(at) * spacing;
+        float seen = 1.0 - smoothstep(spacing * 0.15, spacing * 0.6, pixel);
+        float spot = (exp(-d * d / 0.00012) + exp(-d * d / 0.0012) * 0.28) * step(1.0 - share, sHash(cell));
+        vec3 tint = mix(vec3(1.0, 0.66, 0.32), vec3(0.55, 0.8, 1.0), step(0.72, sHash(cell + 9.0)));
+        return mix(vec3(0.85, 0.66, 0.5) * share * 0.075, tint * spot, seen);
+      }
       void main() {
         #include <logdepthbuf_fragment>
         vec3 d = normalize(vDirection);
@@ -131,29 +167,77 @@ function terrainMaterial(uniforms: Record<string, THREE.IUniform>) {
         float forest = smoothstep(0.58, 0.7, sNoise(q * 0.55 + 31.0) + (fine - 0.5) * 0.28 + (sNoise(q * 3.7) - 0.5) * 0.16);
         land = mix(land, vec3(0.025, 0.07, 0.025) * (0.7 + fine * 0.6), forest * (1.0 - farmed) * smoothstep(500.0, 200.0, range));
         vec3 color = mix(land, base * 0.8, water * smoothstep(30.0, 120.0, range));
+        // Where the map shows dry yellow-green country, bare steppe and desert.
+        float dryLand = (1.0 - water) * smoothstep(0.42, 0.58, base.r) * smoothstep(50.0, 200.0, range);
+        vec3 sand = mix(vec3(0.46, 0.36, 0.21), vec3(0.74, 0.6, 0.37), sNoise(q * 0.45) * 0.7 + sNoise(q * 3.1) * 0.3) * (0.82 + fine * 0.3);
+        color = mix(color, sand, dryLand * 0.92);
 
-        // Rock and snow on the mountains.
-        color = mix(color, vec3(0.2, 0.17, 0.15) * (0.7 + fine * 0.6), smoothstep(0.25, 0.9, vHeight));
-        color = mix(color, vec3(0.82, 0.86, 0.92), smoothstep(1.5, 2.1, vHeight + broad * 0.4));
+        // Slope of the land, worked out per pixel so that ridges stay crisp.
+        vec3 normal = d;
+        float slope = 0.0;
+        if (vHeight > 0.0005) {
+          vec3 sideways = normalize(cross(d, uAirportNorth));
+          vec3 onward = cross(sideways, d);
+          const float STEP = 0.12;
+          float here = terrain(d);
+          vec2 rise = vec2(terrain(normalize(d + sideways * (STEP / ${number(R)}))) - here,
+            terrain(normalize(d + onward * (STEP / ${number(R)}))) - here) / STEP;
+          // Gullies finer than the ground mesh.
+          float rough = smoothstep(0.02, 0.35, vHeight) * (1.0 - smoothstep(0.1, 0.5, pixel));
+          float centre = sNoise(q * 1.7);
+          rise += vec2(sNoise((q + vec2(0.06, 0.0)) * 1.7) - centre, sNoise((q + vec2(0.0, 0.06)) * 1.7) - centre) * 2.2 * rough;
+          normal = normalize(d - sideways * rise.x - onward * rise.y);
+          slope = length(rise);
+        }
+        // Woods on the slopes, bare rock where it is steep or high, snow on the summits.
+        float wooded = smoothstep(0.015, 0.12, vHeight) * smoothstep(0.34, 0.62, sNoise(q * 0.8 + 7.0) + (sNoise(q * 4.3) - 0.5) * 0.35);
+        color = mix(color, vec3(0.03, 0.082, 0.03) * (0.7 + fine * 0.7), wooded * (1.0 - dryLand) * (1.0 - smoothstep(1.8, 2.6, vHeight)));
+        vec3 rock = mix(vec3(0.16, 0.13, 0.11), vec3(0.3, 0.26, 0.22), sNoise(q * 1.3 + vHeight * 9.0)) * (0.75 + fine * 0.5);
+        color = mix(color, rock, max(smoothstep(0.55, 1.1, slope) * smoothstep(0.08, 0.3, vHeight), smoothstep(1.7, 3.0, vHeight + broad * 0.5)));
+        color = mix(color, vec3(0.82, 0.86, 0.92), smoothstep(3.4, 4.3, vHeight + broad * 0.7 - slope * 0.3));
 
-        // The city district and the paved ground of the spaceport.
-        float town = smoothstep(${number(CITY_RADIUS_KM)}, ${number(CITY_RADIUS_KM * 0.35)}, length((q - vec2(0.0, ${number(CITY_NORTH_KM)})) * vec2(0.7, 1.0)) + broad * 7.0) * step(2.4, abs(q.y));
-        vec2 block = q / 0.32;
+        // The city thins out gradually into suburbs, villages and the roads between them.
+        vec2 fromCity = q - vec2(0.0, ${number(CITY_NORTH_KM)});
+        float reachOut = length(fromCity * vec2(0.75, 1.0));
+        float low = 1.0 - smoothstep(0.08, 0.4, vHeight);
+        float offField = max(smoothstep(1.7, 3.6, abs(q.y)), smoothstep(14.0, 18.0, abs(q.x)));
+        float town = (1.0 - smoothstep(6.0, 23.0, reachOut + (broad - 0.5) * 9.0)) * offField * low;
+        float cluster = smoothstep(0.52, 0.8, sNoise(q * 0.21 + 17.0) * 0.7 + sNoise(q * 0.9) * 0.3);
+        float village = cluster * (1.0 - smoothstep(25.0, 90.0, reachOut)) * offField * low;
+        float built = clamp(max(smoothstep(0.0, 0.75, town), village * 0.65), 0.0, 1.0);
+        vec2 block = q / ${number(BLOCK_KM)};
         vec2 street = abs(fract(block) - 0.5);
         float blockSeen = 1.0 - smoothstep(0.04, 0.18, pixel);
         float road = max(smoothstep(0.38, 0.44, max(street.x, street.y)) * blockSeen, 0.18 * (1.0 - blockSeen));
-        vec3 roofs = mix(vec3(0.12, 0.14, 0.17), vec3(0.4, 0.42, 0.44), mix(0.4, sHash(floor(block * 2.0)), blockSeen));
-        color = mix(color, mix(roofs, vec3(0.045, 0.05, 0.06), road), town);
-        float apron = step(abs(q.x), ${number(RUNWAY_LENGTH_KM / 2 + 2)}) * step(abs(q.y + 1.5), 4.0);
+        float lot = sHash(floor(block * 3.0));
+        vec3 roofs = mix(vec3(0.12, 0.14, 0.17), vec3(0.42, 0.42, 0.42), mix(0.4, lot, blockSeen));
+        // Away from the centre, more of each block is garden.
+        roofs = mix(roofs, vec3(0.06, 0.11, 0.05), step(lot, 0.75 - town) * blockSeen);
+        color = mix(color, mix(roofs, vec3(0.055, 0.06, 0.07), road), built);
+        // Trunk roads out of the city and two ring roads.
+        float angle = atan(fromCity.y, fromCity.x);
+        float centreDistance = length(fromCity);
+        float spoke = abs(sin(angle * 4.0 + sin(centreDistance * 0.11) * 0.7)) * centreDistance / 4.0;
+        float ring = min(abs(centreDistance - 13.0 - sin(angle * 5.0)), abs(centreDistance - 27.0 - sin(angle * 3.0) * 2.0));
+        float highway = (1.0 - smoothstep(0.035, 0.035 + pixel, min(spoke, ring))) * min(1.0, 0.09 / pixel)
+          * (1.0 - smoothstep(55.0, 110.0, centreDistance)) * smoothstep(3.0, 6.0, centreDistance) * offField * (1.0 - smoothstep(0.2, 0.7, vHeight));
+        color = mix(color, vec3(0.09, 0.095, 0.1), highway);
+        float apron = (1.0 - smoothstep(13.6, 14.8, abs(q.x))) * (1.0 - smoothstep(3.4, 5.2, abs(q.y + 1.2)));
         color = mix(color, vec3(0.16, 0.17, 0.17) * (0.85 + fine * 0.3), apron);
 
-        vec3 normal = normalize(cross(dFdx(vView), dFdy(vView)));
-        if (dot(normal, uUp) < 0.0) normal = -normal;
         float sunlit = clamp(dot(normal, uSun), 0.0, 1.0);
-        vec3 lit = color * mix(0.07, 0.35 + sunlit * 1.05, uDay);
-        vec2 lamp = floor(q / 0.11);
-        float lights = max(step(0.86, sHash(lamp)) * blockSeen, 0.09 * (1.0 - blockSeen)) * town;
-        lit += mix(vec3(1.0, 0.62, 0.28), vec3(0.4, 0.75, 1.0), step(0.75, sHash(lamp + 9.0))) * (lights * 0.7 + road * town * 0.16) * (1.0 - uDay);
+        float skylit = 0.75 + 0.25 * dot(normal, d);
+        // At night the open ground keeps a blue moonlight and the glow thrown back by the city.
+        vec3 moonDirection = normalize(uAirportUp + uAirportEast * 0.7 + uAirportNorth * 0.25);
+        float moon = 0.45 + 0.75 * clamp(dot(normal, moonDirection), 0.0, 1.0);
+        vec3 night = (color * 0.75 + 0.035) * vec3(0.2, 0.3, 0.55) * moon;
+        night += (color + 0.05) * vec3(0.5, 0.3, 0.34) * (built * 0.35 + (1.0 - smoothstep(8.0, 45.0, reachOut)) * 0.14);
+        vec3 lit = mix(night, color * (0.35 * skylit + sunlit * 1.05), uDay);
+        vec3 glow = lamps(q, 0.075, 0.45, pixel) * built * mix(0.45, 1.0, max(road, 1.0 - blockSeen));
+        glow += lamps(q + 31.0, 0.21, 0.12, pixel) * (1.0 - built) * (1.0 - smoothstep(30.0, 100.0, reachOut)) * low * offField;
+        glow += vec3(1.0, 0.7, 0.38) * (road * built * blockSeen * 0.1 + highway * 0.5);
+        glow += lamps(q, 0.45, 0.8, pixel) * apron * 0.8 + vec3(0.1, 0.16, 0.24) * apron * 0.12;
+        lit += glow * (1.0 - uDay);
 
         // Haze thickens with distance and thins out as the camera climbs.
         float thickness = mix(0.0075, 0.0007, smoothstep(2.0, 90.0, uAltitude));
@@ -229,48 +313,101 @@ function groundGrid(rings: number, segments: number) {
 /** How far the round ground falls away from the flat airport plane, in km. */
 const drop = (east: number, north: number) => (east * east + north * north) / (2 * R);
 
-function runwayTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 4096;
-  canvas.height = 328;
-  const g = canvas.getContext('2d')!;
-  const x = (km: number) => (km / RUNWAY_LENGTH_KM + 0.5) * canvas.width;
-  const y = (km: number) => (0.5 - km / RUNWAY_WIDTH_KM) * canvas.height;
-  g.fillStyle = '#2b2e33';
-  g.fillRect(0, 0, canvas.width, canvas.height);
-  let seed = 7;
-  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let index = 0; index < 5200; index += 1) {
-    g.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.05)';
-    g.fillRect(random() * canvas.width, random() * canvas.height, 4 + random() * 60, 1 + random() * 4);
-  }
-  g.fillStyle = '#e9edf0';
-  g.fillRect(0, y(0.93), canvas.width, 4);
-  g.fillRect(0, y(-0.93) - 4, canvas.width, 4);
-  for (let km = -11; km < 11; km += 0.6) g.fillRect(x(km), y(0.015), x(0.3) - x(0), 5);
-  for (const side of [-1, 1]) {
-    const edge = side * (RUNWAY_LENGTH_KM / 2 - 0.15);
-    for (let bar = -0.78; bar <= 0.79; bar += 0.13) if (Math.abs(bar) > 0.08) g.fillRect(x(edge) - (side > 0 ? 100 : 0), y(bar) - 5, 100, 10);
-    const aim = side * (RUNWAY_LENGTH_KM / 2 - AIM_POINT_KM);
-    for (const across of [0.42, -0.42]) g.fillRect(x(aim) - 40, y(across) - 24, 80, 48);
-    for (let mark = 1; mark <= 3; mark += 1) {
-      for (const across of [0.36, -0.36]) g.fillRect(x(aim - side * mark * 0.8) - 22, y(across) - 7, 44, 14);
-    }
-    // Dark rubber where ships touch down.
-    const rubber = g.createRadialGradient(x(aim), y(0), 0, x(aim), y(0), 260);
-    rubber.addColorStop(0, 'rgba(8,8,10,0.55)');
-    rubber.addColorStop(1, 'rgba(8,8,10,0)');
-    g.fillStyle = rubber;
-    g.fillRect(x(aim) - 260, y(0.5), 520, y(-0.5) - y(0.5));
-    g.fillStyle = '#e9edf0';
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 16;
-  return texture;
+/**
+ * The landing waterway: a non-conducting liquid that mirrors the sky, with guide
+ * lights under the surface and the wake of the ship that floats on it.
+ */
+function liquidMaterial(uniforms: Record<string, THREE.IUniform>) {
+  return new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      varying vec3 vView;
+      varying vec2 vPlace;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vView = world.xyz;
+        vPlace = vec2(position.x, -position.z);
+        gl_Position = projectionMatrix * viewMatrix * world;
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <logdepthbuf_pars_fragment>
+      uniform float uTime;
+      uniform vec3 uEast;
+      uniform vec3 uNorth;
+      uniform vec4 uShip;
+      uniform float uWake;
+      varying vec3 vView;
+      varying vec2 vPlace;
+      ${AIR}
+      ${NOISE}
+      float ripple(vec2 p) {
+        return sNoise(p * 14.0 + vec2(uTime * 0.7, uTime * 0.31)) * 0.5 + sNoise(p * 37.0 - vec2(uTime * 0.9, uTime * 1.3)) * 0.25
+          + sNoise(p * 3.1 + uTime * 0.12) * 1.4;
+      }
+      void main() {
+        #include <logdepthbuf_fragment>
+        float pixel = max(length(fwidth(vPlace)), 1e-5);
+        // The ship: x east, y north, zw its heading.
+        vec2 from = vPlace - uShip.xy;
+        float behind = -dot(from, uShip.zw);
+        float beside = abs(from.x * uShip.w - from.y * uShip.z);
+        float spread = 0.17 + max(behind, 0.0) * 0.3;
+        float arms = exp(-pow((beside - spread) / (0.025 + max(behind, 0.0) * 0.035), 2.0)) * smoothstep(-0.35, 0.1, behind);
+        float churn = exp(-pow(beside / (0.07 + max(behind, 0.0) * 0.05), 2.0)) * smoothstep(0.3, 0.5, behind);
+        float hullRing = exp(-pow((length(vec2(beside * 2.1, behind)) - 0.52) / 0.06, 2.0));
+        float fade = exp(-max(behind, 0.0) / 1.8);
+        float wake = (arms + churn * 0.8) * fade * uWake;
+        float foam = clamp(wake * (0.35 + sNoise(vPlace * 60.0 - uShip.zw * uTime * 3.0)) + hullRing * uWake * 0.35, 0.0, 1.0);
+
+        float centre = ripple(vPlace);
+        float calm = 1.0 - smoothstep(0.02, 0.25, pixel);
+        vec2 tilt = vec2(ripple(vPlace + vec2(0.012, 0.0)) - centre, ripple(vPlace + vec2(0.0, 0.012)) - centre);
+        float swell = sin((beside - spread) * 120.0) * arms * fade * uWake;
+        tilt = tilt * (0.09 * calm) + vec2(uShip.w, -uShip.z) * swell * 0.12;
+        vec3 normal = normalize(uUp - uEast * tilt.x - uNorth * tilt.y);
+        vec3 view = normalize(vView);
+        vec3 mirrored = reflect(view, normal);
+        float height = max(dot(mirrored, uUp), 0.0);
+        vec3 zenith = mix(vec3(0.012, 0.018, 0.055), vec3(0.09, 0.28, 0.62), uDay);
+        vec3 sky = mix(horizonColor(mirrored), zenith, smoothstep(0.0, 0.45, height));
+        // The city to the north lights the surface at night.
+        float cityward = pow(max(dot(mirrored, uNorth), 0.0), 3.0) * (1.0 - smoothstep(0.02, 0.3, height));
+        sky += mix(vec3(0.5, 0.24, 0.5), vec3(0.0), uDay) * cityward * (0.4 + sNoise(vec2(dot(mirrored, uEast) * 90.0, 2.0)));
+        float fresnel = 0.03 + 0.97 * pow(1.0 - max(dot(-view, normal), 0.0), 4.0);
+        vec3 deep = mix(vec3(0.004, 0.022, 0.038), vec3(0.008, 0.085, 0.105), uDay);
+        vec3 color = mix(deep, sky, clamp(fresnel * 1.05, 0.0, 1.0));
+        float toward = max(dot(mirrored, uSun), 0.0);
+        color += vec3(1.0, 0.88, 0.66) * (pow(toward, 900.0) * 5.0 + pow(toward, 60.0) * 0.12) * uDay;
+
+        // Guide lights below the surface: a dashed centre line and the two edges.
+        float canal = step(vPlace.y, ${number(-RUNWAY_WIDTH_KM / 2 + 0.001)});
+        float acrossLane = mix(vPlace.y, vPlace.x - ${number(CANAL.alongKm)}, canal);
+        float alongLane = mix(vPlace.x, vPlace.y, canal);
+        float half_ = mix(${number(RUNWAY_WIDTH_KM / 2)}, ${number(CANAL.halfWidthKm)}, canal);
+        float soft = max(pixel, 0.012);
+        float dash = step(fract(alongLane / 0.6), 0.45);
+        float centreLine = (1.0 - smoothstep(0.006, 0.006 + soft, abs(acrossLane))) * dash;
+        float edgeLine = 1.0 - smoothstep(0.012, 0.012 + soft, abs(abs(acrossLane) - half_ + 0.09));
+        float aim = (1.0 - canal) * (1.0 - smoothstep(0.06, 0.06 + soft, abs(abs(vPlace.x) - ${number(RUNWAY_LENGTH_KM / 2 - AIM_POINT_KM)})))
+          * (1.0 - smoothstep(0.09, 0.09 + soft, abs(abs(vPlace.y) - 0.42)));
+        float nightBoost = mix(1.0, 0.4, uDay);
+        color += (vec3(0.5, 0.85, 1.0) * centreLine * 0.55 + vec3(0.06, 0.75, 0.9) * edgeLine * 0.6 + vec3(1.0, 0.75, 0.3) * aim * 0.6) * nightBoost;
+        color += vec3(0.05, 0.2, 0.25) * exp(-pow((abs(acrossLane) - half_) / 0.28, 2.0)) * (1.0 - uDay * 0.7);
+        color = mix(color, mix(vec3(0.16, 0.26, 0.34), vec3(0.86, 0.93, 0.96), uDay), foam * 0.85);
+
+        float thickness = mix(0.0075, 0.0007, smoothstep(2.0, 90.0, uAltitude));
+        float haze = 1.0 - exp(-length(vView) * thickness);
+        gl_FragColor = vec4(mix(color, horizonColor(view), clamp(haze, 0.0, 0.96)), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
 }
 
-function makeAirportModel(resources: Resources) {
+function makeAirportModel(resources: Resources, liquid: THREE.Material) {
   const group = new THREE.Group();
   const keep = <T extends { dispose: () => void }>(resource: T) => { resources.push(resource); return resource; };
   const standard = (color: string, metalness = 0.4, roughness = 0.55, emissive = '#000000') =>
@@ -285,16 +422,26 @@ function makeAirportModel(resources: Resources) {
       position.setXYZ(index, x, lift - drop(x, z), z);
     }
     geometry.computeVertexNormals();
-    group.add(new THREE.Mesh(geometry, material));
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    group.add(mesh);
   };
-  const runwayMap = keep(runwayTexture());
-  slab(0, 0, RUNWAY_LENGTH_KM, RUNWAY_WIDTH_KM, 0.006, keep(new THREE.MeshStandardMaterial({ map: runwayMap, emissiveMap: runwayMap, emissive: '#2a2c30', roughness: 0.9 })));
-  const taxi = standard('#33363b', 0.1, 0.9);
-  slab(0, -2.1, RUNWAY_LENGTH_KM - 1, 0.5, 0.005, taxi);
-  for (const east of [-11.8, -6, 0, 6, 11.8]) slab(east, -1.4, 0.45, 1.1, 0.0045, taxi);
+  const half = RUNWAY_LENGTH_KM / 2;
+  const edgeAcross = RUNWAY_WIDTH_KM / 2;
+  const canalEnd = CANAL.portalAcrossKm - 0.4;
+  slab(0, 0, RUNWAY_LENGTH_KM, RUNWAY_WIDTH_KM, LIQUID_LIFT, liquid);
+  slab(CANAL.alongKm, (canalEnd - edgeAcross) / 2, CANAL.halfWidthKm * 2, -canalEnd - edgeAcross, LIQUID_LIFT, liquid);
+  // Stone quays around the water, open where the canal leaves.
+  const quay = standard('#69727c', 0.2, 0.75, '#10151b');
+  const west = CANAL.alongKm - CANAL.halfWidthKm;
+  const eastBank = CANAL.alongKm + CANAL.halfWidthKm;
+  slab(0, edgeAcross + 0.08, RUNWAY_LENGTH_KM + 0.32, 0.16, 0.016, quay);
+  slab((west - half - 0.16) / 2, -edgeAcross - 0.08, west + half + 0.16, 0.16, 0.016, quay);
+  slab((half + 0.16 + eastBank) / 2, -edgeAcross - 0.08, half + 0.16 - eastBank, 0.16, 0.016, quay);
+  for (const end of [-1, 1]) slab(end * (half + 0.08), 0, 0.16, RUNWAY_WIDTH_KM, 0.016, quay);
+  for (const bank of [west - 0.08, eastBank + 0.08]) slab(bank, (canalEnd - edgeAcross - 0.16) / 2, 0.16, -canalEnd - edgeAcross - 0.16, 0.016, quay);
   slab(0, -3.7, 12, 2.4, 0.004, standard('#43474d', 0.1, 0.85));
   const paint = keep(new THREE.MeshBasicMaterial({ color: '#d8a92a' }));
-  slab(0, -2.1, RUNWAY_LENGTH_KM - 1.4, 0.02, 0.0075, paint);
   for (let east = -5; east <= 5; east += 2) slab(east, -3.7, 0.02, 2.2, 0.0065, paint);
 
   const box = keep(new THREE.BoxGeometry(1, 1, 1));
@@ -309,13 +456,30 @@ function makeAirportModel(resources: Resources) {
   const dark = standard('#161b24', 0.6, 0.5);
   const glass = standard('#2c5a78', 0.9, 0.12, '#0d3a52');
   const lamp = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color('#9fe6ff').multiplyScalar(1.4), toneMapped: false }));
-  // Hangars big enough to take a kilometre-long ship.
-  const vault = keep(new THREE.CylinderGeometry(0.5, 0.5, 1, 32, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2));
-  for (const east of [-5.2, -3.4, 3.4, 5.2]) {
-    put(vault, hull, east, -5.5, 0, [1.25, 0.9, 1.6]);
-    put(box, dark, east, -4.69, 0.13, [1.0, 0.26, 0.03]);
-    put(box, lamp, east, -4.67, 0.275, [1.05, 0.012, 0.012]);
+  // The mouth of the passage down to the berths: an armoured mound with a lit arch.
+  const outline = new THREE.Shape();
+  outline.moveTo(-1.9, 0);
+  outline.bezierCurveTo(-1.5, 0.95, -0.9, 1.25, 0, 1.25);
+  outline.bezierCurveTo(0.9, 1.25, 1.5, 0.95, 1.9, 0);
+  outline.lineTo(0.7, 0);
+  outline.lineTo(0.7, 0.4);
+  outline.absarc(0, 0.4, 0.7, 0, Math.PI, false);
+  outline.lineTo(-0.7, 0);
+  outline.closePath();
+  const mouthNorth = canalEnd;
+  const mound = keep(new THREE.ExtrudeGeometry(outline, { depth: 1.8, bevelEnabled: false, curveSegments: 32 }));
+  put(mound, standard('#4c5662', 0.55, 0.6, '#070b10'), CANAL.alongKm, mouthNorth - 1.8, 0, [1, 1, 1]);
+  const darkness = keep(new THREE.MeshBasicMaterial({ color: '#010306', side: THREE.DoubleSide }));
+  put(keep(new THREE.PlaneGeometry(1.4, 1.1).translate(0, 0.55, 0)), darkness, CANAL.alongKm, mouthNorth - 1.78, 0, [1, 1, 1]);
+  const archGlow = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color('#58e6ff').multiplyScalar(1.8), toneMapped: false }));
+  const arch = keep(new THREE.TorusGeometry(0.715, 0.014, 8, 48, Math.PI));
+  for (let depth = 0; depth < 1.75; depth += 0.28) {
+    put(arch, archGlow, CANAL.alongKm, mouthNorth - depth - 0.006, 0.4, [depth ? 0.975 : 1, depth ? 0.975 : 1, 1]);
+    for (const side of [-1, 1]) put(box, archGlow, CANAL.alongKm + side * (depth ? 0.697 : 0.715), mouthNorth - depth - 0.006, 0.2, [0.022, 0.4, 0.012]);
   }
+  const warning = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb238').multiplyScalar(1.6), toneMapped: false }));
+  for (let index = -5; index <= 5; index += 1) put(box, index % 2 ? warning : dark, CANAL.alongKm + index * 0.09, mouthNorth + 0.008, 1.17, [0.07, 0.045, 0.012]);
+
   // Terminal and control tower.
   put(box, hull, 0, -5.4, 0.11, [3.4, 0.22, 0.7]);
   put(box, glass, 0, -5.04, 0.12, [3.2, 0.13, 0.04]);
@@ -337,18 +501,21 @@ function makeAirportModel(resources: Resources) {
     const material = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2), toneMapped: false }));
     const mesh = keep(new THREE.InstancedMesh(bulb, material, points.length));
     const matrix = new THREE.Matrix4();
-    points.forEach(([east, north], index) => mesh.setMatrixAt(index, matrix.makeScale(radius, radius, radius).setPosition(east, 0.012 - drop(east, north), -north)));
+    points.forEach(([east, north], index) => mesh.setMatrixAt(index, matrix.makeScale(radius, radius, radius).setPosition(east, 0.024 - drop(east, north), -north)));
     mesh.frustumCulled = false;
     group.add(mesh);
   };
-  const half = RUNWAY_LENGTH_KM / 2;
   const edge: Array<[number, number]> = [];
-  for (let east = -half; east <= half; east += 0.25) edge.push([east, RUNWAY_WIDTH_KM / 2 + 0.03], [east, -RUNWAY_WIDTH_KM / 2 - 0.03]);
+  for (let east = -half; east <= half; east += 0.25) {
+    edge.push([east, edgeAcross + 0.05]);
+    if (Math.abs(east - CANAL.alongKm) > CANAL.halfWidthKm + 0.05) edge.push([east, -edgeAcross - 0.05]);
+  }
+  for (let north = -edgeAcross - 0.25; north > canalEnd; north -= 0.2) edge.push([west - 0.05, north], [eastBank + 0.05, north]);
   lights('#fff2c4', 0.012, edge);
   const ends: Array<[number, number]> = [];
   const approach: Array<[number, number]> = [];
   for (const side of [-1, 1]) {
-    for (let north = -1; north <= 1.001; north += 0.1) ends.push([side * (half + 0.03), north]);
+    for (let north = -1; north <= 1.001; north += 0.1) ends.push([side * (half + 0.1), north]);
     for (let step = 1; step <= 24; step += 1) {
       const wide = step % 6 === 0 ? 5 : 1;
       for (let bar = -wide; bar <= wide; bar += 1) approach.push([side * (half + step * 0.25), bar * 0.09]);
@@ -370,7 +537,50 @@ function makeAirportModel(resources: Resources) {
   return { group, glidePaths };
 }
 
-function makeCity(planetNumber: number, stage: number, uniforms: CityUniforms, viewer: THREE.IUniform<THREE.Vector3>, tiles: number, resources: Resources) {
+/**
+ * Buildings around the central districts, thinning and getting lower with
+ * distance, so that the city fades into the country. Metres in the city frame.
+ */
+function outskirts(airport: Airport, frameNorthKm: number, tiles: number, count: number) {
+  let seed = 20_261_201;
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const coreEast = tiles * 0.825;
+  const coreNorth = [frameNorthKm - 0.4, frameNorthKm + (tiles - 1) * 1.6 + 1.2];
+  const list: Array<{ x: number; y: number; z: number; width: number; height: number; depth: number; seed: number; style: number; tier: number }> = [];
+  for (let attempt = 0; attempt < count * 12 && list.length < count; attempt += 1) {
+    const angle = random() * Math.PI * 2;
+    const reach = 1.5 + random() ** 0.85 * 20;
+    // Snapped inside a street block, clear of the roads painted on the ground.
+    const east = (Math.floor(Math.cos(angle) * reach / 0.75 / BLOCK_KM) + 0.28 + random() * 0.44) * BLOCK_KM;
+    const north = (Math.floor((CITY_NORTH_KM + Math.sin(angle) * reach) / BLOCK_KM) + 0.28 + random() * 0.44) * BLOCK_KM;
+    if (Math.abs(east) < coreEast && north > coreNorth[0] && north < coreNorth[1]) continue;
+    if (north < 3 && north > -7 && Math.abs(east) < 15) continue;
+    const away = Math.hypot(east * 0.75, north - CITY_NORTH_KM);
+    const dense = Math.max(0, 1 - away / 21);
+    // Clumps, like districts grown round their own centres.
+    const clump = 0.5 + 0.5 * Math.sin(east * 1.35 + Math.sin(north * 0.8) * 2) * Math.sin(north * 1.1 + 1.7);
+    if (random() > dense ** 1.3 * (0.35 + clump)) continue;
+    const direction = { x: airport.up.x + (airport.east.x * east + airport.north.x * north) / R,
+      y: airport.up.y + (airport.east.y * east + airport.north.y * north) / R,
+      z: airport.up.z + (airport.east.z * east + airport.north.z * north) / R };
+    const size = Math.hypot(direction.x, direction.y, direction.z);
+    const ground = terrainHeightKm(airport, { x: direction.x / size, y: direction.y / size, z: direction.z / size });
+    if (ground > 0.3) continue;
+    const tower = random() < dense * dense * 0.16;
+    const height = tower ? 140 + random() * 320 * dense : 16 + random() ** 2 * 150 * (0.25 + dense);
+    const width = tower ? 55 + random() * 50 : 34 + random() * 62;
+    const south = frameNorthKm - north;
+    list.push({
+      x: east * 1_000,
+      y: (ground - (east * east + south * south) / (2 * R)) * 1_000 - 4,
+      z: south * 1_000,
+      width, height, depth: 34 + random() * 62, seed: random(), style: Math.floor(random() * 4), tier: tower ? 2 : height > 55 ? 1 : 0,
+    });
+  }
+  return list;
+}
+
+function makeCity(planetNumber: number, stage: number, uniforms: CityUniforms, viewer: THREE.IUniform<THREE.Vector3>, tiles: number, around: ReturnType<typeof outskirts>, resources: Resources) {
   const group = new THREE.Group();
   // The street-view facade, retargeted to city-local metres and an airborne viewer.
   const facade = makeFacadeMaterial(uniforms);
@@ -410,6 +620,9 @@ function makeCity(planetNumber: number, stage: number, uniforms: CityUniforms, v
     const list = places.flatMap(([x, z, turned], place) => layout.buildings
       .filter(building => building.shape === shape && (building.tier !== 'landmark' || place === Math.floor(places.length / 2)))
       .map(building => ({ ...building, x: x + (turned ? -building.x : building.x), z: z + (turned ? -900 - building.z : building.z), seed: (building.seed + place * 0.137) % 1 })));
+    if (shape === 'box') {
+      for (const { tier, ...building } of around) list.push({ ...building, shape, tier: tier === 0 ? 'frontage' : tier === 1 ? 'midtown' : 'tower' });
+    }
     const geometry = solids[shape].translate(0, 0.5, 0);
     resources.push(geometry);
     if (!list.length) return;
@@ -438,6 +651,8 @@ export type SurfaceFrame = {
   camera: Vector3Km;
   day: boolean;
   seconds: number;
+  /** The ship over or on the water: runway coordinates, unit heading east/north, strength of its wake. */
+  ship?: { along: number; across: number; east: number; north: number; wake: number };
 };
 
 export function makeSurfaceWorld(options: {
@@ -447,6 +662,7 @@ export function makeSurfaceWorld(options: {
   planetNumber: number;
   stage: number;
   compact: boolean;
+  relief: THREE.Texture;
   resources: Resources;
 }) {
   const { airport, resources } = options;
@@ -456,9 +672,7 @@ export function makeSurfaceWorld(options: {
   const north = vector(airport.north);
   const sunDirection = up.clone().multiplyScalar(0.62).addScaledVector(east, -0.45).addScaledVector(north, -0.64).normalize();
 
-  const surface = new THREE.TextureLoader().load(options.surfaceUrl);
-  surface.colorSpace = THREE.SRGBColorSpace;
-  surface.wrapS = THREE.RepeatWrapping;
+  const surface = loadEarthlikeTexture(options.surfaceUrl);
   surface.generateMipmaps = false;
   surface.minFilter = THREE.LinearFilter;
   resources.push(surface);
@@ -478,6 +692,7 @@ export function makeSurfaceWorld(options: {
     uAirportUp: { value: up },
     uAirportEast: { value: east },
     uAirportNorth: { value: north },
+    uRelief: { value: options.relief },
     uMaxArc: { value: 0.1 },
   });
   const groundGeometry = groundGrid(options.compact ? 170 : 240, options.compact ? 192 : 288);
@@ -505,7 +720,17 @@ export function makeSurfaceWorld(options: {
       rotation: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(east, direction, south)),
     };
   };
-  const port = makeAirportModel(resources);
+  const liquidUniforms = {
+    ...air,
+    uTime: { value: 0 },
+    uEast: { value: east },
+    uNorth: { value: north },
+    uShip: { value: new THREE.Vector4(0, 0, 1, 0) },
+    uWake: { value: 0 },
+  };
+  const liquid = liquidMaterial(liquidUniforms);
+  resources.push(liquid);
+  const port = makeAirportModel(resources, liquid);
   const portFrame = frameAt(0);
   port.group.quaternion.copy(portFrame.rotation);
   scene.add(port.group);
@@ -521,7 +746,8 @@ export function makeSurfaceWorld(options: {
   };
   const viewer = { value: new THREE.Vector3() };
   const cityFrame = frameAt(CITY_NORTH_KM - 5.2);
-  const city = makeCity(options.planetNumber, options.stage, cityUniforms, viewer, options.compact ? 3 : 5, resources);
+  const city = makeCity(options.planetNumber, options.stage, cityUniforms, viewer, options.compact ? 3 : 5,
+    outskirts(airport, CITY_NORTH_KM - 5.2, options.compact ? 3 : 5, options.compact ? 3_500 : 9_000), resources);
   city.scale.setScalar(0.001);
   city.quaternion.copy(cityFrame.rotation);
   scene.add(city);
@@ -535,7 +761,10 @@ export function makeSurfaceWorld(options: {
 
   const camera = new THREE.Vector3();
   const offset = new THREE.Vector3();
-  const update = ({ camera: at, day, seconds }: SurfaceFrame) => {
+  const update = ({ camera: at, day, seconds, ship }: SurfaceFrame) => {
+    liquidUniforms.uTime.value = seconds;
+    liquidUniforms.uWake.value = ship?.wake ?? 0;
+    if (ship) liquidUniforms.uShip.value.set(ship.along, ship.across, ship.east, ship.north);
     camera.set(at.x, at.y, at.z);
     const altitude = Math.max(0.002, camera.length() - R);
     const here = camera.clone().normalize();

@@ -32,7 +32,11 @@ import {
 } from '@/lib/planet-free-flight-physics';
 import { getDirectionPointer } from '@/lib/planet-free-flight-pointer';
 import ApproachPanel, { type AirHud } from '@/components/planet-world/ApproachPanel';
-import { addLandingGear } from '@/components/planet-world/flight-gear';
+import HarborPanel from '@/components/planet-world/HarborPanel';
+import { makeReliefSource } from '@/components/planet-world/relief-texture';
+import { loadEarthlikeTexture } from '@/components/planet-world/earthlike-surface';
+import { floatClearance } from '@/components/planet-world/flotation';
+import { makeHarbor, type HarborHud } from '@/components/planet-world/harbor-sequence';
 import { makeSurfaceWorld } from '@/components/planet-world/surface-world';
 import { approachGuidance } from '@/lib/planet-approach-guidance';
 import {
@@ -40,6 +44,7 @@ import {
   approachState,
   enterAtmosphere,
   heightAboveGroundKm,
+  isAtPortal,
   makeAirport,
   noseDirection,
   runwayCoordinates,
@@ -141,33 +146,123 @@ function makePlanetTexture(seed: number, atmosphereColor: string) {
 
 
 function makeCloudTexture(seed: number) {
+  const width = 1536;
+  const height = 768;
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  canvas.width = width;
+  canvas.height = height;
   const context = canvas.getContext('2d');
   if (!context) return new THREE.CanvasTexture(canvas);
-  const random = seeded(seed + 97);
-  for (let index = 0; index < 230; index += 1) {
-    const x = random() * canvas.width;
-    const y = random() * canvas.height;
-    const width = 18 + random() * 82;
-    const height = 5 + random() * 22;
-    context.save();
-    context.translate(x, y);
-    context.rotate((random() - 0.5) * 0.9);
-    context.fillStyle = 'rgba(255,255,255,' + (0.06 + random() * 0.16).toFixed(3) + ')';
-    context.shadowColor = 'rgba(255,255,255,0.55)';
-    context.shadowBlur = 10 + random() * 16;
-    context.beginPath();
-    context.ellipse(0, 0, width, height, 0, 0, Math.PI * 2);
-    context.fill();
-    context.restore();
+  let state = (seed + 97) >>> 0;
+  const random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+  const size = 256;
+  const lattice = Float32Array.from({ length: size * size }, () => random());
+  // Value noise whose longitude wraps around the planet after `across` cells.
+  const noise = (lon: number, lat: number, across: number, down: number) => {
+    const px = lon * across;
+    const py = lat * down;
+    const x0 = Math.floor(px);
+    const y0 = Math.floor(py);
+    const fx = px - x0;
+    const fy = py - y0;
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const wrap = (index: number) => ((index % across) + across) % across;
+    const at = (ix: number, iy: number) => lattice[(Math.min(size - 1, Math.max(0, iy)) * size + wrap(ix) % size)];
+    const a = at(x0, y0);
+    const b = at(x0 + 1, y0);
+    const c = at(x0, y0 + 1);
+    const d = at(x0 + 1, y0 + 1);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  };
+  const gauss = (value: number, centre: number, spread: number) => Math.exp(-(((value - centre) / spread) ** 2));
+  // Depressions: spiral storms in the westerly belts of both hemispheres, a few at high latitude.
+  const storms = Array.from({ length: 11 }, (_, index) => {
+    const north = index % 2 === 0;
+    const latitude = (0.55 + random() * 0.5) * (north ? 1 : -1);
+    return { lon: random() * Math.PI * 2, lat: latitude, reach: 0.18 + random() * 0.18, spin: north ? 1 : -1, power: 0.7 + random() * 0.6 };
+  });
+  const image = context.createImageData(width, height);
+  for (let y = 0; y < height; y += 1) {
+    const lat = (0.5 - (y + 0.5) / height) * Math.PI;
+    const squeeze = Math.max(0.12, Math.cos(lat));
+    for (let x = 0; x < width; x += 1) {
+      const lon = ((x + 0.5) / width) * Math.PI * 2;
+      // Wind bends the sampling point: storms twist it, the jets shear it.
+      let sampleLon = lon;
+      let sampleLat = lat;
+      let storm = 0;
+      for (const centre of storms) {
+        let dLon = lon - centre.lon;
+        dLon -= Math.round(dLon / (Math.PI * 2)) * Math.PI * 2;
+        const dx = dLon * Math.max(0.3, Math.cos(centre.lat));
+        const dy = lat - centre.lat;
+        const r = Math.hypot(dx, dy) / centre.reach;
+        if (r > 2.6) continue;
+        const twist = centre.spin * centre.power * 3.1 * Math.exp(-r * r * 0.55) * smoothstep(2.6, 1.7, r);
+        const cos = Math.cos(twist);
+        const sin = Math.sin(twist);
+        sampleLon += ((dx * cos - dy * sin) - dx) / Math.max(0.3, Math.cos(centre.lat));
+        sampleLat += (dx * sin + dy * cos) - dy;
+        storm = Math.max(storm, Math.exp(-r * r * 0.5) * centre.power);
+      }
+      const u = (((sampleLon / (Math.PI * 2)) % 1) + 1) % 1;
+      const v = Math.min(0.999, Math.max(0.001, 0.5 - sampleLat / Math.PI));
+      // Big swells first, then the ragged detail, warped by a slower noise.
+      const warpU = (noise(u, v, 8, 6) - 0.5) * 0.05;
+      const warpV = (noise(u + 0.37, v, 9, 6) - 0.5) * 0.06;
+      let amount = 0;
+      let weight = 0;
+      let strength = 1;
+      for (let octave = 0; octave < 7; octave += 1) {
+        const across = 6 * 2 ** octave;
+        amount += noise(u + warpU, v + warpV, across, Math.max(2, across / 3)) * strength;
+        weight += strength;
+        strength *= 0.6;
+      }
+      amount = Math.min(1, Math.max(0, (amount / weight - 0.5) * 2.7 + 0.5));
+      const absLat = Math.abs(lat);
+      // Cover by latitude: a narrow band of storm cloud at the equator, clear subtropical belts,
+      // broad cloud under the westerly storm tracks and over the poles.
+      let cover = 0.6 + gauss(absLat, 0.04, 0.1) * 0.35 - gauss(absLat, 0.45, 0.14) * 0.3
+        + gauss(absLat, 0.98, 0.26) * 0.3 + smoothstep(1.25, 1.5, absLat) * 0.08 + storm * 0.4;
+      cover = Math.min(0.95, Math.max(0.02, cover));
+      // Trade-wind cumulus: small scattered cells in the belts between the equator and the dry zones.
+      const cells = noise(u, v, 180, 70) * 0.55 + noise(u, v, 90, 36) * 0.45;
+      const trades = gauss(absLat, 0.27, 0.12) * (1 - storm);
+      const threshold = 0.8 - cover * 0.5;
+      // Ragged cumulus edges and lumpy tops from fine noise.
+      const fine = noise(u + warpU, v + warpV, 220, 90) * 0.55 + noise(u, v, 440, 180) * 0.45;
+      const edge = (fine - 0.5) * 0.22;
+      let density = smoothstep(threshold + edge, threshold + 0.16 + edge, amount);
+      density = Math.max(density, smoothstep(0.64, 0.78, cells) * trades * 0.8);
+      // Thin cloud is greyer, thick cloud tops are bright white.
+      const bright = 140 + Math.round(115 * (0.55 * smoothstep(threshold, threshold + 0.4, amount) + 0.45 * smoothstep(0.25, 0.75, fine)));
+      const at4 = (y * width + x) * 4;
+      image.data[at4] = Math.min(255, bright);
+      image.data[at4 + 1] = Math.min(255, bright + 2);
+      image.data[at4 + 2] = 255;
+      image.data[at4 + 3] = Math.round(255 * Math.min(1, density));
+    }
   }
+  context.putImageData(image, 0, 0);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
   texture.needsUpdate = true;
   return texture;
+}
+
+function smoothstep(low: number, high: number, value: number) {
+  const t = Math.min(1, Math.max(0, (value - low) / (high - low)));
+  return t * t * (3 - 2 * t);
 }
 
 function makeAtmosphere(radius: number, color: string) {
@@ -281,6 +376,10 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
   const inspectionRef = useRef({ yaw: 0.6, pitch: 0.35, distance: metersToSceneUnits(2_100) });
   const [air, setAir] = useState<AirHud | null>(null);
   const approachRef = useRef(false);
+  const dockRef = useRef(false);
+  const departRef = useRef(false);
+  const fadeRef = useRef<HTMLDivElement>(null);
+  const [harborHud, setHarborHud] = useState<HarborHud | null>(null);
   const [daytime, setDaytime] = useState(true);
   const daytimeRef = useRef(true);
   const landable = hasSpaceport(system.id, stage);
@@ -321,26 +420,14 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     const planetRadius = planetRadiusKm / KM_PER_SCENE_UNIT;
     const numericPlanetId = Number.parseInt(system.id.slice(-3), 10) || 1;
     const fallbackTexture = makePlanetTexture(numericPlanetId, system.atmosphereColor);
-    const loader = new THREE.TextureLoader();
     let planetMaterial: THREE.MeshStandardMaterial;
-    const planetTexture = loader.load(
-      getPlanetSurfaceTextureUrl(system.id),
-      (loaded) => {
-        loaded.colorSpace = THREE.SRGBColorSpace;
-        loaded.wrapS = THREE.RepeatWrapping;
-        loaded.wrapT = THREE.ClampToEdgeWrapping;
-        loaded.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
-        loaded.needsUpdate = true;
-      },
-      undefined,
-      () => {
-        planetMaterial.map = fallbackTexture;
-        planetMaterial.needsUpdate = true;
-      },
-    );
-    planetTexture.colorSpace = THREE.SRGBColorSpace;
-    planetTexture.wrapS = THREE.RepeatWrapping;
-    planetTexture.wrapT = THREE.ClampToEdgeWrapping;
+    const reliefSource = makeReliefSource();
+    resources.push({ dispose: reliefSource.dispose });
+    const planetTexture = loadEarthlikeTexture(getPlanetSurfaceTextureUrl(system.id), () => {
+      planetMaterial.map = fallbackTexture;
+      planetMaterial.needsUpdate = true;
+    }, reliefSource.fill);
+    planetTexture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
     planetMaterial = new THREE.MeshStandardMaterial({
       map: planetTexture,
       roughness: 0.9,
@@ -364,11 +451,36 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     const cloudMaterial = new THREE.MeshStandardMaterial({
       map: cloudTexture,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.95,
+      color: '#ffffff',
+      emissive: '#dfe9ff',
+      emissiveIntensity: 0.12,
       roughness: 1,
       metalness: 0,
       depthWrite: false,
     });
+    // Winds carry the cloud: trade winds blow it west near the equator, the westerlies carry it east
+    // in the middle latitudes, and the polar easterlies push it west again near the poles.
+    const windClock = { value: 0 };
+    cloudMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.uWindClock = windClock;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          uniform float uWindClock;
+          float zonalWind(float lat) {
+            float a = abs(lat);
+            float belts = -cos(3.0 * lat) * (1.0 - smoothstep(1.05, 1.25, a));
+            return belts * 0.6 - 0.45 * smoothstep(1.05, 1.4, a);
+          }`)
+        .replace('#include <map_fragment>', `
+          vec2 windUv = vMapUv;
+          windUv.x -= zonalWind((vMapUv.y - 0.5) * 3.14159265) * uWindClock;
+          // The flow also meanders north and south as it goes.
+          windUv.y += sin(windUv.x * 18.8496 + uWindClock * 40.0) * 0.004 * (1.0 - abs(vMapUv.y - 0.5) * 1.6);
+          vec4 cloudTexel = texture2D(map, windUv);
+          cloudTexel.rgb *= vec3(1.18, 1.3, 1.5);
+          diffuseColor *= cloudTexel;`);
+    };
     const clouds = new THREE.Mesh(new THREE.SphereGeometry(planetRadius * 1.012, 128, 96), cloudMaterial);
     scene.add(clouds);
     resources.push(clouds.geometry, cloudMaterial, cloudTexture);
@@ -469,12 +581,15 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
 
     const capital = civilization.cities[0];
     const airport = hasSpaceport(system.id, stage) && capital ? makeAirport(capital.id, capital.name + '空港', capital.lat, capital.lon) : null;
-    const landing = airport ? addLandingGear(craft, resources) : null;
+    const landing = airport ? { clearance: floatClearance(craft) } : null;
     const surfaceCamera = new THREE.PerspectiveCamera(72, width / height, 0.002, 12_000);
     let world: ReturnType<typeof makeSurfaceWorld> | null = null;
     let flight: FlightState | null = null;
     let bank = 0;
     const flightOrientation = new THREE.Quaternion();
+    // Set while the ship is being taken to, kept in, or brought out of the berths.
+    let harbor: ReturnType<typeof makeHarbor> | null = null;
+    let berthing = false;
     const toVector = (v: { x: number; y: number; z: number }) => new THREE.Vector3(v.x, v.y, v.z);
     const orientationOf = (state: FlightState) => {
       const nose = toVector(noseDirection(state));
@@ -488,8 +603,10 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       // The ground map has to line up with the orbit view.
       world ??= makeSurfaceWorld({
         airport, surfaceUrl: getPlanetSurfaceTextureUrl(system.id), atmosphereColor: system.atmosphereColor,
-        planetNumber: numericPlanetId, stage, compact: mount.clientWidth < 700, resources,
+        planetNumber: numericPlanetId, stage, compact: mount.clientWidth < 700, relief: reliefSource.texture, resources,
       });
+      // The orbit view and the surface view are two renderings of one descent: dip through black between them.
+      if (fadeRef.current) fadeRef.current.style.opacity = '0.85';
       flight = state;
       bank = 0;
       flightOrientation.copy(orientationOf(state));
@@ -502,8 +619,8 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       motion = { ...motion, positionKm: state.position, velocityKmS: { x: nose.x * speed, y: nose.y * speed, z: nose.z * speed } };
       craft.quaternion.copy(orientationOf(state));
       chaseOrientation.copy(craft.quaternion);
+      if (fadeRef.current) fadeRef.current.style.opacity = '0.85';
       craft.scale.setScalar(metersToSceneUnits(CRAFT_LENGTH_METERS) / VOYAGE_SCALE.spacecraftLength);
-      if (landing) landing.gear.visible = false;
       scene.add(craft);
       cruising = true;
       flight = null;
@@ -656,7 +773,6 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       const ship = toVector(flight.position);
       const above = heightAboveGroundKm(airport, flight.position) - landing.clearance;
       craft.quaternion.copy(attitude).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), bank));
-      landing.gear.visible = above < 1.5;
 
       const mode = cameraModeRef.current;
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(flightOrientation);
@@ -687,7 +803,16 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       craft.visible = mode !== 'cockpit';
       craft.position.copy(ship).sub(eye);
       craft.userData.setThrust(flight.failure ? 0.04 : keys.has('o') ? 1 : 0.28);
-      world.update({ camera: eye, day: daytimeRef.current, seconds: elapsed });
+      const afloat = runwayCoordinates(airport, flight.position);
+      world.update({
+        camera: eye, day: daytimeRef.current, seconds: elapsed,
+        ship: {
+          along: afloat.along, across: afloat.across,
+          east: toVector(flight.heading).dot(toVector(airport.east)), north: toVector(flight.heading).dot(toVector(airport.north)),
+          // The surface is disturbed while the ship rides on it or skims just above.
+          wake: flight.failure ? 0 : Math.min(1, flight.speed * 7) * Math.max(0, 1 - above / 0.12),
+        },
+      });
       renderer.render(world.scene, surfaceCamera);
       updatePlanetPointer();
 
@@ -703,7 +828,39 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           grounded: flight.grounded,
           failure: flight.failure,
         });
-        setHud(current => ({ ...current, status: flight?.failure ? '着陸失敗' : flight?.grounded ? '地上走行' : '大気圏飛行' }));
+        setHud(current => ({ ...current, status: flight?.failure ? '着陸失敗' : flight?.grounded ? '水上航行' : '大気圏飛行' }));
+        lastHudTime = now;
+      }
+    };
+
+    const startBerthing = (atPortal: boolean) => {
+      if (!flight || !airport || !landing || !world) return;
+      harbor ??= makeHarbor({
+        renderer, airport, craft, clearance: landing.clearance, surfaceCamera, compact: mount.clientWidth < 700, resources,
+      });
+      harbor.enter(flight, world, atPortal);
+      berthing = true;
+      setAir(null);
+      keysRef.current.clear();
+    };
+    const sailHarbor = (dt: number, now: number) => {
+      if (!harbor || !world) return;
+      const result = harbor.frame(dt, {
+        mode: cameraModeRef.current, inspection: inspectionRef.current, day: daytimeRef.current, seconds: elapsed,
+      });
+      if (fadeRef.current) fadeRef.current.style.opacity = result.fade.toFixed(3);
+      if (pointerRef.current) pointerRef.current.style.visibility = 'hidden';
+      if (result.done) {
+        berthing = false;
+        flight = result.done;
+        bank = 0;
+        flightOrientation.copy(orientationOf(result.done));
+        world.scene.add(craft);
+        setHarborHud(null);
+        lastHudTime = 0;
+      } else if (now - lastHudTime > 120) {
+        setHarborHud(result.hud);
+        setHud(current => ({ ...current, status: result.hud.title }));
         lastHudTime = now;
       }
     };
@@ -713,18 +870,44 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       const dt = Math.max(0, Math.min(0.05, (now - lastFrameTime) / 1000));
       lastFrameTime = now;
       elapsed += dt;
+      if (!berthing && fadeRef.current && Number(fadeRef.current.style.opacity) > 0) {
+        fadeRef.current.style.opacity = Math.max(0, Number(fadeRef.current.style.opacity) - dt / 0.9).toFixed(3);
+      }
 
       if (approachRef.current) {
         approachRef.current = false;
         if (airport && landing) {
           const start = approachState(airport, landing.clearance);
           cruising = false;
+          if (berthing && world) {
+            berthing = false;
+            world.scene.add(craft);
+            setHarborHud(null);
+          }
           if (flight) { flight = start; flightOrientation.copy(orientationOf(start)); bank = 0; }
           else beginFlight(start);
           lastHudTime = 0;
         }
       }
+      if (dockRef.current) {
+        dockRef.current = false;
+        if (!berthing && flight?.grounded && !flight.failure) startBerthing(false);
+      }
+      if (departRef.current) {
+        departRef.current = false;
+        harbor?.depart();
+      }
+      if (berthing) {
+        sailHarbor(dt, now);
+        frame = window.requestAnimationFrame(render);
+        return;
+      }
       if (flight) {
+        if (airport && isAtPortal(airport, flight)) {
+          startBerthing(true);
+          frame = window.requestAnimationFrame(render);
+          return;
+        }
         flyInAtmosphere(dt, now);
         frame = window.requestAnimationFrame(render);
         return;
@@ -842,6 +1025,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       // The planet holds still where there is a spaceport, so city lights stay over their cities.
       if (!airport) planet.rotation.y += dt * 0.00017;
       clouds.rotation.y += dt * 0.00019;
+      windClock.value += dt * 0.00013;
       moonMeshes.forEach((moon, index) => { moon.rotation.y += dt * (0.00018 + index * 0.00004); });
       if (star) star.rotation.y += dt * 0.000025;
       stellarEffects.forEach(effect => effect.update(elapsed));
@@ -957,7 +1141,17 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       <div ref={mountRef} className="absolute inset-0" aria-label="小型宇宙艇の自由航行3Dシミュレーター" />
       <div className="pointer-events-none absolute inset-0 z-10" style={{ background: 'radial-gradient(ellipse at center, transparent 45%, rgba(0,4,16,.18) 78%, rgba(0,2,8,.66) 100%)' }} />
 
+      <div ref={fadeRef} aria-hidden="true" className="pointer-events-none absolute inset-0 z-[15] bg-black" style={{ opacity: 0 }} />
+
       {air && <ApproachPanel air={air} />}
+      {harborHud && <HarborPanel hud={harborHud} onDepart={() => { departRef.current = true; }} />}
+      {air && air.grounded && !air.failure && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-[38%] z-30 flex justify-center sm:bottom-auto sm:top-16">
+          <button type="button" data-testid="harbor-enter" onClick={() => { dockRef.current = true; }} className="pointer-events-auto rounded-full border border-cyan-200/60 bg-cyan-900/90 px-5 py-2 text-xs font-black text-cyan-50 shadow-[0_0_16px_rgba(80,220,255,.45)] hover:bg-cyan-800">
+            入港する（地下収容施設へ自動誘導）
+          </button>
+        </div>
+      )}
 
       <div ref={pointerRef} data-testid="planet-pointer" aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 z-[25] h-0 w-0">
         <span ref={pointerRingRef} className="absolute left-0 top-0 h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-amber-300 shadow-[0_0_10px_rgba(252,211,77,.8)]" />
@@ -1001,7 +1195,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
               {air?.failure ? 'やり直す（進入開始位置へ）' : '空港の進入開始位置へ'}
             </button>
           )}
-          {air && (
+          {(air || harborHud?.phase === 'taxi') && (
             <button type="button" aria-pressed={!daytime} onClick={() => { daytimeRef.current = !daytimeRef.current; setDaytime(daytimeRef.current); }} className="rounded-lg border border-white/15 bg-slate-950/80 px-3 py-2 text-[10px] font-bold text-slate-100">
               {daytime ? '夜にする' : '昼にする'}
             </button>
@@ -1009,7 +1203,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         </div>
       </div>
 
-      {!air && <div className="pointer-events-none absolute left-3 top-[25%] z-20 grid grid-cols-2 gap-1.5 sm:left-5 sm:grid-cols-1">
+      {!air && !harborHud && <div className="pointer-events-none absolute left-3 top-[25%] z-20 grid grid-cols-2 gap-1.5 sm:left-5 sm:grid-cols-1">
         <div className="min-w-[108px] rounded-lg border border-cyan-200/15 bg-slate-950/65 p-2 backdrop-blur-md">
           <p className="text-[8px] font-bold tracking-wide text-slate-400">VELOCITY</p>
           <p className="mt-1 font-mono text-sm font-black tabular-nums text-cyan-100" data-testid="free-flight-speed">{formatSpeed(hud.speed)}</p>
@@ -1031,7 +1225,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         )}
       </div>}
 
-      {!air && <div className="pointer-events-none absolute bottom-[22%] right-3 z-20 w-[min(188px,42vw)] rounded-xl border border-cyan-200/15 bg-slate-950/70 p-3 backdrop-blur-md sm:bottom-[21%] sm:right-5">
+      {!air && !harborHud && <div className="pointer-events-none absolute bottom-[22%] right-3 z-20 w-[min(188px,42vw)] rounded-xl border border-cyan-200/15 bg-slate-950/70 p-3 backdrop-blur-md sm:bottom-[21%] sm:right-5">
         <div className="flex items-center justify-between gap-2">
           <p className="text-[8px] font-black tracking-[.16em] text-cyan-200">PROPULSION RESERVE</p>
           <p className="font-mono text-[10px] font-black tabular-nums">{hud.deltaV.toFixed(2)} km/s</p>
@@ -1042,7 +1236,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         <p className="mt-2 text-[8px] text-slate-400">姿勢制御スラスター用 Δv {FREE_FLIGHT_DELTA_V_BUDGET_KM_S} km/s · {FREE_FLIGHT_ENGINE_ACCELERATION_KM_S2 * 1_000} m/s²（亜光速ドライブは消費なし）</p>
       </div>}
 
-      <div className="pointer-events-none absolute bottom-2 left-2 right-2 z-20 flex items-end justify-between gap-2 sm:bottom-4 sm:left-5 sm:right-5">
+      {!harborHud && <div className="pointer-events-none absolute bottom-2 left-2 right-2 z-20 flex items-end justify-between gap-2 sm:bottom-4 sm:left-5 sm:right-5">
         <div className="pointer-events-auto max-w-[min(68%,540px)] rounded-xl border border-white/10 bg-slate-950/78 p-2.5 backdrop-blur-md sm:p-3">
           <p className="text-[8px] font-black tracking-[.15em] text-cyan-200">{air ? 'ATMOSPHERIC FLIGHT CONTROLS' : '6-DOF FLIGHT CONTROLS'}</p>
           <div className="mt-1.5 grid grid-cols-4 gap-1 sm:grid-cols-6">
@@ -1051,7 +1245,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
             ))}
           </div>
           <p className="mt-1.5 text-[8px] leading-4 text-slate-400">{air
-              ? '↑↓：機首の上げ下げ · ←→：旋回（地上では向き変え） · O：加速 / L：減速 · Space：ブレーキ · 上昇して高度160kmを超えると宇宙へ'
+              ? '↑↓：機首の上げ下げ · ←→：旋回（地上では向き変え） · O：加速 / L：減速 · Space：ブレーキ · 上昇して高度1,300kmを超えると宇宙へ'
               : '矢印：機首の向き · O：加速 / L：減速（最大0.9c） · Space：ブレーキ · W/A/S/D/R/Fで慣性飛行に戻る · 360°観察中はドラッグで回転・ホイールでズーム'}</p>
         </div>
         <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1">
@@ -1062,7 +1256,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           <ControlButton label="SPACE ブレーキ" keyName=" " keysRef={keysRef} />
           <p className="rounded-lg bg-slate-950/70 px-2 py-1 text-[8px] text-slate-400">PC：キーボード / タッチ：ボタン長押し</p>
         </div>
-      </div>
+      </div>}
 
       <div className="pointer-events-none absolute right-3 top-[34%] z-20 hidden rounded-lg border border-white/10 bg-slate-950/55 px-2 py-1.5 text-[8px] text-slate-400 sm:block">
         1 scene unit = 1,000 km · 速度/距離は実単位

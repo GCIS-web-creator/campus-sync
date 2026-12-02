@@ -49,7 +49,7 @@ const RAYS: Record<Face, [origin: (a: number, z: number) => THREE.Vector3, direc
 const isHullMetal = (material: THREE.Material | THREE.Material[]): material is THREE.MeshStandardMaterial =>
   material instanceof THREE.MeshStandardMaterial && !material.customProgramCacheKey().includes('liquid');
 
-export function applyShipRealism(renderer: THREE.WebGLRenderer, ship: THREE.Group, id: StyledShipId, resources: Resources) {
+export function applyShipRealism(renderer: THREE.WebGLRenderer, ship: THREE.Group, id: StyledShipId, resources: Resources, occlusionTile?: number) {
   const style = STYLES[id];
   const unit = VOYAGE_SCALE.spacecraftLength;
   const uniforms: HullSurfaceUniforms = {
@@ -207,7 +207,7 @@ export function applyShipRealism(renderer: THREE.WebGLRenderer, ship: THREE.Grou
     copy.instanceMatrix = child.instanceMatrix;
     casters.push(standIn(copy, new THREE.Matrix4()));
   });
-  const occlusion = bakeHullOcclusion(renderer, casters);
+  const occlusion = bakeHullOcclusion(renderer, casters, occlusionTile);
   resources.push(occlusion);
   uniforms.uOcclusion.value = occlusion.texture;
   surfaced.forEach((frame, material) => applyHullSurface(material, uniforms, frame));

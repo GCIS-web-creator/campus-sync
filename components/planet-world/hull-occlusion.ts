@@ -42,8 +42,8 @@ ${AXES.map(({ direction, right, up }, index) => `    weight = max(dot(normal, ${
 `;
 
 /** `casters` must already be placed in ship-length coordinates. */
-export function bakeHullOcclusion(renderer: THREE.WebGLRenderer, casters: THREE.Object3D[]) {
-  const target = new THREE.WebGLRenderTarget(COLUMNS * TILE, ROWS * TILE, { type: THREE.HalfFloatType, depthBuffer: true });
+export function bakeHullOcclusion(renderer: THREE.WebGLRenderer, casters: THREE.Object3D[], tile = TILE) {
+  const target = new THREE.WebGLRenderTarget(COLUMNS * tile, ROWS * tile, { type: THREE.HalfFloatType, depthBuffer: true });
   target.texture.generateMipmaps = false;
   const material = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
@@ -79,10 +79,10 @@ export function bakeHullOcclusion(renderer: THREE.WebGLRenderer, casters: THREE.
   renderer.setClearColor(new THREE.Color(-10, 0, 0), 1);
   target.scissorTest = true;
   AXES.forEach(({ direction, up }, index) => {
-    const x = (index % COLUMNS) * TILE;
-    const y = Math.floor(index / COLUMNS) * TILE;
-    target.viewport.set(x, y, TILE, TILE);
-    target.scissor.set(x, y, TILE, TILE);
+    const x = (index % COLUMNS) * tile;
+    const y = Math.floor(index / COLUMNS) * tile;
+    target.viewport.set(x, y, tile, tile);
+    target.scissor.set(x, y, tile, tile);
     renderer.setRenderTarget(target);
     renderer.clear(true, true, false);
     camera.position.copy(direction).multiplyScalar(2);

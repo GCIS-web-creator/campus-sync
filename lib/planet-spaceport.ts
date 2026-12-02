@@ -2,23 +2,24 @@
 // is a fictional simulation tuned for a kilometre-long ship, not real aerodynamics.
 import type { Vector3Km } from './planet-free-flight-physics.ts';
 import { FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM } from './planet-free-flight-physics.ts';
+import { getActiveRelief, reliefKmAt } from './planet-relief.ts';
 
 const R = FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM;
 
-export const ATMOSPHERE_ENTRY_ALTITUDE_KM = 150;
-export const ATMOSPHERE_EXIT_ALTITUDE_KM = 160;
+export const ATMOSPHERE_ENTRY_ALTITUDE_KM = 1_200;
+export const ATMOSPHERE_EXIT_ALTITUDE_KM = 1_300;
 export const RUNWAY_LENGTH_KM = 25;
 export const RUNWAY_WIDTH_KM = 2;
-export const STALL_SPEED_KM_S = 0.08;
-export const TAKEOFF_SPEED_KM_S = 0.11;
-export const APPROACH_SPEED_KM_S = 0.14;
-export const LANDING_MAX_SPEED_KM_S = 0.2;
-export const LANDING_MAX_SINK_KM_S = 0.015;
+export const STALL_SPEED_KM_S = 0.33;
+export const TAKEOFF_SPEED_KM_S = 0.46;
+export const APPROACH_SPEED_KM_S = 0.6;
+export const LANDING_MAX_SPEED_KM_S = 0.8;
+export const LANDING_MAX_SINK_KM_S = 0.05;
 export const LANDING_MAX_HEADING_ERROR = 12 * Math.PI / 180;
 export const GLIDE_ANGLE = 4 * Math.PI / 180;
 /** Distance of the aiming point past the runway threshold. */
 export const AIM_POINT_KM = 2;
-const APPROACH_DISTANCE_KM = 15;
+const APPROACH_DISTANCE_KM = 36;
 
 const add = (a: Vector3Km, b: Vector3Km): Vector3Km => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 const scale = (a: Vector3Km, s: number): Vector3Km => ({ x: a.x * s, y: a.y * s, z: a.z * s });
@@ -63,24 +64,59 @@ export const isOverRunway = (along: number, across: number) =>
   Math.abs(along) <= RUNWAY_LENGTH_KM / 2 && Math.abs(across) <= RUNWAY_WIDTH_KM / 2;
 
 /**
- * Mountain waves as [x, y, z, phase], in radians per kilometre. The terrain
- * shader is generated from this list, so what is drawn is what the ship hits.
+ * Land waves as [x, y, z, phase], in radians per kilometre: short ones make the
+ * near hills, long ones the far ranges. The terrain shader is generated from
+ * these lists, so what is drawn is what the ship hits.
  */
-export const TERRAIN_WAVES = [
+export const HILL_WAVES = [
+  [0.93, 0.41, -0.52, 0.3], [-0.47, 1.12, 0.38, 1.9], [0.58, -0.66, 1.21, 3.3], [-1.31, 0.17, 0.55, 5.0], [0.22, 0.87, -1.43, 2.6],
+] as const;
+export const MOUNTAIN_WAVES = [
   [0.21, 0.11, -0.13, 0.7], [-0.09, 0.16, 0.19, 2.1], [0.37, -0.29, 0.12, 4.4], [0.07, 0.43, -0.41, 1.3], [-0.55, 0.13, 0.47, 5.2],
 ] as const;
-export const TERRAIN_SHAPE = { flatKm: 40, fullKm: 90, fadeStartKm: 320, fadeEndKm: 420, heightKm: 2.4 } as const;
+export const TERRAIN_SHAPE = {
+  /** Flat approach corridor either side of the waterway. */
+  corridorKm: [3.5, 9], corridorEndKm: [42, 70],
+  /** Flat basin the city stands on, centred this far north. */
+  cityNorthKm: 9, cityFlatKm: [14, 25],
+  mountainKm: [22, 80], fadeKm: [330, 430],
+  hillKm: 1.9, mountainHeightKm: 5.5,
+} as const;
 
-/** Mountains ring the airport at a distance; the land around the runway is flat. */
 export function terrainHeightKm(airport: Airport, direction: Vector3Km) {
-  const distance = R * length(add(direction, scale(airport.up, -1)));
-  const reach = smooth(TERRAIN_SHAPE.flatKm, TERRAIN_SHAPE.fullKm, distance)
-    * (1 - smooth(TERRAIN_SHAPE.fadeStartKm, TERRAIN_SHAPE.fadeEndKm, distance));
+  const offset = add(direction, scale(airport.up, -1));
+  const distance = R * length(offset);
+  const east = R * dot(offset, airport.east);
+  const north = R * dot(offset, airport.north);
+  const shape = TERRAIN_SHAPE;
+  const corridor = (1 - smooth(...shape.corridorKm, Math.abs(north))) * (1 - smooth(...shape.corridorEndKm, Math.abs(east)));
+  const basin = 1 - smooth(...shape.cityFlatKm, Math.hypot(east, north - shape.cityNorthKm));
+  const reach = (1 - corridor) * (1 - basin) * (1 - smooth(...shape.fadeKm, distance));
   if (reach <= 0) return 0;
   const point = scale(direction, R);
-  let sum = 0;
-  TERRAIN_WAVES.forEach(([x, y, z, phase]) => { sum += Math.sin(point.x * x + point.y * y + point.z * z + phase); });
-  return Math.max(0, sum / TERRAIN_WAVES.length) ** 1.5 * TERRAIN_SHAPE.heightKm * 2 * reach;
+  const wave = (list: readonly (readonly [number, number, number, number])[]) =>
+    list.reduce((sum, [x, y, z, phase]) => sum + Math.sin(point.x * x + point.y * y + point.z * z + phase), 0) / list.length;
+  // The map decides where the highlands, ranges and plains are; the waves add local texture.
+  const relief = reliefKmAt(getActiveRelief(), direction.x, direction.y, direction.z);
+  const hills = Math.max(0, wave(HILL_WAVES) + 0.22) ** 1.6 * shape.hillKm * (0.3 + relief * 0.28);
+  const grain = 0.55 + 0.9 * Math.max(0, wave(MOUNTAIN_WAVES) + 0.5);
+  const mountains = relief * grain * smooth(...shape.mountainKm, distance);
+  return (hills + mountains) * reach;
+}
+
+/** The side canal that leaves the waterway and runs under the hill to the berths. */
+export const CANAL = { alongKm: 11.2, halfWidthKm: 0.7, portalAcrossKm: -3.4 } as const;
+
+/** Whether a ship floating here has liquid under it. */
+export function isOnWater(along: number, across: number) {
+  return isOverRunway(along, across)
+    || (Math.abs(along - CANAL.alongKm) <= CANAL.halfWidthKm && across <= 0 && across >= CANAL.portalAcrossKm - 0.4);
+}
+
+/** True once a floating ship has reached the mouth of the underground passage. */
+export function isAtPortal(airport: Airport, state: FlightState) {
+  const { along, across } = runwayCoordinates(airport, state.position);
+  return state.grounded && !state.failure && Math.abs(along - CANAL.alongKm) <= CANAL.halfWidthKm && across <= CANAL.portalAcrossKm;
 }
 
 export type FlightState = {
@@ -100,7 +136,20 @@ export type FlightInput = { dtSeconds: number; pitch: number; turn: number; thro
 export type FlightEvent = 'none' | 'touchdown' | 'takeoff' | 'failure' | 'exit';
 
 export const altitudeKm = (position: Vector3Km) => length(position) - R;
-export const maxAtmosphereSpeedKmS = (altitude: number) => 0.35 + Math.max(0, altitude) * 0.1;
+export const maxAtmosphereSpeedKmS = (altitude: number) => 1.2 + Math.max(0, altitude) * 0.06;
+
+/** Over the city, low down, ships must keep to this speed. */
+export const CITY_SPEED_LIMIT_KM_S = 0.9;
+export const CITY_LIMIT_RADIUS_KM = 26;
+export const CITY_LIMIT_CEILING_KM = 4;
+export function overCity(airport: Airport, position: Vector3Km) {
+  const { along, across } = runwayCoordinates(airport, position);
+  return Math.hypot(along, across - TERRAIN_SHAPE.cityNorthKm) <= CITY_LIMIT_RADIUS_KM
+    && altitudeKm(position) - terrainHeightKm(airport, unit(position)) <= CITY_LIMIT_CEILING_KM;
+}
+/** The fastest allowed speed at this spot. */
+export const speedLimitKmS = (airport: Airport, position: Vector3Km) =>
+  Math.min(maxAtmosphereSpeedKmS(altitudeKm(position)), overCity(airport, position) ? CITY_SPEED_LIMIT_KM_S : Infinity);
 /** Height of the ship's centre above the terrain. */
 export const heightAboveGroundKm = (airport: Airport, position: Vector3Km) =>
   altitudeKm(position) - terrainHeightKm(airport, unit(position));
@@ -117,8 +166,24 @@ export function enterAtmosphere(position: Vector3Km, forward: Vector3Km, speedKm
     position: scale(up, R + altitude),
     heading: level(forward, up, Math.abs(up.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 }),
     pitch: clamp(Math.asin(clamp(dot(unit(forward), up), -1, 1)), -0.6, -0.12),
-    speed: clamp(speedKmS, 1, maxAtmosphereSpeedKmS(altitude)),
+    speed: clamp(speedKmS, 1, maxAtmosphereSpeedKmS(altitude) * 1.5),
     grounded: false,
+    sink: 0,
+    failure: null,
+  };
+}
+
+/** A ship lying still on the liquid, nose pointing along the given east/north direction. */
+export function mooredState(airport: Airport, along: number, across: number, eastward: number, northward: number, clearanceKm: number): FlightState {
+  const east = Math.sin(along / R);
+  const north = Math.sin(across / R);
+  const direction = unit(add(add(scale(airport.east, east), scale(airport.north, north)), scale(airport.up, Math.sqrt(Math.max(0, 1 - east * east - north * north)))));
+  return {
+    position: scale(direction, R + terrainHeightKm(airport, direction) + clearanceKm),
+    heading: level(add(scale(airport.east, eastward), scale(airport.north, northward)), direction, airport.east),
+    pitch: 0,
+    speed: 0,
+    grounded: true,
     sink: 0,
     failure: null,
   };
@@ -148,11 +213,11 @@ export function runwayHeadingError(airport: Airport, heading: Vector3Km) {
 /** Why a touchdown fails, or null for a good landing. */
 export function judgeTouchdown(airport: Airport, state: FlightState): string | null {
   const { along, across } = runwayCoordinates(airport, state.position);
-  if (!isOverRunway(along, across)) return '滑走路の外に接地しました';
+  if (!isOverRunway(along, across)) return '着水路の外に降りました';
   if (state.speed > LANDING_MAX_SPEED_KM_S) return '速度が速すぎました';
   if (state.sink > LANDING_MAX_SINK_KM_S) return '降下が急すぎました';
   if (state.pitch > 0.25) return '機首を上げすぎました';
-  if (runwayHeadingError(airport, state.heading) > LANDING_MAX_HEADING_ERROR) return '滑走路に対して斜めに接地しました';
+  if (runwayHeadingError(airport, state.heading) > LANDING_MAX_HEADING_ERROR) return '着水路に対して斜めに着水しました';
   return null;
 }
 
@@ -161,27 +226,27 @@ export function stepAtmosphericFlight(state: FlightState, input: FlightInput, ai
   const dt = clamp(input.dtSeconds, 0, 0.1);
   const up = unit(state.position);
   let { speed, pitch, grounded } = state;
-  const turnRate = grounded ? 0.16 * Math.min(1, speed / 0.01) : 0.17 / (1 + speed * 0.5);
+  const turnRate = grounded ? 0.16 * Math.min(1, speed / 0.01) : 0.3 / (1 + speed * 0.5);
   // Positive turn swings the nose left.
   const angle = clamp(input.turn, -1, 1) * turnRate * dt;
   const left = cross(up, state.heading);
   let heading = unit(add(scale(state.heading, Math.cos(angle)), scale(left, Math.sin(angle))));
 
   if (grounded) {
-    const drive = input.throttle > 0 ? 0.006 : input.throttle < 0 ? -0.004 : -0.0004;
-    speed = clamp(speed + (drive - (input.brake ? 0.007 : 0)) * dt, 0, maxAtmosphereSpeedKmS(0));
+    const drive = input.throttle > 0 ? 0.03 : input.throttle < 0 ? -0.02 : -0.002;
+    speed = clamp(speed + (drive - (input.brake ? 0.04 : 0)) * dt, 0, CITY_SPEED_LIMIT_KM_S);
     pitch = 0;
   } else {
-    const rate = 0.006 + speed * 0.25;
-    speed += (input.throttle * rate - (input.brake ? 0.012 + speed * 0.5 : 0) - 0.0025 * Math.sin(pitch)) * dt;
-    const limit = maxAtmosphereSpeedKmS(altitudeKm(state.position));
-    if (speed > limit) speed = Math.max(limit, speed - (speed - limit) * 1.5 * dt - 0.01 * dt);
-    speed = Math.max(0.03, speed);
-    pitch = clamp(pitch + clamp(input.pitch, -1, 1) * 0.16 * dt, -0.7, 0.7);
+    const rate = 0.045 + speed * 0.55;
+    speed += (input.throttle * rate - (input.brake ? 0.06 + speed * 1.1 : 0) - 0.006 * Math.sin(pitch)) * dt;
+    const limit = speedLimitKmS(airport, state.position);
+    if (speed > limit) speed = Math.max(limit, speed - (speed - limit) * 1.2 * dt - 0.02 * dt);
+    speed = Math.max(0.1, speed);
+    pitch = clamp(pitch + clamp(input.pitch, -1, 1) * 0.38 * dt, -0.7, 0.7);
   }
 
   const lift = clamp(speed / STALL_SPEED_KM_S, 0, 1);
-  const vertical = grounded ? 0 : speed * Math.sin(pitch) - (1 - lift * lift) * 0.06;
+  const vertical = grounded ? 0 : speed * Math.sin(pitch) - (1 - lift * lift) * 0.15;
   const moved = add(state.position, scale(add(scale(heading, speed * Math.cos(grounded ? 0 : pitch)), scale(up, vertical)), dt));
   const nextUp = unit(moved);
   heading = level(heading, nextUp, state.heading);
@@ -192,8 +257,11 @@ export function stepAtmosphericFlight(state: FlightState, input: FlightInput, ai
   if (grounded) {
     next.position = rest;
     const { along, across } = runwayCoordinates(airport, rest);
-    if (speed > 0.03 && !isOverRunway(along, across)) {
-      return { state: { ...next, speed: 0, failure: '滑走路から外れました' }, event: 'failure' };
+    if (!isOnWater(along, across)) {
+      // At a crawl the quay simply stops the ship; at speed it is wrecked.
+      return speed > 0.03
+        ? { state: { ...next, speed: 0, failure: '着水路から外れました' }, event: 'failure' }
+        : { state: { ...next, position: state.position, speed: 0 }, event: 'none' };
     }
     if (input.pitch > 0 && speed >= TAKEOFF_SPEED_KM_S) {
       next.grounded = false;
