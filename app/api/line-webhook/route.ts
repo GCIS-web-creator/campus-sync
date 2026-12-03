@@ -1207,7 +1207,7 @@ function buildOkinawaCsaiFlexMessage(
   question: string,
   reply: { text: string; quickReplies: Array<{ label: string; text: string }>; flexPages?: OkinawaFlexPage[] },
 ) {
-  const pages = reply.flexPages?.slice(0, 10) || [];
+  const pages = reply.flexPages?.slice(0, 12) || [];
   const message = pages.length
     ? {
         type: 'flex',
