@@ -29,6 +29,9 @@ test('CSAI prefix accepts contiguous Japanese questions while remaining explicit
   assert.equal(matches('CSAI：今日の学食'), true);
   assert.equal(matches('CSAI、今日の学食'), true);
   assert.equal(matches('CSAI沖縄の予定'), true);
+  assert.equal(matches('CSAI12月4日の夜の予定'), true);
+  assert.equal(matches('CSAI1号車の体験内容'), true);
+  assert.equal(matches('CSAI4号車はどこで何をする'), true);
   assert.equal(matches('CSAI'), true);
   assert.equal(matches('CSAIplease'), false);
   assert.equal(matches('今日の学食'), false);
