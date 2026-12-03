@@ -358,7 +358,17 @@ function buildDayOneClassAnswer(question: string): OkinawaCsaiReply {
       subtitle: group.groupLabel,
       meta: asksWhy && wantsPeaceOrder
         ? '学校の行程表に記載された班別の順番'
-        : '平和学習・ホテル到着・夕食',
+        : isNahaExchange
+          ? '那覇国際高校との交流'
+          : isHimeyuri
+            ? 'ひめゆり平和学習'
+            : isPeaceStone
+              ? '平和祈念公園・平和の礎'
+              : wantsHotelArrival
+                ? 'ホテル到着時刻'
+                : wantsDinner
+                  ? '夕食時刻・会場'
+                  : 'クラス別タイムライン',
       accentColor: '#0F766E',
       sections: [{
         title: group.group + '｜クラス別タイムライン',
@@ -431,13 +441,14 @@ function buildScheduleDetailAnswer(day: (typeof ST_DAYS)[number], question: stri
   }
 
   let items = expandTimedScheduleItems(day)
-    .filter(item => targetPatterns.some(pattern => pattern.test(item.title) || pattern.test(item.details || '')));
+    .filter(item => targetPatterns.some(pattern => pattern.test(item.title))
+      || (wantsKadenaRoadStation && /道の駅かでな/.test(item.details || '')));
 
   if (day.day === 2 && asksHotelArrival) {
     items = ST_DAY_TWO_COURSES.flatMap(course => course.items
       .filter(value => /ホテル着/.test(value))
       .map(value => {
-        const match = value.match(/(\\d{1,2}:\\d{2}(?:頃)?)/u);
+        const match = value.match(/(\d{1,2}:\d{2}(?:頃)?)/u);
         return {
           time: match?.[1] || '時間未指定',
           title: course.vehicles + '｜ホテル到着',
