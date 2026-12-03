@@ -330,6 +330,11 @@ try {
   await page.keyboard.down('o');
   await waitForSpeed(1, orbitSpeed + 5);
   await page.keyboard.up('o');
+  // The throttle is a notch lever: step it back to N (coast) one notch per tap.
+  for (let tap = 0; tap < 24 && !(await page.getByText('亜光速ドライブ · 巡航', { exact: true }).isVisible()); tap += 1) {
+    await page.keyboard.press('l');
+    await page.waitForTimeout(90);
+  }
   await page.getByText('亜光速ドライブ · 巡航', { exact: true }).waitFor({ state: 'visible' });
   const cruiseSpeed = await readSpeed();
   await page.keyboard.down('l');

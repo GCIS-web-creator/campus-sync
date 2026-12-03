@@ -50,15 +50,31 @@ export const pathLength = (path: number[][]) =>
   path.slice(1).reduce((total, point, index) => total + Math.hypot(...point.map((value, axis) => value - path[index][axis])), 0);
 
 /** Automatic taxi from wherever the ship floats to the underground entrance, as [along, across]. */
+/** How far inside the mound the ship runs before the berth hall takes over. */
+export const PIT = { lengthKm: 2.8, depthKm: 0.8, halfWidthKm: 0.78 } as const;
+export const TUNNEL_ENTRY_KM = PIT.lengthKm + 0.6;
+
+/** How far below ground level the ramp floor is, this far past the gate. */
+export function rampDrop(distanceKm: number) {
+  const t = Math.min(1, Math.max(0, distanceKm / PIT.lengthKm));
+  return PIT.depthKm * t * t * (3 - 2 * t);
+}
+
+/** Slope of the ramp (km down per km along). */
+export function rampSlope(distanceKm: number) {
+  const t = Math.min(1, Math.max(0, distanceKm / PIT.lengthKm));
+  return (PIT.depthKm / PIT.lengthKm) * 6 * t * (1 - t);
+}
+
 export function taxiPath(along: number, across: number): Point2[] {
   if (Math.abs(along - CANAL.alongKm) <= CANAL.halfWidthKm && across < -0.7) {
-    return curveThrough<Point2>([[along, across], [CANAL.alongKm, CANAL.portalAcrossKm - 0.15]]);
+    return curveThrough<Point2>([[along, across], [CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM]]);
   }
   const side = along <= CANAL.alongKm ? -1 : 1;
   const lead = CANAL.alongKm + side * 2.2;
   const points: Point2[] = [[along, across]];
   if (side * (along - lead) > 0.6) points.push([lead, 0]);
-  points.push([CANAL.alongKm + side * 0.7, -0.15], [CANAL.alongKm, -1.15], [CANAL.alongKm, -2.3], [CANAL.alongKm, CANAL.portalAcrossKm - 0.15]);
+  points.push([CANAL.alongKm + side * 0.7, -0.15], [CANAL.alongKm, -1.15], [CANAL.alongKm, -2.3], [CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM]);
   return curveThrough(points);
 }
 
