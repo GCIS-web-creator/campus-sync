@@ -124,7 +124,8 @@ test('four-day itinerary requests are not mistaken for Okinawa mode startup', ()
   const fourDay = dispatch.indexOf('if (/4日間|全日程|全行程|全体行程|4日分/.test(q)) return buildFourDayOverview();');
   const menu = dispatch.indexOf('return buildMenu();');
   assert.ok(fourDay >= 0, 'missing four-day itinerary intent');
-  assert.ok(menu > fourDay, 'mode menu catches schedule requests before the full itinerary');
+  assert.ok(menu > fourDay, 'four-day intent must take precedence over the mode menu');
+  assert.doesNotMatch(dispatch, /全部教えて.*buildMenu|buildMenu.*全部教えて/);
   assert.match(dispatch, /buildNextActionAnswer\(now\)/);
   assert.match(guide, /flexPages: ST_DAYS\.flatMap\(day => createDayFlexPages\(day\)\)/);
   assert.match(guide, /function createDayFlexPages/);
