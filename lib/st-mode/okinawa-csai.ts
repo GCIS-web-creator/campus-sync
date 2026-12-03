@@ -592,7 +592,7 @@ function buildTripScheduleAnswer(question: string, now: Date): OkinawaCsaiReply 
   }
 
   const q = normalize(question);
-  const asksSpecificTime = /何時|時刻(?!順)|何階|いつ|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル.*(?:到着|着)|到着.*ホテル|那覇国際高校|平和の礎|ひめゆり|順番|違い|比較|なぜ|どうして|理由/.test(q);
+  const asksSpecificTime = /何時|時刻(?!順)|夜|夕方|夕食後|何階|いつ|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル.*(?:到着|着)|到着.*ホテル|那覇国際高校|平和の礎|ひめゆり|順番|違い|比較|なぜ|どうして|理由/.test(q);
   if (asksSpecificTime) return buildScheduleDetailAnswer(day, question);
   return buildDayAnswer(day, question);
 }
@@ -1249,6 +1249,7 @@ export async function getOkinawaCsaiReply(question: string, now = new Date(), ba
     return buildWeatherAnswer(question, now, baseUrl);
   }
   if (/バッテリー|充電|モバイル/.test(q)) return buildBatteryAnswer();
+  if (/号車|体験内容|体験学習|体験コース|コース別/.test(q)) return buildActivityAnswer(question);
   if (/那覇空港.*到着.*後|到着.*後.*那覇空港|那覇空港に着いた後|那覇空港到着後/.test(q)) {
     const day = ST_DAYS[0];
     const afterArrival = day.items.filter(item => /那覇空港着|那覇空港発|ひめゆり|平和祈念|南西観光ホテル着/.test(item.title));
