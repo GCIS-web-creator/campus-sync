@@ -337,3 +337,58 @@ test('plain questions without Okinawa word are routed to the trip timetable duri
   assert.ok(await getOkinawaCsaiReply('那覇国際高校との交流は何時？', PRE_TRIP));
   assert.equal(await getOkinawaCsaiReply('室長会は何時？', new Date('2026-12-08T01:00:00.000Z')), null);
 });
+
+
+test('night itinerary questions return the full Dec 4 evening timeline instead of asking for an event name', async () => {
+  const reply = await answer('12月4日の夜の予定を時刻順に教えて');
+  assert.match(reply.text, /夜の予定（時刻順）/);
+  for (const time of ['17:30','17:40','18:30〜19:20','19:30〜20:20','20:30','22:15','22:30','23:00']) {
+    assert.ok(reply.text.includes(time), 'missing evening time ' + time);
+  }
+  assert.doesNotMatch(reply.text, /何の時刻を調べますか/);
+});
+
+test('arrival at Naha airport shows only the onward itinerary after landing', async () => {
+  const reply = await answer('那覇空港に到着した後はどうする？');
+  assert.match(reply.text, /12:40/);
+  assert.match(reply.text, /13:20/);
+  assert.match(reply.text, /ひめゆり|平和祈念/);
+  assert.match(reply.text, /17:30|17:40/);
+  assert.doesNotMatch(reply.text, /JAL914|15:45|羽田発/);
+});
+
+test('return-flight questions return the JAL914 departure and Haneda arrival', async () => {
+  const reply = await answer('帰りの飛行機は何時に出発して何時に羽田に着く？');
+  assert.match(reply.text, /JAL914/);
+  assert.match(reply.text, /15:45.*那覇発.*18:00.*羽田着/);
+  assert.doesNotMatch(reply.text, /JAL909|09:40.*羽田発/);
+});
+
+test('bus activity overview and individual vehicle answers use the detailed booklet content', async () => {
+  const all = await answer('12月5日のバスごとの体験内容を全部教えて');
+  for (const term of ['1〜3号車','4号車','5号車','6号車','7号車','8号車','紅型染め','清流リバートレッキング','ムーチー','黒糖','ジェルキャンドル','護岸釣り']) {
+    assert.ok(all.text.includes(term), 'missing detailed activity: ' + term);
+  }
+  const one = await answer('1号車の体験内容は？');
+  assert.match(one.text, /選択種目/);
+  assert.match(one.text, /紅型染め/);
+  assert.match(one.text, /ドルフィンガイドツアー/);
+  const four = await answer('4号車はどこで何をする？');
+  assert.match(four.text, /羽地の駅/);
+  assert.match(four.text, /真喜屋/);
+  assert.match(four.text, /清流リバートレッキング/);
+  assert.match(four.text, /美ら海水族館/);
+});
+
+test('short ordinal follow-ups such as “じゃあ2日目は？” resolve to the requested day', async () => {
+  const reply = await answer('じゃあ2日目は？');
+  assert.match(reply.text, /2日目/);
+  assert.match(reply.text, /12月5日/);
+  assert.match(reply.text, /ニライカナイ|もとぶ元気村|清流リバートレッキング/);
+});
+
+test('Okinawa trip routing includes airport and flight-only queries', () => {
+  assert.match(guide, /飛行機\|航空\|空港\|帰り\|復路\|往路/);
+  assert.match(guide, /体験内容\|体験学習\|体験コース\|コース別/);
+  assert.match(guide, /那覇空港.*到着.*後/);
+});
