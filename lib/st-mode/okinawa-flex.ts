@@ -254,7 +254,11 @@ export function buildOkinawaCsaiFlexMessages(
         const singlePageMessage = withCampusSyncFooter(
           buildOkinawaCarouselMessage(question, currentPages, currentStartIndex, pages.length),
         );
-        if (utf8JsonSize(singlePageMessage) > MAX_CAROUSEL_JSON_BYTES) {
+        const singlePageBubble = (singlePageMessage.contents as { contents?: unknown[] }).contents?.[0];
+        if (
+          utf8JsonSize(singlePageMessage) > MAX_CAROUSEL_JSON_BYTES
+          || utf8JsonSize(singlePageBubble) > MAX_BUBBLE_JSON_BYTES
+        ) {
           mustUseTextFallback = true;
           break;
         }
