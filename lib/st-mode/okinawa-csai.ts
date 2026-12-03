@@ -1230,7 +1230,7 @@ function wantsOkinawaMode(question: string, now: Date): boolean {
   const q = normalize(question);
   const current = tokyoDateKey(now);
   const hasTripDate = /(?:2026年)?12月[4-7]日|12[-/][4-7](?:日)?|[1-4]日目|初日|最終日/.test(question.normalize('NFKC'));
-  const hasOkinawaKeyword = /沖縄|修学旅行|STモード|那覇|美ら海|ひめゆり|国際通り|研修道場|JAL909|JAL914|南西観光ホテル|ロイヤルビューホテル美ら海|ホテルマハイナ|もとぶ元気村|ニライカナイ|4日間|全日程|次の行程|次の予定|沖縄の行程|飛行機|航空|空港|帰り|復路|往路/.test(q);
+  const hasOkinawaKeyword = /沖縄|修学旅行|STモード|那覇|美ら海|ひめゆり|国際通り|研修道場|JAL909|JAL914|南西観光ホテル|ロイヤルビューホテル美ら海|ホテルマハイナ|もとぶ元気村|ニライカナイ|号車|体験内容|体験学習|体験コース|コース別|4日間|全日程|次の行程|次の予定|沖縄の行程|飛行機|航空|空港|帰り|復路|往路/.test(q);
   const relativeTripSchedule = current >= '2026-12-03' && current <= '2026-12-07'
     && /今日|本日|明日|あした|あす|次の行程|次の予定/.test(q);
   const scheduleTopic = /7組|8組|平和学習|平和の礎|那覇国際高校|ひめゆり|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル/.test(q);
@@ -1273,7 +1273,7 @@ export async function getOkinawaCsaiReply(question: string, now = new Date(), ba
     return buildFlightAnswer(question);
   }
 
-  const asksSchedule = /予定|行程|スケジュール|集合|出発|到着|何時|時刻|何階|いつ|順番|何日目|初日|最終日|帰り|次の行程|ホテル着|ホテル到着|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|違い|比較|なぜ|どうして|平和の礎|那覇国際高校|ひめゆり/.test(q);
+  const asksSchedule = /予定|行程|スケジュール|集合|出発|到着|何時|時刻|何階|いつ|順番|何日目|初日|最終日|帰り|次の行程|ホテル着|ホテル到着|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|[1-4]日目|初日|最終日|翌日|次の日|違い|比較|なぜ|どうして|平和の礎|那覇国際高校|ひめゆり/.test(q);
   if (asksSchedule) return buildTripScheduleAnswer(question, now);
 
   if (/持ち物|荷造り|準備|荷物|何を持|忘れず/.test(q)) {
