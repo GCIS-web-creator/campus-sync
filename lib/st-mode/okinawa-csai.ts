@@ -1139,7 +1139,7 @@ function buildActivityAnswer(question: string): OkinawaCsaiReply {
     const vehicle = ST_DAY_TWO_VEHICLE_EXPERIENCES.find(item => item.vehicle === carNumber);
     if (vehicle) {
       return {
-        text: ['🚌 12月5日（土）｜' + carNumber + '号車の体験内容', '', ...renderVehicle(vehicle)].join('\n'),
+        text: ['🚌 12月5日（土）｜' + carNumber + '号車の体験内容', '', ...renderVehicle(vehicle), '', '※これは号車ごとの体験内容です。個人の号車割当は推測しません。自分の乗車号車は先生の確定名簿で確認してください。'].join('\n'),
         quickReplies: [
           { label: '2日目の全号車', text: 'CSAI 12月5日のバスごとの体験内容を全部教えて' },
           { label: '次の日', text: 'CSAI その次の日は？' },
@@ -1157,7 +1157,7 @@ function buildActivityAnswer(question: string): OkinawaCsaiReply {
       ...ST_DAY_TWO_VEHICLE_EXPERIENCES.flatMap(renderVehicle),
       '',
       '※8号車は、ビーチトレッキング29名と護岸釣り20名に分かれています。全員が両方を行う意味ではありません。',
-      '自分が参加する体験名・班分けは、確定版の体験プログラム名簿を確認してください。',
+      '自分が参加する体験名・班分けは、確定版の体験プログラム名簿を確認してください。個人の号車割当は推測しません。',
     ].join('\n'),
     quickReplies: [
       { label: '1〜3号車', text: 'CSAI 1号車の体験内容は？' },
