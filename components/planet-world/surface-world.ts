@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makeFacadeMaterial, type CityUniforms } from '@/components/planet-world/city-shaders';
 import { loadEarthlikeTexture } from '@/components/planet-world/earthlike-surface';
 import { makeGlowFactory } from '@/components/planet-world/ship-self-lighting';
+import { PIT, rampDrop } from '@/lib/planet-harbor';
 import { buildCityLayout, type CityShape } from '@/lib/planet-city';
 import { FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM, type Vector3Km } from '@/lib/planet-free-flight-physics';
 import {
@@ -63,7 +64,8 @@ function terrainChunk() {
     uniform sampler2D uRelief;
     ${waves('hillWave', HILL_WAVES)}
     ${waves('mountainWave', MOUNTAIN_WAVES)}
-    float terrain(vec3 direction) {
+    // spacing_ is the mesh spacing in km: detail finer than the mesh can show is faded out so the relief stays put.
+    float terrain(vec3 direction, float spacing_) {
       vec3 offset = direction - uAirportUp;
       float distance_ = ${number(R)} * length(offset);
       float east = ${number(R)} * dot(offset, uAirportEast);
@@ -75,8 +77,8 @@ function terrainChunk() {
       vec3 point = direction * ${number(R)};
       vec2 mapUv = vec2(fract(atan(direction.z, -direction.x) / 6.2831853), 0.5 + asin(clamp(direction.y, -1.0, 1.0)) / 3.14159265);
       float relief = textureLod(uRelief, mapUv, 0.0).r;
-      float hills = pow(max(hillWave(point) + 0.22, 0.0), 1.6) * ${number(shape.hillKm)} * (0.3 + relief * 0.28);
-      float grain = 0.55 + 0.9 * max(mountainWave(point) + 0.5, 0.0);
+      float hills = pow(max(hillWave(point) + 0.22, 0.0), 1.6) * ${number(shape.hillKm)} * (0.3 + relief * 0.28) * (1.0 - smoothstep(0.35, 1.1, spacing_));
+      float grain = mix(0.55 + 0.9 * max(mountainWave(point) + 0.5, 0.0), 1.0, smoothstep(1.2, 4.0, spacing_));
       float mountains = relief * grain * smoothstep(${pair(shape.mountainKm)}, distance_);
       return (hills + mountains) * reach;
     }`;
@@ -93,6 +95,7 @@ function terrainMaterial(uniforms: Record<string, THREE.IUniform>) {
       uniform vec3 uBitangent;
       uniform float uAltitude;
       uniform float uMaxArc;
+      uniform vec2 uGrid;
       varying vec3 vView;
       varying vec3 vDirection;
       varying float vHeight;
@@ -102,7 +105,8 @@ function terrainMaterial(uniforms: Record<string, THREE.IUniform>) {
         float arc = position.y * position.y * position.y * uMaxArc;
         vec3 side = uTangent * cos(position.x) + uBitangent * sin(position.x);
         vec3 direction = normalize(uUp * cos(arc) + side * sin(arc));
-        float height = terrain(direction);
+        float spacing = max(3.0 * position.y * position.y * uMaxArc / uGrid.x, arc * 6.2831853 / uGrid.y) * ${number(R)};
+        float height = terrain(direction, spacing);
         float half_ = sin(arc * 0.5);
         // Written relative to the camera so that nearby ground does not jitter.
         vec3 relative = uUp * (-2.0 * half_ * half_ * ${number(R)} - uAltitude) + side * (sin(arc) * ${number(R)}) + direction * height;
@@ -134,6 +138,13 @@ function terrainMaterial(uniforms: Record<string, THREE.IUniform>) {
       void main() {
         #include <logdepthbuf_fragment>
         vec3 d = normalize(vDirection);
+        {
+          // The open pit of the underground ramp is cut out of the ground.
+          vec3 off = d - uAirportUp;
+          float pitEast = ${number(R)} * dot(off, uAirportEast) - ${number(CANAL.alongKm)};
+          float pitNorth = ${number(R)} * dot(off, uAirportNorth) - ${number(CANAL.portalAcrossKm - 0.4)};
+          if (abs(pitEast) < ${number(PIT.halfWidthKm)} && pitNorth < 0.0 && pitNorth > ${number(-PIT.lengthKm)}) discard;
+        }
         vec2 uv = vec2(fract(atan(d.z, -d.x) / 6.2831853), 0.5 + asin(clamp(d.y, -1.0, 1.0)) / 3.14159265);
         vec3 base = texture2D(uSurface, uv).rgb;
         float water = smoothstep(0.0, 0.06, base.b - max(base.r, base.g));
@@ -179,9 +190,9 @@ function terrainMaterial(uniforms: Record<string, THREE.IUniform>) {
           vec3 sideways = normalize(cross(d, uAirportNorth));
           vec3 onward = cross(sideways, d);
           const float STEP = 0.12;
-          float here = terrain(d);
-          vec2 rise = vec2(terrain(normalize(d + sideways * (STEP / ${number(R)}))) - here,
-            terrain(normalize(d + onward * (STEP / ${number(R)}))) - here) / STEP;
+          float here = terrain(d, 0.0);
+          vec2 rise = vec2(terrain(normalize(d + sideways * (STEP / ${number(R)})), 0.0) - here,
+            terrain(normalize(d + onward * (STEP / ${number(R)})), 0.0) - here) / STEP;
           // Gullies finer than the ground mesh.
           float rough = smoothstep(0.02, 0.35, vHeight) * (1.0 - smoothstep(0.1, 0.5, pixel));
           float centre = sNoise(q * 1.7);
@@ -456,29 +467,179 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
   const dark = standard('#161b24', 0.6, 0.5);
   const glass = standard('#2c5a78', 0.9, 0.12, '#0d3a52');
   const lamp = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color('#9fe6ff').multiplyScalar(1.4), toneMapped: false }));
-  // The mouth of the passage down to the berths: an armoured mound with a lit arch.
-  const outline = new THREE.Shape();
-  outline.moveTo(-1.9, 0);
-  outline.bezierCurveTo(-1.5, 0.95, -0.9, 1.25, 0, 1.25);
-  outline.bezierCurveTo(0.9, 1.25, 1.5, 0.95, 1.9, 0);
-  outline.lineTo(0.7, 0);
-  outline.lineTo(0.7, 0.4);
-  outline.absarc(0, 0.4, 0.7, 0, Math.PI, false);
-  outline.lineTo(-0.7, 0);
-  outline.closePath();
+  // The way down: a gothic gate over an open ramp pit, so the berths can be seen below the ground.
   const mouthNorth = canalEnd;
-  const mound = keep(new THREE.ExtrudeGeometry(outline, { depth: 1.8, bevelEnabled: false, curveSegments: 32 }));
-  put(mound, standard('#4c5662', 0.55, 0.6, '#070b10'), CANAL.alongKm, mouthNorth - 1.8, 0, [1, 1, 1]);
-  const darkness = keep(new THREE.MeshBasicMaterial({ color: '#010306', side: THREE.DoubleSide }));
-  put(keep(new THREE.PlaneGeometry(1.4, 1.1).translate(0, 0.55, 0)), darkness, CANAL.alongKm, mouthNorth - 1.78, 0, [1, 1, 1]);
   const archGlow = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color('#58e6ff').multiplyScalar(1.8), toneMapped: false }));
-  const arch = keep(new THREE.TorusGeometry(0.715, 0.014, 8, 48, Math.PI));
-  for (let depth = 0; depth < 1.75; depth += 0.28) {
-    put(arch, archGlow, CANAL.alongKm, mouthNorth - depth - 0.006, 0.4, [depth ? 0.975 : 1, depth ? 0.975 : 1, 1]);
-    for (const side of [-1, 1]) put(box, archGlow, CANAL.alongKm + side * (depth ? 0.697 : 0.715), mouthNorth - depth - 0.006, 0.2, [0.022, 0.4, 0.012]);
-  }
+  const amberLamp = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb85a').multiplyScalar(1.8), toneMapped: false }));
   const warning = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb238').multiplyScalar(1.6), toneMapped: false }));
-  for (let index = -5; index <= 5; index += 1) put(box, index % 2 ? warning : dark, CANAL.alongKm + index * 0.09, mouthNorth + 0.008, 1.17, [0.07, 0.045, 0.012]);
+  const stone = standard('#59628f', 0.15, 0.7, '#171d3a');
+  const stoneDark = standard('#232843', 0.2, 0.8, '#070914');
+  const gold = standard('#d2a94f', 0.85, 0.35, '#5c4112');
+  const iron = standard('#14171f', 0.7, 0.4, '#05060a');
+  const deck = standard('#2b323d', 0.5, 0.45, '#080c12');
+  const planetY = (east: number, north: number, y: number) => y - drop(east, north);
+  const rampFloor = (centre: number, halfWide: number, lift: number, material: THREE.Material, segments = 40) => {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    for (let step = 0; step <= segments; step += 1) {
+      const d = (PIT.lengthKm * step) / segments;
+      const north = mouthNorth - d;
+      for (const x of [centre - halfWide, centre + halfWide]) positions.push(x, planetY(x, north, lift - rampDrop(d)), -north);
+    }
+    for (let step = 0; step < segments; step += 1) {
+      const i = step * 2;
+      indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+    }
+    const geometry = keep(new THREE.BufferGeometry());
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    group.add(mesh);
+  };
+  const rampWall = (x: number, material: THREE.Material, segments = 40) => {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    for (let step = 0; step <= segments; step += 1) {
+      const d = (PIT.lengthKm * step) / segments;
+      const north = mouthNorth - d;
+      positions.push(x, planetY(x, north, 0.004), -north, x, planetY(x, north, -rampDrop(d)), -north);
+    }
+    for (let step = 0; step < segments; step += 1) {
+      const i = step * 2;
+      indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+    }
+    const geometry = keep(new THREE.BufferGeometry());
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    group.add(mesh);
+  };
+  const doubleSided = (material: THREE.MeshStandardMaterial) => { material.side = THREE.DoubleSide; return material; };
+  const pitFloor = doubleSided(standard('#262d38', 0.55, 0.42, '#070a10'));
+  const pitWall = doubleSided(standard('#4a5272', 0.3, 0.65, '#10152a'));
+  rampFloor(CANAL.alongKm, PIT.halfWidthKm, LIQUID_LIFT, pitFloor);
+  rampFloor(CANAL.alongKm, 0.035, LIQUID_LIFT + 0.003, archGlow);
+  for (const side of [-1, 1]) {
+    rampWall(CANAL.alongKm + side * PIT.halfWidthKm, pitWall);
+    rampFloor(CANAL.alongKm + side * 0.58, 0.02, LIQUID_LIFT + 0.003, archGlow);
+    // Lamps and ribs down the walls, so the ramp reads in the dark.
+    for (let d = 0.1; d < PIT.lengthKm; d += 0.2) {
+      const north = mouthNorth - d;
+      put(box, d % 0.4 < 0.2 ? amberLamp : archGlow, CANAL.alongKm + side * (PIT.halfWidthKm - 0.012), north, 0.3 - rampDrop(d), [0.02, 0.14, 0.06]);
+      put(box, stoneDark, CANAL.alongKm + side * (PIT.halfWidthKm + 0.05), north, 0.02, [0.1, 0.05, 0.12]);
+    }
+    // Coping on the lip of the pit.
+    put(box, gold, CANAL.alongKm + side * (PIT.halfWidthKm + 0.03), mouthNorth - PIT.lengthKm / 2, 0.012, [0.06, 0.024, PIT.lengthKm]);
+  }
+  // End face with the tunnel mouth into the berth hall.
+  const faceNorth = mouthNorth - PIT.lengthKm;
+  const face = new THREE.Shape();
+  face.moveTo(-PIT.halfWidthKm - 0.4, 0);
+  face.lineTo(PIT.halfWidthKm + 0.4, 0);
+  face.lineTo(PIT.halfWidthKm + 0.4, 0.8 + 0.7);
+  face.lineTo(-PIT.halfWidthKm - 0.4, 0.8 + 0.7);
+  face.closePath();
+  const mouth = new THREE.Path();
+  mouth.moveTo(-0.7, 0);
+  mouth.lineTo(-0.7, 0.4);
+  mouth.absarc(0, 0.4, 0.7, Math.PI, 0, true);
+  mouth.lineTo(0.7, 0);
+  mouth.closePath();
+  face.holes.push(mouth);
+  put(keep(new THREE.ExtrudeGeometry(face, { depth: 0.12, bevelEnabled: false, curveSegments: 32 })), stone, CANAL.alongKm, faceNorth - 0.12, -PIT.depthKm, [1, 1, 1]);
+  const arch = keep(new THREE.TorusGeometry(0.715, 0.014, 8, 48, Math.PI));
+  for (let d = PIT.lengthKm; d < PIT.lengthKm + 0.75; d += 0.25) {
+    put(arch, d % 0.5 < 0.25 ? archGlow : amberLamp, CANAL.alongKm, mouthNorth - d, 0.4 - PIT.depthKm, [1, 1, 1]);
+    for (const side of [-1, 1]) put(box, archGlow, CANAL.alongKm + side * 0.715, mouthNorth - d, 0.2 - PIT.depthKm, [0.022, 0.4, 0.012]);
+  }
+  put(box, deck, CANAL.alongKm, mouthNorth - PIT.lengthKm - 0.4, -PIT.depthKm + 0.002, [1.4, 0.004, 0.8]);
+  put(box, iron, CANAL.alongKm, mouthNorth - PIT.lengthKm - 0.4, -PIT.depthKm + 1.12, [1.5, 0.04, 0.8]);
+  const darkness = keep(new THREE.MeshBasicMaterial({ color: '#010306', side: THREE.DoubleSide }));
+  put(keep(new THREE.PlaneGeometry(1.4, 1.1).translate(0, 0.55, 0)), darkness, CANAL.alongKm, mouthNorth - PIT.lengthKm - 0.85, -PIT.depthKm, [1, 1, 1]);
+
+  // The gate: two spired towers, a pointed arch and an iron grille with gold tracery.
+  const gateShape = new THREE.Shape();
+  const wide = PIT.halfWidthKm + 0.7;
+  gateShape.moveTo(-wide, 0);
+  gateShape.lineTo(wide, 0);
+  gateShape.lineTo(wide, 1.7);
+  gateShape.lineTo(0.55, 1.85);
+  gateShape.lineTo(0, 2.3);
+  gateShape.lineTo(-0.55, 1.85);
+  gateShape.lineTo(-wide, 1.7);
+  gateShape.closePath();
+  const opening = new THREE.Path();
+  opening.moveTo(-PIT.halfWidthKm, 0);
+  opening.lineTo(-PIT.halfWidthKm, 0.95);
+  opening.bezierCurveTo(-PIT.halfWidthKm, 1.3, -0.3, 1.55, 0, 1.78);
+  opening.bezierCurveTo(0.3, 1.55, PIT.halfWidthKm, 1.3, PIT.halfWidthKm, 0.95);
+  opening.lineTo(PIT.halfWidthKm, 0);
+  opening.closePath();
+  gateShape.holes.push(opening);
+  put(keep(new THREE.ExtrudeGeometry(gateShape, { depth: 0.42, bevelEnabled: false, curveSegments: 24 })), stone, CANAL.alongKm, mouthNorth - 0.21, 0, [1, 1, 1]);
+  const spire = keep(new THREE.ConeGeometry(0.3, 1.1, 4));
+  const finial = keep(new THREE.ConeGeometry(0.05, 0.3, 4));
+  for (const side of [-1, 1]) {
+    const x = CANAL.alongKm + side * (PIT.halfWidthKm + 0.5);
+    put(box, stone, x, mouthNorth, 1.2, [0.62, 0.62, 2.4]);
+    put(box, gold, x, mouthNorth, 2.42, [0.7, 0.7, 0.06]);
+    const tip = put(spire, stoneDark, x, mouthNorth, 3.0, [1, 1, 1]);
+    tip.rotation.y = Math.PI / 4;
+    put(finial, gold, x, mouthNorth, 3.7, [1, 1, 1]);
+    // Tall lit windows with a gold frame on the face of each tower.
+    for (const level of [0.7, 1.55]) {
+      put(box, gold, x, mouthNorth + 0.32, level, [0.2, 0.012, 0.66]);
+      put(box, amberLamp, x, mouthNorth + 0.322, level, [0.14, 0.012, 0.58]);
+    }
+    put(box, stone, x, mouthNorth, 0.05, [0.74, 0.74, 0.1]);
+  }
+  // Gold crest above the arch, lit.
+  const crest = put(keep(new THREE.TorusGeometry(0.16, 0.018, 8, 32)), gold, CANAL.alongKm, mouthNorth + 0.215, 2.05, [1, 1, 1]);
+  crest.rotation.x = 0;
+  put(box, gold, CANAL.alongKm, mouthNorth + 0.215, 2.05, [0.012, 0.012, 0.3]);
+  put(box, gold, CANAL.alongKm, mouthNorth + 0.215, 2.05, [0.3, 0.012, 0.012]);
+  // Iron grille across the top of the opening, clear of the ship below it.
+  for (let index = -10; index <= 10; index += 1) {
+    const x = index * 0.07;
+    const top = 0.95 + 0.82 * Math.pow(Math.max(0, 1 - Math.abs(x) / PIT.halfWidthKm), 0.55);
+    const base = 1.0;
+    if (top <= base) continue;
+    put(box, iron, CANAL.alongKm + x, mouthNorth, (top + base) / 2, [0.014, 0.014, top - base]);
+  }
+  put(box, iron, CANAL.alongKm, mouthNorth, 1.0, [PIT.halfWidthKm * 2, 0.02, 0.025]);
+  for (const ring of [[-0.34, 1.3], [0.34, 1.3], [0, 1.45]] as const) {
+    const wheel = put(keep(new THREE.TorusGeometry(0.12, 0.012, 8, 28)), gold, CANAL.alongKm + ring[0], mouthNorth + 0.01, ring[1], [1, 1, 1]);
+    wheel.rotation.x = 0;
+  }
+  // Open leaves folded back against the pit, and lamps along the approach.
+  for (const side of [-1, 1]) {
+    for (let index = 0; index < 5; index += 1) {
+      put(box, iron, CANAL.alongKm + side * (PIT.halfWidthKm - 0.04 - index * 0.05), mouthNorth + 0.24, 0.5, [0.012, 0.012, 0.95]);
+    }
+  }
+  const chevrons: THREE.Mesh[] = [];
+  const post = keep(new THREE.CylinderGeometry(0.012, 0.018, 0.62, 8));
+  const lantern = keep(new THREE.SphereGeometry(0.045, 12, 10));
+  for (let step = 0; step < 6; step += 1) {
+    for (const side of [-1, 1]) {
+      const x = CANAL.alongKm + side * (CANAL.halfWidthKm + 0.14);
+      const north = mouthNorth + 0.6 + step * 0.75;
+      put(post, iron, x, north, 0.31, [1, 1, 1]);
+      put(lantern, amberLamp, x, north, 0.66, [1, 1.3, 1]);
+      put(box, gold, x, north, 0.6, [0.1, 0.1, 0.012]);
+    }
+  }
+  for (let step = 0; step < 14; step += 1) {
+    for (const side of [-1, 1]) {
+      chevrons.push(put(box, archGlow, CANAL.alongKm + side * (CANAL.halfWidthKm - 0.05), canalEnd + 0.35 + step * 0.4, 0.035, [0.06, 0.03, 0.14]));
+    }
+  }
+  const pulse = amberLamp;
+  void warning;
 
   // Terminal and control tower.
   put(box, hull, 0, -5.4, 0.11, [3.4, 0.22, 0.7]);
@@ -534,7 +695,7 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
     });
     return { east, side, lamps };
   });
-  return { group, glidePaths };
+  return { group, glidePaths, chevrons, pulse };
 }
 
 /**
@@ -694,6 +855,7 @@ export function makeSurfaceWorld(options: {
     uAirportNorth: { value: north },
     uRelief: { value: options.relief },
     uMaxArc: { value: 0.1 },
+    uGrid: { value: new THREE.Vector2(options.compact ? 170 : 240, options.compact ? 192 : 288) },
   });
   const groundGeometry = groundGrid(options.compact ? 170 : 240, options.compact ? 192 : 288);
   const groundMesh = new THREE.Mesh(groundGeometry, ground);
@@ -786,6 +948,11 @@ export function makeSurfaceWorld(options: {
     cityUniforms.uHazeLow.value.set(day ? '#8fb2c4' : '#1d1440');
     beacon.position.copy(beaconAt).sub(camera);
     beacon.material.opacity = seconds % 1.4 < 0.15 ? 0.95 : 0.1;
+    port.chevrons.forEach((mesh, index) => {
+      const lit = ((Math.floor(index / 2) + Math.floor(seconds * 7)) % 14) < 3;
+      mesh.visible = lit;
+    });
+    port.pulse.color.set('#ffb85a').multiplyScalar(seconds % 1.6 < 0.9 ? 1.9 : 1.3);
     for (const path of port.glidePaths) {
       offset.copy(camera).sub(portFrame.origin).applyQuaternion(portFrame.rotation.clone().invert());
       const away = Math.max(0.05, (offset.x - path.east) * path.side);

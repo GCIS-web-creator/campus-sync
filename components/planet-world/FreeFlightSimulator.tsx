@@ -48,9 +48,11 @@ import {
   makeAirport,
   noseDirection,
   runwayCoordinates,
+  speedLimitKmS,
   stepAtmosphericFlight,
   type FlightState,
 } from '@/lib/planet-spaceport';
+import { notchCommand, notchLabel, stepNotchInput } from '@/lib/planet-throttle';
 
 type Props = {
   system: PlanetSystemSpec;
@@ -230,17 +232,17 @@ function makeCloudTexture(seed: number) {
       const absLat = Math.abs(lat);
       // Cover by latitude: a narrow band of storm cloud at the equator, clear subtropical belts,
       // broad cloud under the westerly storm tracks and over the poles.
-      let cover = 0.6 + gauss(absLat, 0.04, 0.1) * 0.35 - gauss(absLat, 0.45, 0.14) * 0.3
-        + gauss(absLat, 0.98, 0.26) * 0.3 + smoothstep(1.25, 1.5, absLat) * 0.08 + storm * 0.4;
-      cover = Math.min(0.95, Math.max(0.02, cover));
+      let cover = 0.4 + gauss(absLat, 0.04, 0.1) * 0.3 - gauss(absLat, 0.45, 0.14) * 0.34
+        + gauss(absLat, 0.98, 0.26) * 0.26 + smoothstep(1.25, 1.5, absLat) * 0.06 + storm * 0.3;
+      cover = Math.min(0.78, Math.max(0.0, cover));
       // Trade-wind cumulus: small scattered cells in the belts between the equator and the dry zones.
       const cells = noise(u, v, 180, 70) * 0.55 + noise(u, v, 90, 36) * 0.45;
       const trades = gauss(absLat, 0.27, 0.12) * (1 - storm);
-      const threshold = 0.8 - cover * 0.5;
+      const threshold = 0.84 - cover * 0.46;
       // Ragged cumulus edges and lumpy tops from fine noise.
       const fine = noise(u + warpU, v + warpV, 220, 90) * 0.55 + noise(u, v, 440, 180) * 0.45;
       const edge = (fine - 0.5) * 0.22;
-      let density = smoothstep(threshold + edge, threshold + 0.16 + edge, amount);
+      let density = smoothstep(threshold + edge, threshold + 0.07 + edge, amount);
       density = Math.max(density, smoothstep(0.64, 0.78, cells) * trades * 0.8);
       // Thin cloud is greyer, thick cloud tops are bright white.
       const bright = 140 + Math.round(115 * (0.55 * smoothstep(threshold, threshold + 0.4, amount) + 0.45 * smoothstep(0.25, 0.75, fine)));
@@ -344,12 +346,17 @@ function ControlButton({
       aria-label={label}
       onPointerDown={(event) => {
         event.preventDefault();
+        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture is optional */ }
         keysRef.current.add(keyName);
       }}
       onPointerUp={() => keysRef.current.delete(keyName)}
-      onPointerLeave={() => keysRef.current.delete(keyName)}
+      onLostPointerCapture={() => keysRef.current.delete(keyName)}
       onPointerCancel={() => keysRef.current.delete(keyName)}
-      className="touch-none rounded-lg border border-cyan-100/15 bg-slate-900/85 px-2.5 py-2 text-[10px] font-black text-cyan-50 active:bg-cyan-300 active:text-slate-950"
+      onContextMenu={(event) => event.preventDefault()}
+      onSelectCapture={(event) => event.preventDefault()}
+      onDragStart={(event) => event.preventDefault()}
+      style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none', WebkitTapHighlightColor: 'transparent' }}
+      className="touch-none select-none rounded-lg border border-cyan-100/15 bg-slate-900/85 px-2.5 py-2 text-[10px] font-black text-cyan-50 active:bg-cyan-300 active:text-slate-950"
     >
       {label}
     </button>
@@ -372,6 +379,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     deltaV: FREE_FLIGHT_DELTA_V_BUDGET_KM_S,
     status: '軌道投入済み · 慣性飛行',
   });
+  const [notch, setNotch] = useState(0);
   const cameraModeRef = useRef<CameraMode>('chase');
   const inspectionRef = useRef({ yaw: 0.6, pitch: 0.35, distance: metersToSceneUnits(2_100) });
   const [air, setAir] = useState<AirHud | null>(null);
@@ -451,7 +459,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     const cloudMaterial = new THREE.MeshStandardMaterial({
       map: cloudTexture,
       transparent: true,
-      opacity: 0.95,
+      opacity: 0.9,
       color: '#ffffff',
       emissive: '#dfe9ff',
       emissiveIntensity: 0.12,
@@ -644,6 +652,11 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     const chaseUp = new THREE.Vector3();
     const chaseForward = new THREE.Vector3();
     let cruising = false;
+    const notchState = { notch: 0, heldFor: 0, last: 0 };
+    let shownNotch = 0;
+    const publishNotch = (value: number) => {
+      if (value !== shownNotch) { shownNotch = value; setNotch(value); }
+    };
     let impactNoticeUntil = 0;
     const planetInView = new THREE.Vector3();
 
@@ -757,12 +770,17 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       if (!flight || !airport || !landing || !world) return;
       const keys = keysRef.current;
       const turn = (keys.has('arrowleft') ? 1 : 0) - (keys.has('arrowright') ? 1 : 0);
+      const notch = stepNotchInput(notchState, (keys.has('o') ? 1 : 0) - (keys.has('l') ? 1 : 0), dt);
+      publishNotch(notch);
+      const atmoThrottle = flight.grounded
+        ? (notch > 0 ? 1 : notch < 0 ? -1 : 0)
+        : notchCommand(notch, flight.speed, speedLimitKmS(airport, flight.position));
       const stepped = stepAtmosphericFlight(flight, {
         dtSeconds: dt,
         pitch: (keys.has('arrowup') ? 1 : 0) - (keys.has('arrowdown') ? 1 : 0),
         turn,
-        throttle: (keys.has('o') ? 1 : 0) - (keys.has('l') ? 1 : 0),
-        brake: keys.has(' '),
+        throttle: atmoThrottle,
+        brake: keys.has(' ') || notchState.notch <= -2,
       }, airport, landing.clearance);
       flight = stepped.state;
       if (stepped.event === 'exit') { leaveFlight(stepped.state); return; }
@@ -937,12 +955,16 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         thrustDirection.set(0, 0, 0);
       }
       // O / L hand control to the sub-light drive; the manoeuvring thrusters hand it back.
-      const accelerating = keys.has('o');
-      const decelerating = keys.has('l');
-      if (throttle > 0) cruising = false;
-      else if (accelerating || decelerating) cruising = true;
+      const notchDirection = (keys.has('o') ? 1 : 0) - (keys.has('l') ? 1 : 0);
+      if (throttle > 0) {
+        cruising = false;
+        notchState.notch = 0;
+        publishNotch(0);
+      } else if (notchDirection !== 0) cruising = true;
+      const notch = cruising ? stepNotchInput(notchState, notchDirection, dt) : 0;
+      if (cruising) publishNotch(notch);
       const driveCommand = cruising
-        ? (keys.has(' ') ? -3 : (accelerating ? 1 : 0) - (decelerating ? 1 : 0))
+        ? (keys.has(' ') ? -3 : notchCommand(notch, Math.hypot(motion.velocityKmS.x, motion.velocityKmS.y, motion.velocityKmS.z), FREE_FLIGHT_MAX_CRUISE_SPEED_KM_S, 3))
         : 0;
 
       forward.set(0, 0, -1).applyQuaternion(craft.quaternion).normalize();
@@ -1245,13 +1267,25 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
             ))}
           </div>
           <p className="mt-1.5 text-[8px] leading-4 text-slate-400">{air
-              ? '↑↓：機首の上げ下げ · ←→：旋回（地上では向き変え） · O：加速 / L：減速 · Space：ブレーキ · 上昇して高度1,300kmを超えると宇宙へ'
-              : '矢印：機首の向き · O：加速 / L：減速（最大0.9c） · Space：ブレーキ · W/A/S/D/R/Fで慣性飛行に戻る · 360°観察中はドラッグで回転・ホイールでズーム'}</p>
+              ? '↑↓：機首の上げ下げ · ←→：旋回（地上では向き変え） · O：ノッチ上げ / L：ノッチ下げ（N=惰行・B=ブレーキ）· Space：非常ブレーキ · 上昇して高度1,300kmを超えると宇宙へ'
+              : '矢印：機首の向き · O：ノッチ上げ / L：ノッチ下げ（P16で最大0.9c・Nで惰行・B1〜3でブレーキ）· Space：非常ブレーキ · W/A/S/D/R/Fで慣性飛行に戻る · 360°観察中はドラッグで回転・ホイールでズーム'}</p>
         </div>
         <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1">
           <div className="flex gap-1">
-            <ControlButton label="O 加速" keyName="o" keysRef={keysRef} />
-            <ControlButton label="L 減速" keyName="l" keysRef={keysRef} />
+            <ControlButton label="L ▼ノッチ" keyName="l" keysRef={keysRef} />
+            <div
+              data-testid="throttle-notch"
+              className={'flex min-w-[58px] flex-col items-center justify-center rounded-lg border px-2 py-1 font-mono ' + (notch < 0 ? 'border-amber-300/60 bg-amber-950/70 text-amber-200' : notch > 0 ? 'border-cyan-300/60 bg-cyan-950/70 text-cyan-100' : 'border-white/15 bg-slate-900/85 text-slate-300')}
+            >
+              <span className="text-[7px] font-bold tracking-widest text-slate-400">THROTTLE</span>
+              <span className="text-base font-black leading-none">{notchLabel(notch)}</span>
+              <span className="mt-0.5 flex gap-px">
+                {Array.from({ length: 16 }, (_, i) => (
+                  <i key={i} className={'block h-2 w-[2px] ' + (i < notch ? 'bg-cyan-300' : 'bg-slate-600')} />
+                ))}
+              </span>
+            </div>
+            <ControlButton label="O ▲ノッチ" keyName="o" keysRef={keysRef} />
           </div>
           <ControlButton label="SPACE ブレーキ" keyName=" " keysRef={keysRef} />
           <p className="rounded-lg bg-slate-950/70 px-2 py-1 text-[8px] text-slate-400">PC：キーボード / タッチ：ボタン長押し</p>
