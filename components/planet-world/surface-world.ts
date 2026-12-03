@@ -3,7 +3,7 @@ import { makeGothicGate } from './gothic-gate';
 import { makeFacadeMaterial, type CityUniforms } from '@/components/planet-world/city-shaders';
 import { loadEarthlikeTexture } from '@/components/planet-world/earthlike-surface';
 import { makeGlowFactory } from '@/components/planet-world/ship-self-lighting';
-import { PIT, rampDrop } from '@/lib/planet-harbor';
+import { HALL_LEVEL, PIT, rampDrop } from '@/lib/planet-harbor';
 import { buildCityLayout, type CityShape } from '@/lib/planet-city';
 import { FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM, type Vector3Km } from '@/lib/planet-free-flight-physics';
 import {
@@ -541,40 +541,41 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
   const face = new THREE.Shape();
   face.moveTo(-PIT.halfWidthKm - 0.4, 0);
   face.lineTo(PIT.halfWidthKm + 0.4, 0);
-  face.lineTo(PIT.halfWidthKm + 0.4, 0.8 + 0.7);
-  face.lineTo(-PIT.halfWidthKm - 0.4, 0.8 + 0.7);
+  face.lineTo(PIT.halfWidthKm + 0.4, PIT.depthKm - 0.02);
+  face.lineTo(-PIT.halfWidthKm - 0.4, PIT.depthKm - 0.02);
   face.closePath();
   const mouth = new THREE.Path();
   mouth.moveTo(-0.7, 0);
-  mouth.lineTo(-0.7, 0.4);
-  mouth.absarc(0, 0.4, 0.7, Math.PI, 0, true);
+  mouth.lineTo(-0.7, 0.13);
+  mouth.absarc(0, 0.13, 0.7, Math.PI, 0, true);
   mouth.lineTo(0.7, 0);
   mouth.closePath();
   face.holes.push(mouth);
   put(keep(new THREE.ExtrudeGeometry(face, { depth: 0.12, bevelEnabled: false, curveSegments: 32 })), stone, CANAL.alongKm, faceNorth - 0.12, -PIT.depthKm, [1, 1, 1]);
   const arch = keep(new THREE.TorusGeometry(0.715, 0.014, 8, 48, Math.PI));
   for (let d = PIT.lengthKm; d < PIT.lengthKm + HALL_RUN_KM; d += 0.25) {
-    put(arch, d % 0.5 < 0.25 ? archGlow : amberLamp, CANAL.alongKm, mouthNorth - d, 0.4 - PIT.depthKm, [1, 1, 1]);
-    for (const side of [-1, 1]) put(box, archGlow, CANAL.alongKm + side * 0.715, mouthNorth - d, 0.2 - PIT.depthKm, [0.022, 0.4, 0.012]);
+    put(arch, d % 0.5 < 0.25 ? archGlow : amberLamp, CANAL.alongKm, mouthNorth - d, 0.13 - PIT.depthKm, [1, 1, 1]);
+    for (const side of [-1, 1]) put(box, archGlow, CANAL.alongKm + side * 0.715, mouthNorth - d, 0.065 - PIT.depthKm, [0.022, 0.13, 0.012]);
   }
   // The passage runs on, level and lit, to the berth hall: its far end glows so the hall can be seen from the ground.
   const hallFar = mouthNorth - PIT.lengthKm - HALL_RUN_KM;
   put(box, deck, CANAL.alongKm, (mouthNorth - PIT.lengthKm + hallFar) / 2, -PIT.depthKm + 0.002, [1.4, 0.004, HALL_RUN_KM]);
-  put(box, iron, CANAL.alongKm, (mouthNorth - PIT.lengthKm + hallFar) / 2, -PIT.depthKm + 1.12, [1.5, 0.04, HALL_RUN_KM]);
-  for (const side of [-1, 1]) put(box, stoneDark, CANAL.alongKm + side * 0.76, (mouthNorth - PIT.lengthKm + hallFar) / 2, -PIT.depthKm + 0.55, [0.04, 1.1, HALL_RUN_KM]);
+  put(box, iron, CANAL.alongKm, (mouthNorth - PIT.lengthKm + hallFar) / 2, -PIT.depthKm + 0.86, [1.5, 0.04, HALL_RUN_KM]);
+  for (const side of [-1, 1]) put(box, stoneDark, CANAL.alongKm + side * 0.76, (mouthNorth - PIT.lengthKm + hallFar) / 2, -PIT.depthKm + 0.43, [0.04, 0.86, HALL_RUN_KM]);
   const hallLight = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color('#dff4ff').multiplyScalar(2.2), toneMapped: false }));
   const hallDeck = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color('#5d8aa6').multiplyScalar(1.1), toneMapped: false }));
   // Hall: glowing floor, ceiling strips above each berth, lit back wall and the berthed ships' silhouettes.
   const hallMid = hallFar - 2.6;
-  put(box, hallDeck, CANAL.alongKm, hallMid, -PIT.depthKm - 0.001, [6.2, 0.003, 5.2]);
-  put(box, hallLight, CANAL.alongKm, hallMid - 2.58, -PIT.depthKm + 0.9, [6.2, 1.8, 0.02]);
+  const hallFloor = -PIT.depthKm + HALL_LEVEL;
+  put(box, hallDeck, CANAL.alongKm, hallMid, hallFloor, [6.2, 0.003, 5.2]);
+  put(box, hallLight, CANAL.alongKm, hallMid - 2.58, hallFloor + 0.4, [6.2, 0.8, 0.02]);
   for (let berth = -2; berth <= 2; berth += 1) {
     const x = CANAL.alongKm + berth * 1.05;
-    put(box, hallLight, x, hallMid, -PIT.depthKm + 1.8, [0.05, 0.02, 5]);
-    put(box, archGlow, x + 0.52, hallMid, -PIT.depthKm + 0.012, [0.03, 0.01, 4.6]);
-    put(box, dark, x, hallFar - 3.8, -PIT.depthKm + 0.16, [0.34, 0.2, 1.5]);
+    put(box, hallLight, x, hallMid, hallFloor + 0.8, [0.05, 0.02, 5]);
+    put(box, archGlow, x + 0.52, hallMid, hallFloor + 0.012, [0.03, 0.01, 4.6]);
+    put(box, dark, x, hallFar - 3.8, hallFloor + 0.16, [0.34, 0.2, 1.5]);
   }
-  for (const side of [-1, 1]) put(box, archGlow, CANAL.alongKm + side * 3.1, hallMid, -PIT.depthKm + 0.5, [0.02, 0.55, 5.2]);
+  for (const side of [-1, 1]) put(box, archGlow, CANAL.alongKm + side * 3.1, hallMid, hallFloor + 0.4, [0.02, 0.5, 5.2]);
   // The gate: cut-stone facade, wrought-iron leaves that swing open as a ship nears, lit windows.
   const gothic = makeGothicGate({ openingKm: PIT.halfWidthKm * 2, resources });
   gothic.group.rotation.y = Math.PI;

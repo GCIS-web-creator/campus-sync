@@ -51,7 +51,7 @@ export const pathLength = (path: number[][]) =>
 
 /** Automatic taxi from wherever the ship floats to the underground entrance, as [along, across]. */
 /** How far inside the mound the ship runs before the berth hall takes over. */
-export const PIT = { lengthKm: 6.5, depthKm: 0.3, halfWidthKm: 0.78 } as const;
+export const PIT = { lengthKm: 16, depthKm: 1.0, halfWidthKm: 0.78 } as const;
 export const TUNNEL_ENTRY_KM = PIT.lengthKm + 0.6;
 
 /** How far below ground level the ramp floor is, this far past the gate. */
@@ -71,10 +71,11 @@ export function taxiPath(along: number, across: number): Point2[] {
     return curveThrough<Point2>([[along, across], [CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM]]);
   }
   const side = along <= CANAL.alongKm ? -1 : 1;
-  const lead = CANAL.alongKm + side * 2.2;
+  // The turn onto the canal axis is the only bend; from there it runs dead straight into the tunnel.
+  const lead = CANAL.alongKm + side * 2.6;
   const points: Point2[] = [[along, across]];
   if (side * (along - lead) > 0.6) points.push([lead, 0]);
-  points.push([CANAL.alongKm + side * 0.7, -0.15], [CANAL.alongKm, -1.15], [CANAL.alongKm, -2.3], [CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM]);
+  points.push([CANAL.alongKm + side * 0.9, -0.12], [CANAL.alongKm, -1.2], [CANAL.alongKm, -2.6], [CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM]);
   return curveThrough(points);
 }
 

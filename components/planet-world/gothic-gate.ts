@@ -164,7 +164,7 @@ export function makeGothicGate(options: { openingKm: number; resources: Resource
   const gate = new THREE.Group();
   root.add(gate);
   const scale = openingKm / 7.6;
-  root.scale.setScalar(scale);
+  root.scale.set(scale, scale * 0.45, scale);
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = gate) => {
     const mesh = new THREE.Mesh(keep(geometry), material);
     mesh.position.set(x, y, z);
@@ -217,18 +217,6 @@ export function makeGothicGate(options: { openingKm: number; resources: Resource
     leaves.push(hinge);
   }
 
-  // Gas lamps beside the way in.
-  const lampLight = new THREE.PointLight('#ffb255', 0, 0, 2);
-  for (const side of [-1, 1]) {
-    for (const z of [6, 13]) {
-      const post = new THREE.Group();
-      post.position.set(side * 6.6, 0, z);
-      add(new THREE.CylinderGeometry(0.07, 0.11, 4.2, 12), m.iron, 0, 2.1, 0, post);
-      add(new THREE.SphereGeometry(0.28, 20, 14), m.lamp, 0, 4.5, 0, post);
-      add(new THREE.ConeGeometry(0.3, 0.3, 8), m.gold, 0, 4.85, 0, post);
-      gate.add(post);
-    }
-  }
   // Tall lit windows in the wings of the facade.
   for (const side of [-1, 1]) {
     for (const x of [5.3, 7.2]) {
@@ -236,7 +224,6 @@ export function makeGothicGate(options: { openingKm: number; resources: Resource
     }
     add(new THREE.PlaneGeometry(1.1, 3.4), m.window, side * 5.6, 4.6, 1.22);
   }
-  void lampLight;
 
   /** 0 = shut, 1 = swung wide open. */
   const setOpen = (amount: number) => {

@@ -20,7 +20,7 @@ type Props = {
 };
 type Settings = { planetName: string; isPublic: boolean; displayName: string };
 /** warp: the film. reveal: waiting for the planet, then it rushes in. view: free to look around. */
-type Journey = { destination: VisitDestination; phase: 'warp' | 'arriving' | 'revealed' | 'view' };
+type Journey = { destination: VisitDestination; phase: 'warp' | 'arriving' | 'revealed' | 'view' | 'return' };
 
 async function visitApi<T>(path: string, init: RequestInit = {}) {
   const { data, error } = await supabase.auth.getSession();
@@ -157,7 +157,9 @@ export default function PlanetVisit({ isDarkMode, myPlanetAssetId, myPlanetStage
 
   const overlay = locked && journey ? createPortal(
     <div data-warp-layer="true" data-warp-phase={journey.phase} className="fixed inset-0 z-[2147483000] touch-none select-none">
-      {journey.phase === 'warp'
+      {journey.phase === 'return'
+        ? <WarpSequence originAssetId={journey.destination.planetAssetId} destination={{ planetId: 'home', planetName: settings?.planetName ?? '自分の惑星', ownerName: 'あなた', stage: myPlanetStage, planetAssetId: myPlanetAssetId }} onComplete={() => { setJourney(null); void load(query.trim()); }} />
+        : journey.phase === 'warp'
         ? <WarpSequence originAssetId={myPlanetAssetId} destination={journey.destination} onComplete={arrive} />
         : <>
             <div className="absolute inset-0 bg-[#f4f7ff] transition-opacity duration-1000 ease-out" style={{ opacity: journey.phase === 'arriving' ? 1 : 0 }} />
@@ -189,7 +191,7 @@ export default function PlanetVisit({ isDarkMode, myPlanetAssetId, myPlanetStage
           </p>
         </div>
         {showDestination
-          ? <button type="button" onClick={() => { setJourney(null); void load(query.trim()); }} className="rounded-xl bg-cyan-700 px-4 py-2 text-xs font-black text-white">自分の惑星へ帰る</button>
+          ? <button type="button" onClick={() => setJourney((current) => current && { ...current, phase: 'return' })} className="rounded-xl bg-cyan-700 px-4 py-2 text-xs font-black text-white">自分の惑星へ帰る</button>
           : <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-black text-emerald-600">出発地点</span>}
       </section>
 

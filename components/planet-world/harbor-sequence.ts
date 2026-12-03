@@ -97,7 +97,7 @@ export function makeHarbor(options: {
   const comeOutside = () => {
     const inside = CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM;
     exitPath = curveThrough<Point2>([
-      [CANAL.alongKm, inside], [CANAL.alongKm, -2.3], [CANAL.alongKm, -1.15], [CANAL.alongKm - 0.8, -0.2], [CANAL.alongKm - 2.4, 0], [CANAL.alongKm - 7.5, 0],
+      [CANAL.alongKm, inside], [CANAL.alongKm, -3], [CANAL.alongKm, 0], [CANAL.alongKm, 9],
     ]);
     path = exitPath;
     length = pathLength(path);
@@ -157,8 +157,8 @@ export function makeHarbor(options: {
     if ((phase === 'taxi' || phase === 'exit') && surface) {
       const remaining = length - travelled;
       const speed = phase === 'exit'
-        ? Math.min(0.05 + clock * 0.4, 1.6)
-        : Math.min(0.03 + clock * 0.12, 0.9, 0.16 + Math.max(0, remaining - 3.5) * 0.22);
+        ? Math.min(0.42 + clock * 0.45, 1.8)
+        : Math.min(0.03 + clock * 0.25, 1.4, walkPath(path, travelled).position[1] > -1.4 ? 0.3 : 9, 0.42 + Math.max(0, remaining - 1) * 0.5);
       travelled = Math.min(length, travelled + speed * dt);
       const here = walkPath(path, travelled);
       const [along, across] = here.position;
@@ -167,7 +167,7 @@ export function makeHarbor(options: {
       // Past the gate the ship runs down the ramp: lower it and tip the nose.
       const depth = Math.max(0, (CANAL.portalAcrossKm - 0.4) - across);
       const nose = toVector(state.heading);
-      const climb = phase === 'exit' ? THREE.MathUtils.smoothstep(travelled, length - 6.5, length) : 0;
+      const climb = phase === 'exit' ? THREE.MathUtils.smoothstep(travelled, length - 7.5, length) : 0;
       const slope = (depth > 0 ? rampSlope(depth) * (phase === 'exit' ? -1 : 1) : 0) - climb * 0.55;
       nose.addScaledVector(up, -slope).normalize();
       const lowered = rampDrop(depth) - climb * climb * 1.6;
@@ -347,7 +347,7 @@ export function makeHarbor(options: {
         if (!surface) return;
         if (added !== surface.scene) { this.clear(); added = surface.scene; }
         // A burst of mist as the ship breaks out of the passage, then a trail behind it.
-        carry += dt * (depth > 0 ? 10 : 22) * Math.min(1, speed);
+        carry += dt * (depth > 0 ? 8 : 9) * Math.min(1, speed);
         while (carry >= 1 && list.length < 70) {
           carry -= 1;
           const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0 });
@@ -367,7 +367,7 @@ export function makeHarbor(options: {
           if (t >= 1) { puff.sprite.removeFromParent(); (puff.sprite.material as THREE.Material).dispose(); list.splice(index, 1); continue; }
           puff.sprite.position.copy(puff.world).sub(eyePosition);
           puff.sprite.scale.setScalar(puff.size * (1 + t * 3.2));
-          (puff.sprite.material as THREE.SpriteMaterial).opacity = 0.45 * (1 - t) * Math.min(1, t * 8);
+          (puff.sprite.material as THREE.SpriteMaterial).opacity = 0.3 * (1 - t) * Math.min(1, t * 8);
         }
       },
       clear() {
