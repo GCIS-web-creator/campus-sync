@@ -491,12 +491,22 @@ function buildScheduleDetailAnswer(day: (typeof ST_DAYS)[number], question: stri
   ].filter(Boolean).join('・') || '指定された予定';
 
   if (wantsEvening) {
-    const eveningItems = day.items.filter(item => /ホテル.*着|夕食|室長会|部屋会議|点呼|消灯|就寝/.test(item.title));
+    const eveningItems = day.items.filter(item =>
+      /ホテル.*着|夕食|室長会|部屋会議|点呼|消灯|就寝/.test(item.title)
+      && !(day.day === 1 && /ホテル.*着|夕食/.test(item.title))
+      && !(day.day === 2 && /ホテル夕食/.test(item.title)));
     const classEveningItems = day.day === 1
       ? ST_DAY_ONE_GROUP_SCHEDULES.flatMap(group => group.items
           .filter(item => /ホテル着|夕食/.test(item.title))
           .map(item => ({ time: item.time, title: group.group + '｜' + item.title, details: item.details })))
-      : [];
+      : day.day === 2
+        ? [
+            { time: '18:00', title: '2・4組｜ホテル夕食', details: 'ビュッフェ。食べられる分だけ取ります。' },
+            { time: '18:05', title: '6・8組｜ホテル夕食', details: 'ビュッフェ。食べられる分だけ取ります。' },
+            { time: '18:10', title: '1・3組｜ホテル夕食', details: 'ビュッフェ。食べられる分だけ取ります。' },
+            { time: '18:20', title: '5・7組｜ホテル夕食', details: 'ビュッフェ。食べられる分だけ取ります。' },
+          ]
+        : [];
     const merged = [...eveningItems, ...classEveningItems].sort((a, b) => {
       const minute = (value: string) => { const m = value.match(/(\d{1,2}):(\d{2})/u); return m ? Number(m[1]) * 60 + Number(m[2]) : 9999; };
       return minute(a.time || '') - minute(b.time || '');
