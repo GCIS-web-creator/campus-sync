@@ -6,12 +6,13 @@ import { buildOkinawaCsaiFlexMessages } from '../lib/st-mode/okinawa-flex.ts';
 
 const root = new URL('../', import.meta.url);
 const read = path => readFile(new URL(path, root), 'utf8');
-const [guide, webhook, itinerary, weatherRoute, stConfig] = await Promise.all([
+const [guide, webhook, itinerary, weatherRoute, stConfig, stSendRoute] = await Promise.all([
   read('lib/st-mode/okinawa-csai.ts'),
   read('app/api/line-webhook/route.ts'),
   read('lib/st-mode/okinawa-st.ts'),
   read('app/api/st-mode/weather/route.ts'),
   read('lib/st-mode/okinawa-st.ts'),
+  read('app/api/admin/st-mode-test-send/route.ts'),
 ]);
 
 test('CSAI prefix accepts contiguous Japanese questions while remaining explicit', () => {
@@ -402,4 +403,31 @@ test('plain questions without Okinawa word are routed to the trip timetable duri
   assert.ok(await getOkinawaCsaiReply('7組と8組のホテル到着時刻の違いは？', PRE_TRIP));
   assert.ok(await getOkinawaCsaiReply('那覇国際高校との交流は何時？', PRE_TRIP));
   assert.equal(await getOkinawaCsaiReply('室長会は何時？', new Date('2026-12-08T01:00:00.000Z')), null);
+});
+
+
+test('the one-time DAY 1 group briefing uses eight Flex cards and sends only to active registered groups', () => {
+  assert.match(stSendRoute, /function buildGroupBriefingMessages/);
+  for (const heading of [
+    '沖縄STモードに更新！',
+    'こんな質問ができます',
+    '明日の持ち物チェック',
+    '羽田集合・飛行機',
+    '7組｜A班の行程',
+    '8組｜B班の行程',
+    'ホテル到着後・夜の予定',
+    '初日に知っておきたいこと',
+  ]) {
+    assert.ok(stSendRoute.includes(heading), 'missing briefing card: ' + heading);
+  }
+  assert.match(stSendRoute, /const destination = body\?\.destination === 'groups' \? 'groups' : 'friends'/);
+  const groupBranchStart = stSendRoute.indexOf("if (destination === 'groups')");
+  const groupBranchEnd = stSendRoute.indexOf("const messages = applyCampusSyncFlexFooters(buildDayOneMessages())", groupBranchStart);
+  assert.ok(groupBranchStart >= 0 && groupBranchEnd > groupBranchStart, 'missing isolated group-only send branch');
+  const groupBranch = stSendRoute.slice(groupBranchStart, groupBranchEnd);
+  assert.match(groupBranch, /pushLineMessagesToRegisteredChats/);
+  assert.match(groupBranch, /'quick_notice'/);
+  assert.match(groupBranch, /destination: 'registered_active_groups_only'/);
+  assert.match(groupBranch, /cardCount: 8/);
+  assert.doesNotMatch(groupBranch, /message\/broadcast/);
 });
