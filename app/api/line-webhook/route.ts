@@ -1098,17 +1098,17 @@ function buildOkinawaFlexBubble(
       contents: [{ type: 'text', text: section.title, size: 'sm', weight: 'bold', color: '#0F766E', wrap: true }],
     });
     for (const item of section.items) {
-      const itemContents: Record<string, unknown>[] = [
-        { type: 'text', text: item.title, size: 'sm', weight: 'bold', color: '#1E293B', wrap: true },
+      const descriptionRuns: Record<string, unknown>[] = [
+        { type: 'span', text: item.title, weight: 'bold', color: '#1E293B' },
       ];
       if (item.details) {
-        itemContents.push({
-          type: 'text', text: item.details, size: 'xs', color: '#64748B',
-          wrap: true, margin: 'xs',
+        descriptionRuns.push({
+          type: 'span', text: '\n' + item.details, size: 'xs', color: '#64748B',
         });
       }
       bodyContents.push({
-        type: 'box', layout: 'horizontal', spacing: 'sm', alignItems: 'flex-start',
+        type: 'box', layout: 'horizontal', spacing: 'sm',
+        alignItems: 'flex-start', margin: 'md',
         contents: [
           {
             type: 'box', layout: 'vertical', width: '86px',
@@ -1120,12 +1120,11 @@ function buildOkinawaFlexBubble(
             }],
           },
           {
-            type: 'box', layout: 'vertical', flex: 1, spacing: 'xs',
-            contents: itemContents,
+            type: 'text', size: 'sm', wrap: true, flex: 1,
+            contents: descriptionRuns,
           },
         ],
       });
-      bodyContents.push({ type: 'separator', color: '#E2E8F0', margin: 'sm' });
     }
   }
 
