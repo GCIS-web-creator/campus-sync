@@ -1153,5 +1153,4 @@ export async function getOkinawaCsaiReply(question: string, now = new Date(), ba
   if (/号車|体験|美ら海|水族館|もとぶ元気村|ニライカナイ|川|リバー|トレッキング/.test(q)) return buildActivityAnswer(question);
   return buildMenu();
 }
-
 }
