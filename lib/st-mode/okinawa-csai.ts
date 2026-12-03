@@ -419,6 +419,7 @@ function buildScheduleDetailAnswer(day: (typeof ST_DAYS)[number], question: stri
   const asksBreakfast = /朝食|朝ご飯|朝ごはん/.test(q);
   const asksLunch = /昼食|昼ご飯|昼ごはん|ランチ/.test(q);
   const wantsRoomLeader = /室長会/.test(q);
+  const wantsEvening = /夜|夕方|夕食後/.test(q);
   const wantsRoomMeeting = /部屋会議/.test(q);
   const wantsRollCall = /点呼/.test(q);
   const wantsLightsOut = /消灯|就寝/.test(q);
@@ -426,6 +427,7 @@ function buildScheduleDetailAnswer(day: (typeof ST_DAYS)[number], question: stri
   const wantsDeparture = /出発|発$/.test(q);
   const targetPatterns: RegExp[] = [];
 
+  if (wantsEvening) targetPatterns.push(/ホテル.*着|夕食|室長会|部屋会議|点呼|消灯|就寝/);
   if (wantsRoomLeader) targetPatterns.push(/室長会/);
   if (wantsRoomMeeting) targetPatterns.push(/部屋会議/);
   if (wantsRollCall) targetPatterns.push(/点呼/);
@@ -487,6 +489,36 @@ function buildScheduleDetailAnswer(day: (typeof ST_DAYS)[number], question: stri
     wantsGathering && '集合',
     wantsDeparture && '出発',
   ].filter(Boolean).join('・') || '指定された予定';
+
+  if (wantsEvening) {
+    const eveningItems = day.items.filter(item =>
+      /ホテル.*着|夕食|室長会|部屋会議|点呼|消灯|就寝/.test(item.title)
+      && !(day.day === 1 && /ホテル.*着|夕食/.test(item.title))
+      && !(day.day === 2 && /ホテル夕食/.test(item.title)));
+    const classEveningItems = day.day === 1
+      ? ST_DAY_ONE_GROUP_SCHEDULES.flatMap(group => group.items
+          .filter(item => /ホテル着|夕食/.test(item.title))
+          .map(item => ({ time: item.time, title: group.group + '｜' + item.title, details: item.details })))
+      : day.day === 2
+        ? [
+            { time: '18:00', title: '2・4組｜ホテル夕食', details: 'ビュッフェ。食べられる分だけ取ります。' },
+            { time: '18:05', title: '6・8組｜ホテル夕食', details: 'ビュッフェ。食べられる分だけ取ります。' },
+            { time: '18:10', title: '1・3組｜ホテル夕食', details: 'ビュッフェ。食べられる分だけ取ります。' },
+            { time: '18:20', title: '5・7組｜ホテル夕食', details: 'ビュッフェ。食べられる分だけ取ります。' },
+          ]
+        : [];
+    const merged = [...eveningItems, ...classEveningItems].sort((a, b) => {
+      const minute = (value: string) => { const m = value.match(/(\d{1,2}):(\d{2})/u); return m ? Number(m[1]) * 60 + Number(m[2]) : 9999; };
+      return minute(a.time || '') - minute(b.time || '');
+    });
+    if (merged.length) {
+      return {
+        text: ['🌙 ' + shortDate(day.date) + '｜夜の予定（時刻順）', '', ...merged.flatMap(item => ['【' + (item.time || '時刻未指定') + '】' + item.title, ...(item.details ? [item.details] : [])])].join('\n'),
+        quickReplies: [{ label: '翌日の予定', text: 'CSAI ' + (day.day + 1) + '日目の予定' }, { label: '室長会', text: 'CSAI ' + shortDate(day.date) + 'の室長会は何時？' }],
+        flexPages: [{ dayNumber: day.day, title: shortDate(day.date) + '｜夜の予定', subtitle: '時刻順', sections: [{ title: '夕方から消灯まで', items: merged.map(item => ({ time: item.time, title: item.title, details: item.details })) }] }],
+      };
+    }
+  }
 
   if (!targetPatterns.length) {
     return {
@@ -570,7 +602,7 @@ function buildTripScheduleAnswer(question: string, now: Date): OkinawaCsaiReply 
   }
 
   const q = normalize(question);
-  const asksSpecificTime = /何時|時刻|何階|いつ|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル.*(?:到着|着)|到着.*ホテル|那覇国際高校|平和の礎|ひめゆり|順番|違い|比較|なぜ|どうして|理由/.test(q);
+  const asksSpecificTime = /何時|時刻(?!順)|夜|夕方|夕食後|何階|いつ|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル.*(?:到着|着)|到着.*ホテル|那覇国際高校|平和の礎|ひめゆり|順番|違い|比較|なぜ|どうして|理由/.test(q);
   if (asksSpecificTime) return buildScheduleDetailAnswer(day, question);
   return buildDayAnswer(day, question);
 }
@@ -782,9 +814,14 @@ function buildHotelAnswer(): OkinawaCsaiReply {
 
 function buildFlightAnswer(question: string): OkinawaCsaiReply {
   const date = getExplicitDate(question);
+  const q = normalize(question);
+  const wantsReturn = /帰り|復路|羽田に着|那覇発|jal914/.test(q);
+  const wantsOutbound = /行き|往路|羽田発|那覇着|jal909/.test(q);
+  const showOutbound = wantsReturn ? false : wantsOutbound ? true : !date || date === '2026-12-04';
+  const showReturn = wantsOutbound ? false : wantsReturn ? true : !date || date === '2026-12-07';
   const lines = ['✈️ 飛行機・空港の案内', ''];
 
-  if (!date || date === '2026-12-04') {
+  if (showOutbound) {
     lines.push(
       '【往路｜12月4日】',
       '・8:00 羽田空港 第1ターミナル B1「太陽の塔」前集合',
@@ -794,7 +831,7 @@ function buildFlightAnswer(question: string): OkinawaCsaiReply {
     );
   }
 
-  if (!date || date === '2026-12-07') {
+  if (showReturn) {
     lines.push(
       '【復路｜12月7日】',
       '・14:20を目安に那覇空港3階出発ロビーへ集合',
@@ -984,73 +1021,117 @@ function buildMealAnswer(question: string, now: Date): OkinawaCsaiReply {
 function buildActivityAnswer(question: string): OkinawaCsaiReply {
   const q = normalize(question);
   const carMatch = q.match(/([1-8])号車/);
-  if (carMatch) {
-    const carNumber = Number(carMatch[1]);
-    const course = ST_DAY_TWO_COURSES.find(item => {
-      if (item.vehicles === carNumber + '号車') return true;
-      const range = item.vehicles.match(/(\d+)〜(\d+)/);
-      return range ? carNumber >= Number(range[1]) && carNumber <= Number(range[2]) : false;
-    });
-    if (course) {
-      return {
-        text: [
-          '🚌 2日目｜' + carNumber + '号車の共通コース',
-          'コース：' + course.title + '（' + course.vehicles + '）',
-          ...course.items.map(item => '・' + item),
-          ...course.notes.map(note => '注意：' + note),
-          '',
-          'バスの集合場所・時刻は当日の先生・ガイドの指示を優先してください。',
-        ].join('\n'),
-        quickReplies: [{ label: '天気・服装', text: 'CSAI 沖縄 天気と服装' }, { label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
-      };
-    }
-  }
-  if (/かわ|川|リバー|トレッキング/.test(q)) {
+  const car = carMatch ? Number(carMatch[1]) : null;
+  const carDetails: Record<number, { title: string; schedule: string[]; experience: string[]; bring: string[] }> = {
+    1: {
+      title: 'もとぶ元気村',
+      schedule: ['09:45〜12:45 美ら海水族館', '12:55〜13:40 昼食（マリンピアザオキナワ）', '13:45 施設説明・人数確認', '14:10〜15:00 事前アンケートで選んだ種目（カヌー／サンゴ風鈴／フォトフレーム）', '15:10〜16:00 紅型染め', '16:10〜17:00 ドルフィンガイドツアー', '17:20頃 ホテル着'],
+      experience: ['選択種目は事前アンケートで選んだ1種目。', 'カヌーは雨天でも実施（雷のときは変更）。'],
+      bring: ['動きやすい服', '濡れてもよい靴（サンダル可・ヒール不可）', '替えの靴下・タオル', 'カヌーの人は濡れてもよい服・着替え。メガネの人は落下防止バンド。'],
+    },
+    2: {
+      title: 'もとぶ元気村',
+      schedule: ['09:45〜12:45 美ら海水族館', '12:55〜13:40 昼食（マリンピアザオキナワ）', '13:45 施設説明・人数確認', '14:10〜15:00 ドルフィンガイドツアー', '15:10〜16:00 事前アンケートで選んだ種目（カヌー／サンゴ風鈴／フォトフレーム）', '16:10〜17:00 紅型染め', '17:20頃 ホテル着'],
+      experience: ['選択種目は事前アンケートで選んだ1種目。', 'カヌーは雨天でも実施（雷のときは変更）。'],
+      bring: ['動きやすい服', '濡れてもよい靴（サンダル可・ヒール不可）', '替えの靴下・タオル', 'カヌーの人は濡れてもよい服・着替え。メガネの人は落下防止バンド。'],
+    },
+    3: {
+      title: 'もとぶ元気村',
+      schedule: ['09:45〜12:45 美ら海水族館', '12:55〜13:40 昼食（マリンピアザオキナワ）', '13:45 施設説明・人数確認', '14:10〜15:00 紅型染め', '15:10〜16:00 ドルフィンガイドツアー', '16:10〜17:00 事前アンケートで選んだ種目（カヌー／サンゴ風鈴／フォトフレーム）', '17:20頃 ホテル着'],
+      experience: ['選択種目は事前アンケートで選んだ1種目。', 'カヌーは雨天でも実施（雷のときは変更）。'],
+      bring: ['動きやすい服', '濡れてもよい靴（サンダル可・ヒール不可）', '替えの靴下・タオル', 'カヌーの人は濡れてもよい服・着替え。メガネの人は落下防止バンド。'],
+    },
+    4: {
+      title: 'がじゅまる自然学校',
+      schedule: ['09:30 名護市「羽地の駅」で指導員と合流・トイレ', 'バスで真喜屋へ移動', '森林トレッキング', '川の中を歩いて滝を目指す清流リバートレッキング（滝見学・つぼ遊び）', 'ふりかえり・バス内で着替え', '12:30 羽地の駅で解散', '12:50〜14:00 昼食（御菓子御殿 名護店）', '14:25〜17:25 美ら海水族館', '17:30 ホテル着'],
+      experience: ['川は滑りやすい。指導員の注意をよく聞く。', '体験後3〜14日以内に急な発熱や筋肉痛が出た場合は、沖縄で川に入ったことを伝えて受診するよう、しおりに記載。'],
+      bring: ['濡れてもよい靴（つま先が隠れ、かかとがあるもの。ビーチサンダル不可）', '靴下（靴擦れ防止）', '濡れてもよい服（長袖・長ズボンがおすすめ）', '着替え・替えの靴下', 'あると便利：帽子・雨がっぱ・虫よけ・飲み物・タオル・暖かい上着'],
+    },
+    5: {
+      title: 'ニライカナイ',
+      schedule: ['08:20 ホテル発', '09:20〜11:50 沖縄菓子作り／漆喰シーサー作り', '12:10〜13:20 昼食（御菓子御殿 恩納店）', '14:20〜17:20 美ら海水族館', '17:25 ホテル着'],
+      experience: ['沖縄菓子作り（22名）：月桃の葉摘み→班で餅生地作り→月桃の葉で包んで蒸すムーチー→サーターアンダギーを揚げる→紅芋チップス作り→試食。', '漆喰シーサー作り（28名）：真栄田岬駐車場から徒歩約3分、1人1kgの漆喰で成形から色塗りまで。作品は乾燥・補修・梱包後、学校へ一括発送（1〜2か月）。'],
+      bring: ['沖縄菓子作り：エプロン・折りたたみ傘', 'シーサー作り：汚れてもよい服・エプロン・折りたたみ傘'],
+    },
+    6: {
+      title: 'ニライカナイ',
+      schedule: ['08:20 ホテル発', '09:20〜11:50 サトウキビ刈り／海細工・マリンクラフト', '12:10〜13:20 昼食（御菓子御殿 恩納店）', '14:20〜17:20 美ら海水族館', '17:25 ホテル着'],
+      experience: ['サトウキビ刈り・黒糖作り（20名）：畑で刈り取り・葉落とし→試食→運搬→カット→搾汁・ジュース試飲→煮詰め→冷却・カットして黒糖完成。', '海細工・マリンクラフト（25名）：ビーチコーミングで貝殻・星の砂・ビーチグラスなどを集め、ジェルキャンドル1点とマリンクラフト1点を制作。作品は当日持ち帰り。'],
+      bring: ['サトウキビ刈り：汚れてもよい服・運動靴・軍手・レインコート・タオル', '海細工：動きやすい服・運動靴・タオル・レインコート・帽子'],
+    },
+    7: {
+      title: 'ニライカナイ',
+      schedule: ['08:20 ホテル発', '09:20〜11:50 美ら海ビーチトレッキング＆マリンクラフト', '12:10〜13:20 昼食（御菓子御殿 恩納店）', '14:20〜17:20 美ら海水族館', '17:25 ホテル着'],
+      experience: ['万座毛海岸で専用シューズに履き替え、徒歩約15分で海岸へ。イノー（浅い海）の生き物・植物を観察し、マリンクラフトを1点制作。', '7号車は50名。膝下が濡れることがある。危険な生き物についての説明を聞いてから観察する。'],
+      bring: ['濡れてもよい服', '替えの靴下（膝下は濡れることがある）', 'タオル・レインコート・帽子・飲み物'],
+    },
+    8: {
+      title: 'ニライカナイ',
+      schedule: ['08:20 ホテル発', '09:20〜11:50 ビーチトレッキング／護岸釣り', '12:10〜13:20 昼食（御菓子御殿 恩納店）', '14:20〜17:20 美ら海水族館', '17:25 ホテル着'],
+      experience: ['ビーチトレッキング（29名）：7号車と同じ内容。', '本格魚釣り・護岸釣り（20名）：前兼久漁港で指導員と合流し、説明を受けてライフジャケットを着用して釣り。魚はリリース。', 'トイレは片道7〜9分かかるため、必ず先生と行く。'],
+      bring: ['ビーチトレッキング：7号車と同じ', '護岸釣り：濡れてもよい服・運動靴・タオル・レインコート・帽子・飲み物'],
+    },
+  };
+
+  if (car) {
+    const detail = carDetails[car];
     return {
       text: [
-        '🌿 清流リバートレッキング（4号車）',
-        '・9:30〜12:30の予定です。',
-        '・つま先とかかとを覆う、濡れてもよい靴を準備します。ビーチサンダルは不可。',
-        '・濡れてもよい服、着替え、替えの靴下を準備します。',
-        '・川は滑りやすいため、ガイドの指示に従い、指定された範囲から出ないでください。',
-        '・雷や天候による変更は、現地スタッフと先生の判断に従ってください。',
+        '🚌 12月5日｜' + car + '号車の体験内容',
+        'コース：' + detail.title + '（しおり19〜21ページ）',
+        '',
+        '【時刻順の行程】',
+        ...detail.schedule.map(item => '・' + item),
+        '',
+        '【体験の内容】',
+        ...detail.experience.map(item => '・' + item),
+        '',
+        '【服装・持ち物】',
+        ...detail.bring.map(item => '・' + item),
+        '',
+        '体験中は先生・指導員の注意を守ってください。コースによっては携帯電話・カメラを持参しない指定があります。',
       ].join('\n'),
-      quickReplies: [{ label: '天気・服装', text: 'CSAI 沖縄 天気と服装' }, { label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
+      quickReplies: [{ label: '2日目の夜', text: 'CSAI 12月5日の夜の予定' }, { label: '全号車の体験', text: 'CSAI 12月5日のバスごとの体験内容を全部' }],
     };
   }
-  if (/美ら海|水族館/.test(q)) {
+
+  if (/もとぶ元気村|美ら海|水族館|ニライカナイ|川|リバー|トレッキング|体験/.test(q)) {
     return {
-      text: '🐠 美ら海水族館は2日目の号車別コースに組み込まれています。1〜3号車は午前、4号車は午後、5〜8号車も午後の予定です。集合場所・集合時刻に遅れないよう、バスを降りた場所と先生・ガイドの指示を確認してください。',
-      quickReplies: [{ label: '2日目の号車別予定', text: 'CSAI 沖縄 2日目の号車別体験' }],
+      text: [
+        '🚌 12月5日｜号車別体験学習',
+        '',
+        '【1〜3号車｜もとぶ元気村】',
+        '午前は09:45〜12:45に美ら海水族館、12:55〜13:40にマリンピアザオキナワで昼食。13:45から施設説明・人数確認を行い、3種目を各50分でローテーションします。',
+        '1号車：14:10選択種目→15:10紅型染め→16:10ドルフィンガイドツアー。',
+        '2号車：14:10ドルフィンガイドツアー→15:10選択種目→16:10紅型染め。',
+        '3号車：14:10紅型染め→15:10ドルフィンガイドツアー→16:10選択種目。',
+        '選択種目はカヌー／サンゴ風鈴／フォトフレームのいずれか（事前アンケート）。',
+        '',
+        '【4号車｜がじゅまる自然学校】',
+        '09:30羽地の駅で指導員と合流→真喜屋で森林トレッキング→清流リバートレッキング（滝見学・つぼ遊び）→ふりかえり・着替え→12:30羽地の駅で解散。12:50〜14:00昼食（御菓子御殿 名護店）、14:25〜17:25美ら海水族館。',
+        '',
+        '【5号車｜沖縄菓子作り／漆喰シーサー】',
+        '月桃の葉摘み、ムーチー・サーターアンダギー・紅芋チップス作り、または1人1kgの漆喰でシーサーを成形・色塗り。',
+        '',
+        '【6号車｜サトウキビ刈り／海細工】',
+        'サトウキビ刈りから搾汁・煮詰めまで行う黒糖作り、またはビーチコーミング後にジェルキャンドルとマリンクラフトを制作。',
+        '',
+        '【7号車｜美ら海ビーチトレッキング】',
+        '万座毛海岸で浅い海（イノー）の生き物・植物を観察し、マリンクラフトを1点制作。膝下が濡れることがあります。',
+        '',
+        '【8号車｜ビーチトレッキング／護岸釣り】',
+        'ビーチトレッキングは7号車と同じ。護岸釣りは前兼久漁港でライフジャケットを着用して実施し、魚はリリースします。',
+        '',
+        '5〜8号車は09:20〜11:50体験、12:10〜13:20昼食（御菓子御殿 恩納店）、14:20〜17:20美ら海水族館、17:25ホテル着の予定です。',
+        '体験の割当人数・細かな準備はしおり19〜21ページと学校の体験プログラム名簿を確認してください。',
+      ].join('\n'),
+      quickReplies: [{ label: '1号車', text: 'CSAI 1号車の体験内容は？' }, { label: '4号車', text: 'CSAI 4号車はどこで何をする？' }, { label: '8号車', text: 'CSAI 8号車の体験内容は？' }],
     };
   }
-  if (/もとぶ元気村/.test(q)) {
-    const course = ST_DAY_TWO_COURSES.find(item => item.title === 'もとぶ元気村');
-    return {
-      text: ['1〜3号車の予定です。', ...(course?.items || []).map(item => '・' + item), '', ...(course?.notes || []).map(item => '注意：' + item)].join('\n'),
-      quickReplies: [{ label: '天気・服装', text: 'CSAI 沖縄 天気と服装' }],
-    };
-  }
-  if (/ニライカナイ/.test(q)) {
-    const course = ST_DAY_TWO_COURSES.find(item => item.title === 'ニライカナイ');
-    return {
-      text: ['5〜8号車の予定です。', ...(course?.items || []).map(item => '・' + item), '', ...(course?.notes || []).map(item => '注意：' + item)].join('\n'),
-      quickReplies: [{ label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
-    };
-  }
-  const allCourses = ST_DAY_TWO_COURSES.flatMap(course => [
-    '', '■ ' + course.vehicles + '｜' + course.title,
-    ...course.items.map(item => '・' + item),
-    ...course.notes.map(note => '注意：' + note),
-  ]);
+
   return {
-    text: [
-      '2日目の体験学習は号車ごとに内容・時間が異なります。',
-      ...allCourses,
-      '',
-      '自分の号車は学校のしおり・名簿で確認してください。個人の号車割当は推測しません。',
-    ].join('\n').slice(0, 4200),
-    quickReplies: [{ label: '号車別コース', text: 'CSAI 沖縄 2日目の号車別体験' }],
+    text: '2日目は号車別の体験学習と美ら海水族館見学です。詳しい体験内容を知りたい場合は「1号車の体験内容」「4号車の体験内容」のように号車を指定してください。個人の号車割当は推測しません。',
+    quickReplies: [{ label: '号車別体験', text: 'CSAI 12月5日のバスごとの体験内容を全部' }],
   };
 }
 
@@ -1140,7 +1221,7 @@ function buildBatteryAnswer(): OkinawaCsaiReply {
       '学校のしおりでは「モバイルバッテリーは手荷物のみ」と指定されています。預ける大きな荷物には入れず、学校の指示に従ってください。',
       'JALは2026年4月24日以降、機内持ち込み個数・容量・機内での充電に関するルールを変更しています。一般ルールでは1人2個まで・160Wh以下、機内での本体充電とバッテリーからの機器充電をしないこと、頭上の収納棚に入れないことなどが案内されています。学校の規則や当日の航空会社の案内がより厳しい場合は、そちらを優先してください。',
       'JAL公式：' + RESOURCES.jalBattery,
-    ].join('\\n'),
+    ].join('\n'),
     quickReplies: [{ label: '飛行機・空港全体', text: 'CSAI 沖縄 飛行機と空港' }, { label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
   };
 }
@@ -1149,7 +1230,7 @@ function wantsOkinawaMode(question: string, now: Date): boolean {
   const q = normalize(question);
   const current = tokyoDateKey(now);
   const hasTripDate = /(?:2026年)?12月[4-7]日|12[-/][4-7](?:日)?|[1-4]日目|初日|最終日/.test(question.normalize('NFKC'));
-  const hasOkinawaKeyword = /沖縄|修学旅行|STモード|那覇|美ら海|ひめゆり|国際通り|研修道場|JAL909|JAL914|南西観光ホテル|ロイヤルビューホテル美ら海|ホテルマハイナ|もとぶ元気村|ニライカナイ|4日間|全日程|次の行程|次の予定|沖縄の行程/.test(q);
+  const hasOkinawaKeyword = /沖縄|修学旅行|STモード|那覇|美ら海|ひめゆり|国際通り|研修道場|JAL909|JAL914|南西観光ホテル|ロイヤルビューホテル美ら海|ホテルマハイナ|もとぶ元気村|ニライカナイ|号車|体験内容|体験学習|体験コース|コース別|4日間|全日程|次の行程|次の予定|沖縄の行程|飛行機|航空|空港|帰り|復路|往路/.test(q);
   const relativeTripSchedule = current >= '2026-12-03' && current <= '2026-12-07'
     && /今日|本日|明日|あした|あす|次の行程|次の予定/.test(q);
   const scheduleTopic = /7組|8組|平和学習|平和の礎|那覇国際高校|ひめゆり|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル/.test(q);
@@ -1178,11 +1259,21 @@ export async function getOkinawaCsaiReply(question: string, now = new Date(), ba
     return buildWeatherAnswer(question, now, baseUrl);
   }
   if (/バッテリー|充電|モバイル/.test(q)) return buildBatteryAnswer();
+  if (/号車|体験内容|体験学習|体験コース|コース別/.test(q)) return buildActivityAnswer(question);
+  if (/那覇空港.*到着.*後|到着.*後.*那覇空港|那覇空港に着いた後|那覇空港到着後/.test(q)) {
+    const day = ST_DAYS[0];
+    const afterArrival = day.items.filter(item => /那覇空港着|那覇空港発|ひめゆり|平和祈念|南西観光ホテル着/.test(item.title));
+    return {
+      text: ['🛬 12月4日｜那覇空港に到着した後', '', ...afterArrival.map(item => '【' + (item.time || '時刻未指定') + '】' + item.title + (item.details ? '\\n' + item.details : ''))].join('\n'),
+      quickReplies: [{ label: '12月4日の夜', text: 'CSAI 12月4日の夜の予定' }, { label: '4日間の予定', text: 'CSAI 沖縄 4日間の予定' }],
+      flexPages: [{ dayNumber: 1, title: '那覇空港到着後の行程', subtitle: '12月4日（金）', sections: [{ title: '到着後', items: afterArrival.map(item => ({ time: item.time, title: item.title, details: item.details })) }] }],
+    };
+  }
   if (/飛行機|航空|空港|搭乗|jal909|jal914|保安検査|搭乗口|手荷物/.test(q)) {
     return buildFlightAnswer(question);
   }
 
-  const asksSchedule = /予定|行程|スケジュール|集合|出発|到着|何時|時刻|何階|いつ|順番|何日目|初日|最終日|帰り|次の行程|ホテル着|ホテル到着|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|違い|比較|なぜ|どうして|平和の礎|那覇国際高校|ひめゆり/.test(q);
+  const asksSchedule = /予定|行程|スケジュール|集合|出発|到着|何時|時刻|何階|いつ|順番|何日目|初日|最終日|帰り|次の行程|ホテル着|ホテル到着|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|[1-4]日目|初日|最終日|翌日|次の日|違い|比較|なぜ|どうして|平和の礎|那覇国際高校|ひめゆり/.test(q);
   if (asksSchedule) return buildTripScheduleAnswer(question, now);
 
   if (/持ち物|荷造り|準備|荷物|何を持|忘れず/.test(q)) {
