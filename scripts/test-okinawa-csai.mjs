@@ -290,7 +290,7 @@ test('class-only schedule questions during the trip use the current Tokyo date',
 test('place names do not override the current trip date for time questions', async () => {
   const day1Aquarium = await answer('美ら海水族館には何時に行く？', DAY_1);
   assert.match(day1Aquarium.text, /12月4日/);
-  assert.match(day1Aquarium.text, /この日の共通行程表には、この予定の時刻は記載されていません/);
+  assert.match(day1Aquarium.text, /1日目の共通行程表には、この予定の時刻は記載されていません/);
   assert.doesNotMatch(day1Aquarium.text, /09:45〜12:45|14:20〜17:20|14:25〜17:25/);
 
   const day2Aquarium = await answer('美ら海水族館には何時に行く？', DAY_2);
