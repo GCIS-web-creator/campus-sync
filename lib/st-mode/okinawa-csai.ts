@@ -95,7 +95,19 @@ function createDayFlexPages(day: (typeof ST_DAYS)[number]): OkinawaCsaiFlexPage[
   const accentColors = ['#0F766E', '#2563EB', '#B45309', '#7C3AED'];
   const accent = accentColors[day.day - 1] || '#0F766E';
   const commonItems = day.day === 2
-    ? day.items.filter(item => !/^(?:1〜3号車|4号車|5〜8号車)：/.test(item.title))
+    ? [
+        {
+          time: '06:00 → 06:20 / 07:00',
+          title: '起床・朝食',
+          details: '06:00起床。1〜4号車は06:20、5〜8号車は07:00に朝食。食後に飲料水を1本受け取ります。',
+        },
+        {
+          time: '07:30〜08:10 → 08:00 / 08:20',
+          title: '部屋確認・荷物を持ってバスへ／南西観光ホテル発',
+          details: '部屋確認が済んだら荷物をすべて持ち、号車ごとの乗車時刻に集合。バス内で点呼します。',
+        },
+        ...day.items.filter(item => /ホテル夕食|学年集会|室長会/.test(item.title)),
+      ]
     : day.items;
   const chunks: Array<typeof commonItems> = [];
   if (day.day === 1 || day.day === 3 || day.day === 4) {
