@@ -458,6 +458,12 @@ function buildNightScheduleAnswer(day: (typeof ST_DAYS)[number], question: strin
     }
   }
 
+  const minuteOf = (time: string) => {
+    const match = time.match(/(\d{1,2}):(\d{2})/u);
+    return match ? Number(match[1]) * 60 + Number(match[2]) : Number.MAX_SAFE_INTEGER;
+  };
+  items.sort((left, right) => minuteOf(left.time || '') - minuteOf(right.time || ''));
+
   if (!items.length) {
     return {
       text: shortDate(day.date) + 'の夜の予定は、共有行程表に時刻付きで確認できる情報がありません。先生の最新案内を確認してください。',
