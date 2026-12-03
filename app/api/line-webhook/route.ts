@@ -10,7 +10,8 @@ import { buildCampusAiFlexMessage, buildNoticeFlexMessage, buildExamScopeFlexMes
 import { buildLineGoogleSearchFlexMessage, type LineGoogleSearchResult } from '@/lib/line-google-search-flex';
 import { findLineSchoolMaterialMatches, parseLineSchoolMaterialSearchRequest, type LineSchoolMaterialSearchResult } from '@/lib/line-school-material-search';
 import { getLineHumorAnswer } from '@/lib/line-humor';
-import { getOkinawaCsaiReply } from '@/lib/st-mode/okinawa-csai';
+import { getOkinawaCsaiReply, getOkinawaCsaiContextDate } from '@/lib/st-mode/okinawa-csai';
+import { buildOkinawaCsaiFlexMessages, type OkinawaFlexReply } from '@/lib/st-mode/okinawa-flex';
 import { isLineMarketQuestion, getLineMarketSnapshots } from '@/lib/line-market-data';
 import { buildLineMarketFlexMessage } from '@/lib/line-market-flex';
 import { getCampusSyncBaseUrl } from '@/lib/site-url';
@@ -435,6 +436,77 @@ function getLineAssignmentAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   return url && key ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) : null;
+}
+
+const LINE_OKINAWA_CONTEXT_PREFIX = '__CAMPUSSYNC_OKINAWA_CONTEXT__:';
+
+async function getLineOkinawaContextDate(chatId: string): Promise<string | null> {
+  const admin = getLineAssignmentAdmin();
+  if (!admin) return null;
+  const { data, error } = await admin
+    .from('line_ai_group_conversations')
+    .select('messages, expires_at')
+    .eq('chat_id', chatId)
+    .maybeSingle();
+  if (error) {
+    console.error('LINE Okinawa context lookup failed:', error.message);
+    return null;
+  }
+  const expiresAt = Date.parse(String(data?.expires_at || ''));
+  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() || !Array.isArray(data?.messages)) return null;
+  for (const item of data.messages) {
+    if (!item || typeof item !== 'object') continue;
+    const content = (item as Record<string, unknown>).content;
+    if (typeof content !== 'string' || !content.startsWith(LINE_OKINAWA_CONTEXT_PREFIX)) continue;
+    try {
+      const parsed = JSON.parse(content.slice(LINE_OKINAWA_CONTEXT_PREFIX.length)) as { date?: unknown };
+      if (typeof parsed.date === 'string' && /^2026-12-0[4-7]$/.test(parsed.date)) return parsed.date;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+async function saveLineOkinawaContextDate(
+  chatId: string,
+  chatType: 'user' | 'group' | 'room',
+  botSlot: 0 | 1 | 2 | 3 | 4 | 5,
+  date: string,
+): Promise<void> {
+  const admin = getLineAssignmentAdmin();
+  if (!admin) return;
+  const { data, error: readError } = await admin
+    .from('line_ai_group_conversations')
+    .select('messages')
+    .eq('chat_id', chatId)
+    .maybeSingle();
+  if (readError) {
+    console.error('LINE Okinawa context read-before-save failed:', readError.message);
+    return;
+  }
+  const existing = Array.isArray(data?.messages) ? data.messages as unknown[] : [];
+  const preserved = existing.filter(item => {
+    if (!item || typeof item !== 'object') return true;
+    const value = (item as Record<string, unknown>).content;
+    return typeof value !== 'string' || !value.startsWith(LINE_OKINAWA_CONTEXT_PREFIX);
+  });
+  const now = new Date();
+  const messages = [
+    ...preserved,
+    { role: 'system', content: LINE_OKINAWA_CONTEXT_PREFIX + JSON.stringify({ date }) },
+  ].slice(-12);
+  const values = {
+    messages,
+    updated_at: now.toISOString(),
+    expires_at: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+  };
+  const result = data
+    ? await admin.from('line_ai_group_conversations').update(values).eq('chat_id', chatId)
+    : await admin.from('line_ai_group_conversations').insert({
+        chat_id: chatId, chat_type: chatType, bot_slot: botSlot, ...values,
+      });
+  if (result.error) console.error('LINE Okinawa context save failed:', result.error.message);
 }
 
 type LineGroupAiMessage = { role: 'user' | 'assistant'; content: string };
@@ -1029,104 +1101,16 @@ async function replyPlain(
   }
 }
 
-function splitOkinawaFlexText(value: string, maxLength = 1400): string[] {
-  const chunks: string[] = [];
-  let current = '';
-  for (const line of value.split('\n')) {
-    const candidate = current ? current + '\n' + line : line;
-    if (Array.from(candidate).length <= maxLength) {
-      current = candidate;
-      continue;
-    }
-    if (current) chunks.push(current);
-    current = '';
-    let remaining = Array.from(line);
-    while (remaining.length > maxLength) {
-      chunks.push(remaining.slice(0, maxLength).join(''));
-      remaining = remaining.slice(maxLength);
-    }
-    current = remaining.join('');
-  }
-  if (current) chunks.push(current);
-  return chunks.slice(0, 6);
-}
-
-function buildOkinawaCsaiFlexMessage(
-  question: string,
-  reply: { text: string; quickReplies: Array<{ label: string; text: string }> },
-) {
-  const answerChunks = splitOkinawaFlexText(reply.text);
-  const bodyContents: Record<string, unknown>[] = [
-    {
-      type: 'box', layout: 'vertical', backgroundColor: '#E8F5F3',
-      cornerRadius: '12px', paddingAll: '12px', spacing: 'xs',
-      contents: [
-        { type: 'text', text: 'YOUR QUESTION / 質問', size: 'xxs', weight: 'bold', color: '#0F766E' },
-        { type: 'text', text: question.trim().slice(0, 180) || '沖縄モード', size: 'sm', color: '#0F172A', wrap: true },
-      ],
-    },
-    { type: 'separator', color: '#D8E5E3', margin: 'md' },
-  ];
-
-  for (const [index, chunk] of answerChunks.entries()) {
-    bodyContents.push({
-      type: 'box', layout: 'vertical',
-      backgroundColor: index % 2 === 0 ? '#F8FAFC' : '#FFFFFF',
-      cornerRadius: '10px', paddingAll: '12px', spacing: 'xs',
-      contents: [{ type: 'text', text: chunk, size: 'sm', color: '#1E293B', wrap: true }],
-    });
-  }
-
-  return {
-    type: 'flex',
-    altText: ('🌺 CSAI 沖縄｜' + (question ? question + '｜' : '') + reply.text).slice(0, 400),
-    contents: {
-      type: 'bubble',
-      size: 'mega',
-      header: {
-        type: 'box', layout: 'vertical', backgroundColor: '#123C43',
-        paddingAll: '18px', spacing: 'xs',
-        contents: [
-          { type: 'text', text: 'CAMPUSSYNC  /  OKINAWA ST', size: 'xs', color: '#99F6E4', weight: 'bold' },
-          { type: 'text', text: '🌺 沖縄修学旅行ガイド', size: 'xl', color: '#FFFFFF', weight: 'bold', wrap: true },
-          { type: 'text', text: '2026.12.04 — 12.07  •  SOKA HIGH SCHOOL', size: 'xxs', color: '#CDE7E3', wrap: true },
-        ],
-      },
-      body: {
-        type: 'box', layout: 'vertical', paddingAll: '16px', spacing: 'md',
-        contents: bodyContents,
-      },
-      footer: {
-        type: 'box', layout: 'vertical', paddingAll: '10px',
-        backgroundColor: '#F1F5F9', spacing: 'xs',
-        contents: [
-          { type: 'text', text: '学校のしおり・先生の最新案内を最優先してください。', size: 'xxs', color: '#64748B', wrap: true },
-        ],
-      },
-    },
-    quickReply: {
-      items: reply.quickReplies.slice(0, 13).map(option => ({
-        type: 'action',
-        action: {
-          type: 'message',
-          label: Array.from(option.label).slice(0, 20).join(''),
-          text: option.text.slice(0, 300),
-        },
-      })),
-    },
-  };
-}
 
 async function replyOkinawaFlex(
   replyToken: string,
   question: string,
-  reply: { text: string; quickReplies: Array<{ label: string; text: string }> },
+  reply: OkinawaFlexReply,
   accessToken: string,
   destinationType: 'user' | 'group' | 'room',
   destinationId: string | null,
 ): Promise<void> {
-  const message = buildOkinawaCsaiFlexMessage(question, reply);
-  const messages = applyCampusSyncFlexFooters([message]);
+  const messages = buildOkinawaCsaiFlexMessages(question, reply);
   try {
     const response = await fetch('https://api.line.me/v2/bot/message/reply', {
       method: 'POST',
@@ -1921,6 +1905,8 @@ async function handleLineMiniTestRegistration(
   if (event.source?.type !== 'user' || !event.source.userId) return false;
   const normalized = messageText.normalize('NFKC').replace(/[\s　]/g, '').toLowerCase();
   const isStartCommand = normalized.includes('csai') && /(小テスト.{0,4}(追加|登録)|(追加|登録).*小テスト)/.test(normalized);
+  const isAnotherCsaiCommand = /^CSAI(?=$|[\s:：、,]|[^\x00-\x7F])/iu.test(messageText.normalize('NFKC').trim());
+  if (isAnotherCsaiCommand && !isStartCommand) return false;
   const isCancelCommand = /^(中止|キャンセル|やめる)$/.test(normalized);
   const admin = getLineAssignmentAdmin();
   if (!admin) {
@@ -2263,7 +2249,7 @@ async function handleLineEvents(
     // 「CSAI今日の学食」のように区切りなしの日本語質問も受け付ける。
     // ASCII英字が続く通常語（例: CSAIplease）はコマンドとして扱わない。
     const normalizedMessage = messageText.normalize('NFKC').trim();
-    const hasTrigger = /^CSAI(?=$|[\s:：、,]|[^\x00-\x7F])/iu.test(normalizedMessage);
+    const hasTrigger = /^CSAI(?=$|[\s:：、,0-9]|[^\x00-\x7F])/iu.test(normalizedMessage);
     const isDirectChat = event.source?.type === 'user';
     const isGroupOrRoom = event.source?.type === 'group' || event.source?.type === 'room';
     if (!isDirectChat && !isGroupOrRoom) return;
@@ -2274,15 +2260,24 @@ async function handleLineEvents(
     if (!hasTrigger) return;
 
     // 沖縄モードは共有のST行程・学校案内・天気を根拠にする。個人の班別行程は扱わない。
-    const okinawaReply = await getOkinawaCsaiReply(question, new Date(), getCampusSyncBaseUrl());
+    const okinawaDestinationType: 'user' | 'group' | 'room' = event.source?.type === 'room'
+      ? 'room' : event.source?.type === 'group' ? 'group' : 'user';
+    const okinawaDestinationId = event.source?.type === 'room'
+      ? event.source.roomId || null
+      : event.source?.type === 'group'
+        ? event.source.groupId || null
+        : event.source?.userId || null;
+    const conversationId = okinawaDestinationId;
+    const messageNow = new Date();
+    const previousOkinawaDate = conversationId && /その次の日|次の日|翌日/u.test(question)
+      ? await getLineOkinawaContextDate(conversationId)
+      : null;
+    const okinawaReply = await getOkinawaCsaiReply(question, messageNow, getCampusSyncBaseUrl(), previousOkinawaDate);
     if (okinawaReply) {
-      const okinawaDestinationType: 'user' | 'group' | 'room' = event.source?.type === 'room'
-        ? 'room' : event.source?.type === 'group' ? 'group' : 'user';
-      const okinawaDestinationId = event.source?.type === 'room'
-        ? event.source.roomId || null
-        : event.source?.type === 'group'
-          ? event.source.groupId || null
-          : event.source?.userId || null;
+      const nextOkinawaDate = getOkinawaCsaiContextDate(question, messageNow, previousOkinawaDate);
+      if (conversationId && nextOkinawaDate) {
+        await saveLineOkinawaContextDate(conversationId, okinawaDestinationType, botSlot, nextOkinawaDate);
+      }
       await replyOkinawaFlex(
         event.replyToken,
         question,
