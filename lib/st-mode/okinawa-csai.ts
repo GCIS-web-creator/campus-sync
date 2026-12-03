@@ -655,6 +655,7 @@ function getTokyoClockMinutes(now: Date): number {
   return Number(values.hour) * 60 + Number(values.minute);
 }
 
+// Keep the next-action lookup scoped to the current JST date; never borrow another day's event time.
 function buildNextActionAnswer(now: Date): OkinawaCsaiReply {
   const today = tokyoDateKey(now);
   const currentMinutes = getTokyoClockMinutes(now);
