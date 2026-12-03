@@ -214,6 +214,70 @@ jobs:
             alreadyAccepted: result.alreadyAccepted === true
           }));
           NODE
+      - name: Send one-time Okinawa ST briefing carousel to active registered groups only
+        if: github.ref == 'refs/heads/cloudflare-workers-migration' && github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-worker]') && contains(github.event.head_commit.message, '[send-st-mode-groups]')
+        env:
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "\${CLOUDFLARE_API_TOKEN:-}" || -z "\${CLOUDFLARE_ACCOUNT_ID:-}" ]]; then
+            echo "::error::Cloudflare credentials are required for the one-time group briefing."
+            exit 1
+          fi
+
+          test_key="$(openssl rand -hex 32)"
+          expires_at="$(( $(date +%s) + 1800 ))"
+          echo "::add-mask::$test_key"
+          test_auth="$(node -e 'process.stdout.write(JSON.stringify({ key: process.argv[1], expiresAt: Number(process.argv[2]) }))' "$test_key" "$expires_at")"
+          response_file="$(mktemp)"
+
+          cleanup() {
+            rm -f "$response_file"
+            npx wrangler secret delete ST_MODE_TEST_BROADCAST_AUTH --force >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          printf '%s' "$test_auth" | npx wrangler secret put ST_MODE_TEST_BROADCAST_AUTH
+
+          http_code="$(curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --max-time 35 \
+            --output "$response_file" --write-out '%{http_code}' \
+            -X POST 'https://campus-sync.gcis-webcreator.workers.dev/api/admin/st-mode-test-send' \
+            -H "x-campussync-st-mode-test: $test_key" \
+            -H 'Content-Type: application/json' \
+            --data '{"destination":"groups"}')"
+
+          cat "$response_file"
+          if [[ "$http_code" != "200" ]]; then
+            echo "::error::One-time Okinawa ST group briefing returned HTTP $http_code."
+            exit 1
+          fi
+
+          node - "$response_file" <<'NODE'
+          const fs = require('node:fs');
+          const result = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const delivery = result.groupDelivery || {};
+          if (
+            !result.success ||
+            result.cardCount !== 8 ||
+            result.flexCount !== 1 ||
+            result.destination !== 'registered_active_groups_only' ||
+            delivery.registered < 1 ||
+            delivery.sent !== delivery.registered ||
+            delivery.failed !== 0
+          ) {
+            throw new Error('The eight-card group-only Okinawa briefing was not confirmed for every active registered group.');
+          }
+          console.log(JSON.stringify({
+            sent: true,
+            botSlot: result.botSlot,
+            flexMessages: result.flexCount,
+            cards: result.cardCount,
+            destination: result.destination,
+            registeredGroups: delivery.registered,
+            deliveredGroups: delivery.sent
+          }));
+          NODE
       - name: Upload validated Cloudflare Worker bundle
         if: github.ref == 'refs/heads/cloudflare-workers-migration'
         uses: actions/upload-artifact@v4
