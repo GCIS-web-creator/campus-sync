@@ -496,17 +496,17 @@ async function saveLineOkinawaContextDate(
     ...preserved,
     { role: 'system', content: LINE_OKINAWA_CONTEXT_PREFIX + JSON.stringify({ date }) },
   ].slice(-12);
-  const { error } = await admin
-    .from('line_ai_group_conversations')
-    .upsert({
-      chat_id: chatId,
-      chat_type: chatType,
-      bot_slot: botSlot,
-      messages,
-      updated_at: now.toISOString(),
-      expires_at: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(),
-    }, { onConflict: 'chat_id' });
-  if (error) console.error('LINE Okinawa context save failed:', error.message);
+  const values = {
+    messages,
+    updated_at: now.toISOString(),
+    expires_at: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+  };
+  const result = data
+    ? await admin.from('line_ai_group_conversations').update(values).eq('chat_id', chatId)
+    : await admin.from('line_ai_group_conversations').insert({
+        chat_id: chatId, chat_type: chatType, bot_slot: botSlot, ...values,
+      });
+  if (result.error) console.error('LINE Okinawa context save failed:', result.error.message);
 }
 
 type LineGroupAiMessage = { role: 'user' | 'assistant'; content: string };
