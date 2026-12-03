@@ -1051,67 +1051,180 @@ function splitOkinawaFlexText(value: string, maxLength = 1400): string[] {
   return chunks.slice(0, 6);
 }
 
-function buildOkinawaCsaiFlexMessage(
-  question: string,
-  reply: { text: string; quickReplies: Array<{ label: string; text: string }> },
-) {
-  const answerChunks = splitOkinawaFlexText(reply.text);
-  const bodyContents: Record<string, unknown>[] = [
-    {
-      type: 'box', layout: 'vertical', backgroundColor: '#E8F5F3',
-      cornerRadius: '12px', paddingAll: '12px', spacing: 'xs',
-      contents: [
-        { type: 'text', text: 'YOUR QUESTION / 質問', size: 'xxs', weight: 'bold', color: '#0F766E' },
-        { type: 'text', text: question.trim().slice(0, 180) || '沖縄モード', size: 'sm', color: '#0F172A', wrap: true },
-      ],
-    },
-    { type: 'separator', color: '#D8E5E3', margin: 'md' },
-  ];
+type OkinawaFlexPage = {
+  dayNumber?: number;
+  title: string;
+  subtitle?: string;
+  meta?: string;
+  accentColor?: string;
+  sections: Array<{
+    title: string;
+    items: Array<{ time?: string; title: string; details?: string }>;
+  }>;
+};
 
-  for (const [index, chunk] of answerChunks.entries()) {
+function buildOkinawaFlexBubble(
+  question: string,
+  page: OkinawaFlexPage,
+  pageIndex: number,
+  pageCount: number,
+) {
+  const accent = page.accentColor || '#0F766E';
+  const bodyContents: Record<string, unknown>[] = [];
+
+  if (pageIndex === 0 && question.trim()) {
     bodyContents.push({
-      type: 'box', layout: 'vertical',
-      backgroundColor: index % 2 === 0 ? '#F8FAFC' : '#FFFFFF',
-      cornerRadius: '10px', paddingAll: '12px', spacing: 'xs',
-      contents: [{ type: 'text', text: chunk, size: 'sm', color: '#1E293B', wrap: true }],
+      type: 'box', layout: 'vertical', backgroundColor: '#E8F5F3',
+      cornerRadius: '12px', paddingAll: '10px', spacing: 'xs',
+      contents: [
+        { type: 'text', text: '質問', size: 'xxs', weight: 'bold', color: '#0F766E' },
+        { type: 'text', text: question.trim().slice(0, 140), size: 'sm', color: '#0F172A', wrap: true },
+      ],
     });
   }
 
+  if (page.meta) {
+    bodyContents.push({
+      type: 'box', layout: 'vertical', backgroundColor: '#F1F5F9',
+      cornerRadius: '10px', paddingAll: '10px',
+      contents: [{ type: 'text', text: page.meta, size: 'xs', weight: 'bold', color: '#475569', wrap: true }],
+    });
+  }
+
+  for (const section of page.sections) {
+    bodyContents.push({
+      type: 'box', layout: 'vertical', backgroundColor: '#EAF4F2',
+      cornerRadius: '9px', paddingAll: '9px',
+      contents: [{ type: 'text', text: section.title, size: 'sm', weight: 'bold', color: '#0F766E', wrap: true }],
+    });
+    for (const item of section.items) {
+      const itemContents: Record<string, unknown>[] = [
+        { type: 'text', text: item.title, size: 'sm', weight: 'bold', color: '#1E293B', wrap: true },
+      ];
+      if (item.details) {
+        itemContents.push({
+          type: 'text', text: item.details, size: 'xs', color: '#64748B',
+          wrap: true, margin: 'xs',
+        });
+      }
+      bodyContents.push({
+        type: 'box', layout: 'horizontal', spacing: 'sm', alignItems: 'flex-start',
+        contents: [
+          {
+            type: 'box', layout: 'vertical', width: '86px',
+            backgroundColor: '#DDF3EE', cornerRadius: '8px',
+            paddingAll: '7px', justifyContent: 'center',
+            contents: [{
+              type: 'text', text: item.time || '予定', size: 'xxs',
+              weight: 'bold', color: '#0F766E', align: 'center', wrap: true,
+            }],
+          },
+          {
+            type: 'box', layout: 'vertical', flex: 1, spacing: 'xs',
+            contents: itemContents,
+          },
+        ],
+      });
+      bodyContents.push({ type: 'separator', color: '#E2E8F0', margin: 'sm' });
+    }
+  }
+
+  return {
+    type: 'bubble',
+    size: 'mega',
+    header: {
+      type: 'box', layout: 'vertical', backgroundColor: accent,
+      paddingAll: '17px', spacing: 'sm',
+      contents: [
+        { type: 'text', text: 'CAMPUSSYNC  /  OKINAWA ST', size: 'xxs', color: '#D1FAE5', weight: 'bold' },
+        { type: 'text', text: page.title, size: 'xl', color: '#FFFFFF', weight: 'bold', wrap: true },
+        ...(page.subtitle ? [{ type: 'text', text: page.subtitle, size: 'xs', color: '#E0F2FE', wrap: true }] : []),
+        { type: 'text', text: 'PAGE ' + String(pageIndex + 1).padStart(2, '0') + ' / ' + String(pageCount).padStart(2, '0'), size: 'xxs', color: '#CCFBF1', align: 'end' },
+      ],
+    },
+    body: {
+      type: 'box', layout: 'vertical', paddingAll: '14px', spacing: 'md',
+      contents: bodyContents.length ? bodyContents : [{ type: 'text', text: '予定の詳細は学校のしおりを確認してください。', size: 'sm', wrap: true }],
+    },
+    footer: {
+      type: 'box', layout: 'vertical', paddingAll: '10px',
+      backgroundColor: '#F1F5F9', spacing: 'xs',
+      contents: [
+        { type: 'text', text: '学校のしおり・先生の最新案内を最優先してください。', size: 'xxs', color: '#64748B', wrap: true },
+      ],
+    },
+  };
+}
+
+function buildOkinawaTextBubble(question: string, text: string) {
+  const chunks = splitOkinawaFlexText(text).slice(0, 6);
+  const contents: Record<string, unknown>[] = [];
+  for (const [chunkIndex, chunk] of chunks.entries()) {
+    const lines = chunk.split('\n').filter(line => line.trim());
+    const lineContents = lines.map(line => {
+      const heading = /^(?:🗓️|🌺|✈️|🏨|🌤️|🎒|🆘|🔎|🔋|🍽️|【|■|公式情報)/u.test(line.trim());
+      const bullet = /^(?:・|•|□|\d+[.．])/u.test(line.trim());
+      return {
+        type: 'text',
+        text: line,
+        size: heading ? 'sm' : 'xs',
+        weight: heading ? 'bold' : 'regular',
+        color: heading ? '#0F766E' : bullet ? '#334155' : '#475569',
+        wrap: true,
+        ...(heading ? { margin: 'sm' } : {}),
+      };
+    });
+    contents.push({
+      type: 'box', layout: 'vertical',
+      backgroundColor: chunkIndex % 2 === 0 ? '#F8FAFC' : '#FFFFFF',
+      cornerRadius: '10px', paddingAll: '12px', spacing: 'xs',
+      contents: lineContents,
+    });
+  }
   return {
     type: 'flex',
-    altText: ('🌺 CSAI 沖縄｜' + (question ? question + '｜' : '') + reply.text).slice(0, 400),
+    altText: ('🌺 CSAI 沖縄｜' + (question ? question + '｜' : '') + text).slice(0, 400),
     contents: {
-      type: 'bubble',
-      size: 'mega',
+      type: 'bubble', size: 'mega',
       header: {
         type: 'box', layout: 'vertical', backgroundColor: '#123C43',
         paddingAll: '18px', spacing: 'xs',
         contents: [
           { type: 'text', text: 'CAMPUSSYNC  /  OKINAWA ST', size: 'xs', color: '#99F6E4', weight: 'bold' },
           { type: 'text', text: '🌺 沖縄修学旅行ガイド', size: 'xl', color: '#FFFFFF', weight: 'bold', wrap: true },
-          { type: 'text', text: '2026.12.04 — 12.07  •  SOKA HIGH SCHOOL', size: 'xxs', color: '#CDE7E3', wrap: true },
         ],
       },
-      body: {
-        type: 'box', layout: 'vertical', paddingAll: '16px', spacing: 'md',
-        contents: bodyContents,
-      },
+      body: { type: 'box', layout: 'vertical', paddingAll: '14px', spacing: 'md', contents },
       footer: {
-        type: 'box', layout: 'vertical', paddingAll: '10px',
-        backgroundColor: '#F1F5F9', spacing: 'xs',
-        contents: [
-          { type: 'text', text: '学校のしおり・先生の最新案内を最優先してください。', size: 'xxs', color: '#64748B', wrap: true },
-        ],
+        type: 'box', layout: 'vertical', paddingAll: '10px', backgroundColor: '#F1F5F9',
+        contents: [{ type: 'text', text: '学校のしおり・先生の最新案内を最優先してください。', size: 'xxs', color: '#64748B', wrap: true }],
       },
     },
+  };
+}
+
+function buildOkinawaCsaiFlexMessage(
+  question: string,
+  reply: { text: string; quickReplies: Array<{ label: string; text: string }>; flexPages?: OkinawaFlexPage[] },
+) {
+  const pages = reply.flexPages?.slice(0, 10) || [];
+  const message = pages.length
+    ? {
+        type: 'flex',
+        altText: ('🌺 沖縄修学旅行｜' + pages.map(page => page.title).join('・')).slice(0, 400),
+        contents: {
+          type: 'carousel',
+          contents: pages.map((page, index) => buildOkinawaFlexBubble(question, page, index, pages.length)),
+        },
+      }
+    : buildOkinawaTextBubble(question, reply.text);
+
+  return {
+    ...message,
     quickReply: {
       items: reply.quickReplies.slice(0, 13).map(option => ({
         type: 'action',
-        action: {
-          type: 'message',
-          label: Array.from(option.label).slice(0, 20).join(''),
-          text: option.text.slice(0, 300),
-        },
+        action: { type: 'message', label: option.label.slice(0, 20), text: option.text.slice(0, 300) },
       })),
     },
   };
