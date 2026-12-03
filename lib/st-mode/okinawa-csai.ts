@@ -370,12 +370,21 @@ function buildDayOneClassAnswer(question: string): OkinawaCsaiReply {
                   ? '夕食時刻・会場'
                   : 'クラス別タイムライン',
       accentColor: '#0F766E',
-      sections: [{
-        title: group.group + '｜クラス別タイムライン',
-        items: group.items
-          .filter(item => matchesQuestion(item.title))
-          .map(item => ({ time: item.time, title: item.title, details: item.details })),
-      }],
+      sections: [
+        {
+          title: group.group + '｜クラス別タイムライン',
+          items: group.items
+            .filter(item => matchesQuestion(item.title))
+            .map(item => ({ time: item.time, title: item.title, details: item.details })),
+        },
+        ...(asksWhy && wantsPeaceOrder ? [{
+          title: '順番が異なる理由について',
+          items: [{
+            title: '行程表には、順番を分けた具体的な理由は記載されていません。',
+            details: '記載されているのは、7組はA班、8組はB班で、ひめゆりと平和祈念公園・平和の礎・那覇国際高校交流を異なる順番で回ることです。',
+          }],
+        }] : []),
+      ],
     })),
   };
 }
