@@ -218,7 +218,7 @@ export function buildOkinawaCsaiFlexMessages(
   reply: OkinawaFlexReply,
 ): Record<string, unknown>[] {
   const pages = Array.isArray(reply.flexPages) ? reply.flexPages : [];
-  let messages: Record<string, unknown>[];
+  let messages: Record<string, unknown>[] = [];
 
   if (!pages.length) {
     messages = [withCampusSyncFooter(buildOkinawaTextBubble(question, reply.text))];
