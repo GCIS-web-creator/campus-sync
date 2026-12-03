@@ -2178,7 +2178,7 @@ async function handleLineEvents(
     // 「CSAI今日の学食」のように区切りなしの日本語質問も受け付ける。
     // ASCII英字が続く通常語（例: CSAIplease）はコマンドとして扱わない。
     const normalizedMessage = messageText.normalize('NFKC').trim();
-    const hasTrigger = /^CSAI(?=$|[\s:：、,]|[^\x00-\x7F])/iu.test(normalizedMessage);
+    const hasTrigger = /^CSAI(?=$|[\s:：、,0-9]|[^\x00-\x7F])/iu.test(normalizedMessage);
     const isDirectChat = event.source?.type === 'user';
     const isGroupOrRoom = event.source?.type === 'group' || event.source?.type === 'room';
     if (!isDirectChat && !isGroupOrRoom) return;
