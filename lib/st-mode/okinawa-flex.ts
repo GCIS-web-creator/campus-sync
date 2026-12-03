@@ -24,7 +24,7 @@ const MAX_PAGES_PER_CAROUSEL = 4;
 const MAX_REPLY_MESSAGES = 5;
 
 function utf8JsonSize(value: unknown): number {
-  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+  return new TextEncoder().encode(JSON.stringify(value) ?? 'null').byteLength;
 }
 
 function buildOkinawaFlexBubble(
