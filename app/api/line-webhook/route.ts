@@ -1233,7 +1233,7 @@ function buildOkinawaCsaiFlexMessage(
 async function replyOkinawaFlex(
   replyToken: string,
   question: string,
-  reply: { text: string; quickReplies: Array<{ label: string; text: string }> },
+  reply: { text: string; quickReplies: Array<{ label: string; text: string }>; flexPages?: OkinawaFlexPage[] },
   accessToken: string,
   destinationType: 'user' | 'group' | 'room',
   destinationId: string | null,
