@@ -52,6 +52,7 @@ import {
   stepAtmosphericFlight,
   type FlightState,
 } from '@/lib/planet-spaceport';
+import type { ShipId } from '@/lib/ship-selection';
 import { notchCommand, notchLabel, stepNotchInput } from '@/lib/planet-throttle';
 
 type Props = {
@@ -380,6 +381,8 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     status: '軌道投入済み · 慣性飛行',
   });
   const [notch, setNotch] = useState(0);
+  const walkRef = useRef(false);
+  const boardRef = useRef<ShipId | 'own' | null>(null);
   const cameraModeRef = useRef<CameraMode>('chase');
   const inspectionRef = useRef({ yaw: 0.6, pitch: 0.35, distance: metersToSceneUnits(2_100) });
   const [air, setAir] = useState<AirHud | null>(null);
@@ -864,7 +867,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     const sailHarbor = (dt: number, now: number) => {
       if (!harbor || !world) return;
       const result = harbor.frame(dt, {
-        mode: cameraModeRef.current, inspection: inspectionRef.current, day: daytimeRef.current, seconds: elapsed,
+        mode: cameraModeRef.current, inspection: inspectionRef.current, day: daytimeRef.current, seconds: elapsed, keys: keysRef.current,
       });
       if (fadeRef.current) fadeRef.current.style.opacity = result.fade.toFixed(3);
       if (pointerRef.current) pointerRef.current.style.visibility = 'hidden';
@@ -914,6 +917,18 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       if (departRef.current) {
         departRef.current = false;
         harbor?.depart();
+      }
+      if (walkRef.current) {
+        walkRef.current = false;
+        harbor?.startWalk();
+        keysRef.current.clear();
+      }
+      if (boardRef.current) {
+        const id = boardRef.current;
+        boardRef.current = null;
+        if (id === 'own') harbor?.boardOwn();
+        else harbor?.boardOther(id);
+        keysRef.current.clear();
       }
       if (berthing) {
         sailHarbor(dt, now);
@@ -1166,7 +1181,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       <div ref={fadeRef} aria-hidden="true" className="pointer-events-none absolute inset-0 z-[15] bg-black" style={{ opacity: 0 }} />
 
       {air && <ApproachPanel air={air} />}
-      {harborHud && <HarborPanel hud={harborHud} onDepart={() => { departRef.current = true; }} />}
+      {harborHud && <HarborPanel hud={harborHud} keysRef={keysRef} onDepart={() => { departRef.current = true; }} onWalk={() => { walkRef.current = true; }} onBoard={(id) => { boardRef.current = id; }} />}
       {air && air.grounded && !air.failure && (
         <div className="pointer-events-none absolute inset-x-0 bottom-[38%] z-30 flex justify-center sm:bottom-auto sm:top-16">
           <button type="button" data-testid="harbor-enter" onClick={() => { dockRef.current = true; }} className="pointer-events-auto rounded-full border border-cyan-200/60 bg-cyan-900/90 px-5 py-2 text-xs font-black text-cyan-50 shadow-[0_0_16px_rgba(80,220,255,.45)] hover:bg-cyan-800">

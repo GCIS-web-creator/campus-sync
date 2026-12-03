@@ -3,18 +3,27 @@ import { makeDockWorld } from '@/components/planet-world/dock-world';
 import type { makeSurfaceWorld } from '@/components/planet-world/surface-world';
 import { TUNNEL_ENTRY_KM, rampDrop, rampSlope, arrivalPath, berthOf, curveThrough, dockSpeedKmS, pathLength, taxiPath, walkPath, type Point2 } from '@/lib/planet-harbor';
 import { CANAL, mooredState, runwayCoordinates, type Airport, type FlightState } from '@/lib/planet-spaceport';
-import { SHIPS, readSelectedShip } from '@/lib/ship-selection';
+import { SHIPS, readSelectedShip, writeSelectedShip, type ShipId } from '@/lib/ship-selection';
+import { floatClearance } from '@/components/planet-world/flotation';
+import { makeVessel } from '@/components/planet-world/vessel-factory';
+import { BERTH_SPACING_KM, HALL_LEVEL } from '@/lib/planet-harbor';
 
 // Takes the floating ship from the waterway to its berth underground and back,
 // without any piloting.
 
-export type HarborPhase = 'taxi' | 'arrive' | 'parked' | 'depart' | 'exit';
-export type HarborHud = { phase: HarborPhase; title: string; text: string };
+export type HarborPhase = 'taxi' | 'arrive' | 'parked' | 'depart' | 'exit' | 'walk';
+export type HarborHud = {
+  phase: HarborPhase; title: string; text: string;
+  /** While walking: the vessel within reach, if any. */
+  near?: { id: ShipId; name: string; own: boolean } | null;
+};
 export type HarborView = {
   mode: 'cockpit' | 'chase' | 'inspection';
   inspection: { yaw: number; pitch: number; distance: number };
   day: boolean;
   seconds: number;
+  /** Keys currently held (lower case). */
+  keys?: ReadonlySet<string>;
 };
 
 type Resources = Array<{ dispose: () => void }>;
@@ -34,14 +43,18 @@ export function makeHarbor(options: {
   compact: boolean;
   resources: Resources;
 }) {
-  const { renderer, airport, craft, clearance, surfaceCamera, compact, resources } = options;
-  const ship = readSelectedShip();
-  const route = arrivalPath(ship);
-  const routeLength = pathLength(route);
-  const berth = berthOf(ship);
-  const name = SHIPS.find(item => item.id === ship)?.name ?? '';
+  const { renderer, airport, craft, surfaceCamera, compact, resources } = options;
+  let clearance = options.clearance;
+  let ship = readSelectedShip();
+  let route = arrivalPath(ship);
+  let routeLength = pathLength(route);
+  let berth = berthOf(ship);
+  let name = SHIPS.find(item => item.id === ship)?.name ?? '';
+  const walker = { x: 0, z: -8.5, yaw: 0, bob: 0 };
+  let near: { id: ShipId; name: string; own: boolean } | null = null;
   const camera = new THREE.PerspectiveCamera(72, 1, 0.002, 60);
   let dock: ReturnType<typeof makeDockWorld> | null = null;
+  let dockedFor: ShipId | null = null;
   let surface: ReturnType<typeof makeSurfaceWorld> | null = null;
   let phase: HarborPhase = 'taxi';
   let path: Point2[] = [];
@@ -58,7 +71,9 @@ export function makeHarbor(options: {
 
   const toVector = (v: { x: number; y: number; z: number }) => new THREE.Vector3(v.x, v.y, v.z);
   const goUnderground = () => {
+    if (dock && dockedFor !== ship) dock = null;
     dock ??= makeDockWorld({ renderer, ship, compact, resources });
+    dockedFor = ship;
     dock.scene.add(craft);
     phase = 'arrive';
     travelled = 0;
@@ -96,6 +111,40 @@ export function makeHarbor(options: {
     if (phase !== 'parked') return;
     phase = 'depart';
     travelled = routeLength;
+    clock = 0;
+  };
+
+  /** Steps out of the ship onto the pier beside it. */
+  const startWalk = () => {
+    if (phase !== 'parked') return;
+    phase = 'walk';
+    const pier = berth.x + BERTH_SPACING_KM / 2;
+    walker.x = pier;
+    walker.z = -8.55;
+    walker.yaw = Math.PI / 2;
+  };
+  /** Back aboard the ship that is now yours. */
+  const boardOwn = () => { if (phase === 'walk') { phase = 'parked'; clock = 0; } };
+  /** Takes the controls of another vessel: it becomes the selected ship and the old one stays in its berth. */
+  const boardOther = (id: ShipId) => {
+    if (phase !== 'walk' || id === ship) return;
+    const fresh = makeVessel(renderer, resources, id);
+    while (craft.children.length) craft.remove(craft.children[0]);
+    while (fresh.children.length) craft.add(fresh.children[0]);
+    Object.assign(craft.userData, fresh.userData);
+    writeSelectedShip(id);
+    ship = id;
+    route = arrivalPath(id);
+    routeLength = pathLength(route);
+    berth = berthOf(id);
+    name = SHIPS.find(item => item.id === id)?.name ?? '';
+    dock = makeDockWorld({ renderer, ship: id, compact, resources });
+    dockedFor = id;
+    dock.scene.add(craft);
+    clearance = floatClearance(craft);
+    craft.quaternion.identity();
+    travelled = routeLength;
+    phase = 'parked';
     clock = 0;
   };
 
@@ -170,15 +219,50 @@ export function makeHarbor(options: {
       if (phase === 'depart') forward.negate();
       const wanted = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), forward.normalize());
       craft.quaternion.slerp(wanted, 1 - Math.exp(-dt * 5));
-      const bob = phase === 'parked' ? Math.sin(view.seconds * 0.7) * 0.004 : 0;
+      const resting = phase === 'parked' || phase === 'walk';
+      const bob = resting ? Math.sin(view.seconds * 0.7) * 0.004 : 0;
       at.set(x, y + clearance + bob, z);
       craft.position.copy(at);
-      craft.userData.setThrust(phase === 'parked' ? 0.03 : 0.18);
+      craft.userData.setThrust(resting ? 0.03 : 0.18);
 
       camera.aspect = surfaceCamera.aspect;
       camera.updateProjectionMatrix();
       camera.up.set(0, 1, 0);
-      if (view.mode === 'cockpit') {
+      if (phase === 'walk') {
+        const keys = view.keys ?? new Set<string>();
+        const hold = (...names: string[]) => (names.some(key => keys.has(key)) ? 1 : 0);
+        walker.yaw += (hold('a', 'arrowleft') - hold('d', 'arrowright')) * dt * 1.7;
+        const ahead = hold('w', 'arrowup') - hold('s', 'arrowdown');
+        const side = hold('e') - hold('q');
+        const stride = 0.06 * dt;
+        let nextX = walker.x - Math.sin(walker.yaw) * ahead * stride + Math.cos(walker.yaw) * side * stride;
+        let nextZ = walker.z - Math.cos(walker.yaw) * ahead * stride - Math.sin(walker.yaw) * side * stride;
+        // Only the piers and the rear walkway can be walked on.
+        const onPier = (x: number, z: number) => z <= -8.3 && z >= -10.78 && SHIPS.some((_, index) => Math.abs(x - (index + 1 - SHIPS.length / 2) * BERTH_SPACING_KM) < 0.068);
+        const onWalkway = (z: number) => z <= -10.36 && z >= -10.78;
+        const walkable = (x: number, z: number) => Math.abs(x) < 2.95 && (onPier(x, z) || onWalkway(z));
+        if (!walkable(nextX, nextZ)) {
+          if (walkable(nextX, walker.z)) nextZ = walker.z;
+          else if (walkable(walker.x, nextZ)) nextX = walker.x;
+          else { nextX = walker.x; nextZ = walker.z; }
+        }
+        if (Math.hypot(nextX - walker.x, nextZ - walker.z) > 1e-6) walker.bob += dt * 7;
+        walker.x = nextX;
+        walker.z = nextZ;
+        const deck = HALL_LEVEL + 0.047;
+        camera.near = 0.0004;
+        camera.updateProjectionMatrix();
+        camera.position.set(walker.x, deck + 0.0042 + Math.sin(walker.bob) * 0.00007, walker.z);
+        camera.lookAt(walker.x - Math.sin(walker.yaw), deck + 0.0042 - 0.02, walker.z - Math.cos(walker.yaw));
+        // Whichever vessel is within reach of the pier, mine included.
+        near = null;
+        let closest = 0.95;
+        SHIPS.forEach(({ id, name: label }) => {
+          const berthAt = berthOf(id);
+          const distance = Math.hypot(walker.x - berthAt.x, walker.z - berthAt.z);
+          if (distance < closest) { closest = distance; near = { id, name: label, own: id === ship }; }
+        });
+      } else if (view.mode === 'cockpit') {
         camera.position.copy(at).add(new THREE.Vector3(0, 0.14, -0.52).applyQuaternion(craft.quaternion));
         camera.quaternion.copy(craft.quaternion);
       } else if (view.mode === 'inspection') {
@@ -207,7 +291,8 @@ export function makeHarbor(options: {
         camera.position.copy(smoothed);
         camera.lookAt(target);
       }
-      craft.visible = view.mode !== 'cockpit';
+      craft.visible = phase === 'walk' || view.mode !== 'cockpit';
+      if (phase !== 'walk') { camera.near = 0.002; camera.updateProjectionMatrix(); }
       dock.update(view.seconds, camera.position, {
         x, z, dx: forward.x, dz: forward.z, strength: Math.min(1, speed * 4),
       });
@@ -219,7 +304,9 @@ export function makeHarbor(options: {
       : phase === 'arrive'
         ? { phase, title: '地下収容施設', text: travelled < 5.4 ? '地下通路を下っています' : '第' + berth.number + 'バースへ接岸します' }
         : phase === 'parked'
-          ? { phase, title: '収容完了', text: name + 'は第' + berth.number + 'バースに停泊しました。ほか3隻も停泊中です' }
+          ? { phase, title: '収容完了', text: name + 'は第' + berth.number + 'バースに停泊しました。ほか' + (SHIPS.length - 1) + '隻も停泊中です' }
+          : phase === 'walk'
+            ? { phase, title: '格納庫', text: near ? (near as { name: string }).name + 'の前にいます' : '桟橋を歩いて機体に近づくと乗り換えられます', near }
           : phase === 'exit'
             ? { phase, title: '出港中', text: '地下通路を抜けて水路から滑走位置へ向かっています' }
             : { phase, title: '出港中', text: 'バースを離れて地下通路を上っています' };
@@ -234,5 +321,5 @@ export function makeHarbor(options: {
       .multiplyScalar(distance * 1_000).applyQuaternion(attitude).add(at);
   }
 
-  return { enter, depart, frame, get phase() { return phase; } };
+  return { enter, depart, startWalk, boardOwn, boardOther, frame, get phase() { return phase; } };
 }
