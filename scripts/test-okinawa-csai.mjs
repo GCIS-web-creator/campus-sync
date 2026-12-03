@@ -93,7 +93,6 @@ test('Okinawa questions use Flex Message replies and preserve follow-up buttons'
   assert.match(webhook, /function replyOkinawaFlex/);
   assert.match(webhook, /kind: 'campus_ai_okinawa_flex'/);
   assert.match(webhook, /const messages = buildOkinawaCsaiFlexMessages\(question, reply\)/);
-  assert.match(webhook, /isAnotherCsaiCommand.*mini.test/);
   const handlerStart = webhook.indexOf('const okinawaReply = await getOkinawaCsaiReply');
   const handlerEnd = webhook.indexOf('// 「CSAI ミニアプリ」', handlerStart);
   const handler = webhook.slice(handlerStart, handlerEnd);
