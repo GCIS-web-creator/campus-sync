@@ -419,6 +419,7 @@ function buildScheduleDetailAnswer(day: (typeof ST_DAYS)[number], question: stri
   const asksBreakfast = /朝食|朝ご飯|朝ごはん/.test(q);
   const asksLunch = /昼食|昼ご飯|昼ごはん|ランチ/.test(q);
   const wantsRoomLeader = /室長会/.test(q);
+  const wantsEvening = /夜|夕方|夕食後/.test(q);
   const wantsRoomMeeting = /部屋会議/.test(q);
   const wantsRollCall = /点呼/.test(q);
   const wantsLightsOut = /消灯|就寝/.test(q);
@@ -426,6 +427,7 @@ function buildScheduleDetailAnswer(day: (typeof ST_DAYS)[number], question: stri
   const wantsDeparture = /出発|発$/.test(q);
   const targetPatterns: RegExp[] = [];
 
+  if (wantsEvening) targetPatterns.push(/ホテル.*着|夕食|室長会|部屋会議|点呼|消灯|就寝/);
   if (wantsRoomLeader) targetPatterns.push(/室長会/);
   if (wantsRoomMeeting) targetPatterns.push(/部屋会議/);
   if (wantsRollCall) targetPatterns.push(/点呼/);
@@ -487,6 +489,26 @@ function buildScheduleDetailAnswer(day: (typeof ST_DAYS)[number], question: stri
     wantsGathering && '集合',
     wantsDeparture && '出発',
   ].filter(Boolean).join('・') || '指定された予定';
+
+  if (wantsEvening) {
+    const eveningItems = day.items.filter(item => /ホテル.*着|夕食|室長会|部屋会議|点呼|消灯|就寝/.test(item.title));
+    const classEveningItems = day.day === 1
+      ? ST_DAY_ONE_GROUP_SCHEDULES.flatMap(group => group.items
+          .filter(item => /ホテル着|夕食/.test(item.title))
+          .map(item => ({ time: item.time, title: group.group + '｜' + item.title, details: item.details })))
+      : [];
+    const merged = [...eveningItems, ...classEveningItems].sort((a, b) => {
+      const minute = (value: string) => { const m = value.match(/(\\d{1,2}):(\\d{2})/u); return m ? Number(m[1]) * 60 + Number(m[2]) : 9999; };
+      return minute(a.time || '') - minute(b.time || '');
+    });
+    if (merged.length) {
+      return {
+        text: ['🌙 ' + shortDate(day.date) + '｜夜の予定（時刻順）', '', ...merged.flatMap(item => ['【' + (item.time || '時刻未指定') + '】' + item.title, ...(item.details ? [item.details] : [])])].join('\\n'),
+        quickReplies: [{ label: '翌日の予定', text: 'CSAI ' + (day.day + 1) + '日目の予定' }, { label: '室長会', text: 'CSAI ' + shortDate(day.date) + 'の室長会は何時？' }],
+        flexPages: [{ dayNumber: day.day, title: shortDate(day.date) + '｜夜の予定', subtitle: '時刻順', sections: [{ title: '夕方から消灯まで', items: merged.map(item => ({ time: item.time, title: item.title, details: item.details })) }] }],
+      };
+    }
+  }
 
   if (!targetPatterns.length) {
     return {
@@ -570,7 +592,7 @@ function buildTripScheduleAnswer(question: string, now: Date): OkinawaCsaiReply 
   }
 
   const q = normalize(question);
-  const asksSpecificTime = /何時|時刻|何階|いつ|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル.*(?:到着|着)|到着.*ホテル|那覇国際高校|平和の礎|ひめゆり|順番|違い|比較|なぜ|どうして|理由/.test(q);
+  const asksSpecificTime = /何時|時刻(?!順)|何階|いつ|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル.*(?:到着|着)|到着.*ホテル|那覇国際高校|平和の礎|ひめゆり|順番|違い|比較|なぜ|どうして|理由/.test(q);
   if (asksSpecificTime) return buildScheduleDetailAnswer(day, question);
   return buildDayAnswer(day, question);
 }
@@ -782,9 +804,14 @@ function buildHotelAnswer(): OkinawaCsaiReply {
 
 function buildFlightAnswer(question: string): OkinawaCsaiReply {
   const date = getExplicitDate(question);
+  const q = normalize(question);
+  const wantsReturn = /帰り|復路|羽田に着|那覇発|jal914/.test(q);
+  const wantsOutbound = /行き|往路|羽田発|那覇着|jal909/.test(q);
+  const showOutbound = wantsReturn ? false : wantsOutbound ? true : !date || date === '2026-12-04';
+  const showReturn = wantsOutbound ? false : wantsReturn ? true : !date || date === '2026-12-07';
   const lines = ['✈️ 飛行機・空港の案内', ''];
 
-  if (!date || date === '2026-12-04') {
+  if (showOutbound) {
     lines.push(
       '【往路｜12月4日】',
       '・8:00 羽田空港 第1ターミナル B1「太陽の塔」前集合',
@@ -794,7 +821,7 @@ function buildFlightAnswer(question: string): OkinawaCsaiReply {
     );
   }
 
-  if (!date || date === '2026-12-07') {
+  if (showReturn) {
     lines.push(
       '【復路｜12月7日】',
       '・14:20を目安に那覇空港3階出発ロビーへ集合',
@@ -1149,7 +1176,7 @@ function wantsOkinawaMode(question: string, now: Date): boolean {
   const q = normalize(question);
   const current = tokyoDateKey(now);
   const hasTripDate = /(?:2026年)?12月[4-7]日|12[-/][4-7](?:日)?|[1-4]日目|初日|最終日/.test(question.normalize('NFKC'));
-  const hasOkinawaKeyword = /沖縄|修学旅行|STモード|那覇|美ら海|ひめゆり|国際通り|研修道場|JAL909|JAL914|南西観光ホテル|ロイヤルビューホテル美ら海|ホテルマハイナ|もとぶ元気村|ニライカナイ|4日間|全日程|次の行程|次の予定|沖縄の行程/.test(q);
+  const hasOkinawaKeyword = /沖縄|修学旅行|STモード|那覇|美ら海|ひめゆり|国際通り|研修道場|JAL909|JAL914|南西観光ホテル|ロイヤルビューホテル美ら海|ホテルマハイナ|もとぶ元気村|ニライカナイ|4日間|全日程|次の行程|次の予定|沖縄の行程|飛行機|航空|空港|帰り|復路|往路/.test(q);
   const relativeTripSchedule = current >= '2026-12-03' && current <= '2026-12-07'
     && /今日|本日|明日|あした|あす|次の行程|次の予定/.test(q);
   const scheduleTopic = /7組|8組|平和学習|平和の礎|那覇国際高校|ひめゆり|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル/.test(q);
@@ -1178,6 +1205,15 @@ export async function getOkinawaCsaiReply(question: string, now = new Date(), ba
     return buildWeatherAnswer(question, now, baseUrl);
   }
   if (/バッテリー|充電|モバイル/.test(q)) return buildBatteryAnswer();
+  if (/那覇空港.*到着.*後|到着.*後.*那覇空港|那覇空港に着いた後|那覇空港到着後/.test(q)) {
+    const day = ST_DAYS[0];
+    const afterArrival = day.items.filter(item => /那覇空港着|那覇空港発|ひめゆり|平和祈念|南西観光ホテル着/.test(item.title));
+    return {
+      text: ['🛬 12月4日｜那覇空港に到着した後', '', ...afterArrival.map(item => '【' + (item.time || '時刻未指定') + '】' + item.title + (item.details ? '\\n' + item.details : ''))].join('\\n'),
+      quickReplies: [{ label: '12月4日の夜', text: 'CSAI 12月4日の夜の予定' }, { label: '4日間の予定', text: 'CSAI 沖縄 4日間の予定' }],
+      flexPages: [{ dayNumber: 1, title: '那覇空港到着後の行程', subtitle: '12月4日（金）', sections: [{ title: '到着後', items: afterArrival.map(item => ({ time: item.time, title: item.title, details: item.details })) }] }],
+    };
+  }
   if (/飛行機|航空|空港|搭乗|jal909|jal914|保安検査|搭乗口|手荷物/.test(q)) {
     return buildFlightAnswer(question);
   }
