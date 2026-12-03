@@ -523,7 +523,7 @@ function buildTripScheduleAnswer(question: string, now: Date): OkinawaCsaiReply 
   }
 
   const q = normalize(question);
-  const asksSpecificTime = /何時|時刻|何階|いつ|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル.*(?:到着|着)|到着.*ホテル|那覇国際高校|平和の礎|ひめゆり/.test(q);
+  const asksSpecificTime = /何時|時刻|何階|いつ|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル.*(?:到着|着)|到着.*ホテル|那覇国際高校|平和の礎|ひめゆり|順番|違い|比較|なぜ|どうして/.test(q);
   if (asksSpecificTime) return buildScheduleDetailAnswer(day, question);
   return buildDayAnswer(day, question);
 }
