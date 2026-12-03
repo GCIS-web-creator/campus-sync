@@ -14,17 +14,18 @@ export const dynamic = 'force-dynamic';
 type FlexLine = { time?: string; title: string; detail?: string };
 
 
-async function verifyTemporaryTestAuthorization(request: Request): Promise<boolean> {
+function verifyTemporaryTestAuthorization(request: Request): boolean {
   let rawConfig = process.env.ST_MODE_TEST_BROADCAST_AUTH || '';
   try {
-    const workerEnv = (await getCloudflareContext({ async: true }) as unknown as {
-      env?: { ST_MODE_TEST_BROADCAST_AUTH?: string };
-    }).env;
-    if (typeof workerEnv?.ST_MODE_TEST_BROADCAST_AUTH === 'string') {
+    // Route handlers run inside the request's Worker context. Read secrets from
+    // the synchronous request context so we don't fall back to Wrangler's local
+    // platform proxy in the deployed Node.js runtime.
+    const workerEnv = getCloudflareContext().env as { ST_MODE_TEST_BROADCAST_AUTH?: string };
+    if (typeof workerEnv.ST_MODE_TEST_BROADCAST_AUTH === 'string') {
       rawConfig = workerEnv.ST_MODE_TEST_BROADCAST_AUTH;
     }
   } catch (error) {
-    console.warn('ST Mode one-time auth could not load Cloudflare runtime bindings:', error instanceof Error ? error.name : 'unknown');
+    console.warn('ST Mode one-time auth could not load the request Worker context:', error instanceof Error ? error.name : 'unknown');
   }
   if (!rawConfig) {
     console.warn('ST Mode one-time auth rejected: runtime binding unavailable');
@@ -389,7 +390,7 @@ function buildGroupBriefingMessages(): Record<string, unknown>[] {
 }
 
 export async function POST(request: Request) {
-  if (!verifyAdminSessionRequest(request) && !(await verifyTemporaryTestAuthorization(request))) {
+  if (!verifyAdminSessionRequest(request) && !verifyTemporaryTestAuthorization(request)) {
     return NextResponse.json({ success: false, message: 'Adminログインが必要です。' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
   }
 
