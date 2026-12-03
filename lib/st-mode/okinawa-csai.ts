@@ -498,12 +498,12 @@ function buildScheduleDetailAnswer(day: (typeof ST_DAYS)[number], question: stri
           .map(item => ({ time: item.time, title: group.group + '｜' + item.title, details: item.details })))
       : [];
     const merged = [...eveningItems, ...classEveningItems].sort((a, b) => {
-      const minute = (value: string) => { const m = value.match(/(\\d{1,2}):(\\d{2})/u); return m ? Number(m[1]) * 60 + Number(m[2]) : 9999; };
+      const minute = (value: string) => { const m = value.match(/(\d{1,2}):(\d{2})/u); return m ? Number(m[1]) * 60 + Number(m[2]) : 9999; };
       return minute(a.time || '') - minute(b.time || '');
     });
     if (merged.length) {
       return {
-        text: ['🌙 ' + shortDate(day.date) + '｜夜の予定（時刻順）', '', ...merged.flatMap(item => ['【' + (item.time || '時刻未指定') + '】' + item.title, ...(item.details ? [item.details] : [])])].join('\\n'),
+        text: ['🌙 ' + shortDate(day.date) + '｜夜の予定（時刻順）', '', ...merged.flatMap(item => ['【' + (item.time || '時刻未指定') + '】' + item.title, ...(item.details ? [item.details] : [])])].join('\n'),
         quickReplies: [{ label: '翌日の予定', text: 'CSAI ' + (day.day + 1) + '日目の予定' }, { label: '室長会', text: 'CSAI ' + shortDate(day.date) + 'の室長会は何時？' }],
         flexPages: [{ dayNumber: day.day, title: shortDate(day.date) + '｜夜の予定', subtitle: '時刻順', sections: [{ title: '夕方から消灯まで', items: merged.map(item => ({ time: item.time, title: item.title, details: item.details })) }] }],
       };
@@ -1211,7 +1211,7 @@ function buildBatteryAnswer(): OkinawaCsaiReply {
       '学校のしおりでは「モバイルバッテリーは手荷物のみ」と指定されています。預ける大きな荷物には入れず、学校の指示に従ってください。',
       'JALは2026年4月24日以降、機内持ち込み個数・容量・機内での充電に関するルールを変更しています。一般ルールでは1人2個まで・160Wh以下、機内での本体充電とバッテリーからの機器充電をしないこと、頭上の収納棚に入れないことなどが案内されています。学校の規則や当日の航空会社の案内がより厳しい場合は、そちらを優先してください。',
       'JAL公式：' + RESOURCES.jalBattery,
-    ].join('\\n'),
+    ].join('\n'),
     quickReplies: [{ label: '飛行機・空港全体', text: 'CSAI 沖縄 飛行機と空港' }, { label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
   };
 }
@@ -1254,7 +1254,7 @@ export async function getOkinawaCsaiReply(question: string, now = new Date(), ba
     const day = ST_DAYS[0];
     const afterArrival = day.items.filter(item => /那覇空港着|那覇空港発|ひめゆり|平和祈念|南西観光ホテル着/.test(item.title));
     return {
-      text: ['🛬 12月4日｜那覇空港に到着した後', '', ...afterArrival.map(item => '【' + (item.time || '時刻未指定') + '】' + item.title + (item.details ? '\\n' + item.details : ''))].join('\\n'),
+      text: ['🛬 12月4日｜那覇空港に到着した後', '', ...afterArrival.map(item => '【' + (item.time || '時刻未指定') + '】' + item.title + (item.details ? '\\n' + item.details : ''))].join('\n'),
       quickReplies: [{ label: '12月4日の夜', text: 'CSAI 12月4日の夜の予定' }, { label: '4日間の予定', text: 'CSAI 沖縄 4日間の予定' }],
       flexPages: [{ dayNumber: 1, title: '那覇空港到着後の行程', subtitle: '12月4日（金）', sections: [{ title: '到着後', items: afterArrival.map(item => ({ time: item.time, title: item.title, details: item.details })) }] }],
     };
