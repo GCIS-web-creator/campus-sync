@@ -93,52 +93,72 @@ function shortDate(dateKey: string): string {
 
 function createDayFlexPages(day: (typeof ST_DAYS)[number]): OkinawaCsaiFlexPage[] {
   const accentColors = ['#0F766E', '#2563EB', '#B45309', '#7C3AED'];
-  const pages: OkinawaCsaiFlexPage[] = [{
+  const accent = accentColors[day.day - 1] || '#0F766E';
+  const commonItems = day.day === 2
+    ? day.items.filter(item => !/^(?:1〜3号車|4号車|5〜8号車)：/.test(item.title))
+    : day.items;
+  const chunks: Array<typeof commonItems> = [];
+  if (day.day === 1 || day.day === 3 || day.day === 4) {
+    for (let index = 0; index < commonItems.length; index += 5) {
+      chunks.push(commonItems.slice(index, index + 5));
+    }
+  } else {
+    chunks.push(commonItems);
+  }
+
+  const pages: OkinawaCsaiFlexPage[] = chunks.map((items, index) => ({
     dayNumber: day.day,
-    title: day.day + '日目｜' + day.title,
+    title: day.day + '日目｜' + day.title + (chunks.length > 1 ? '（' + (index + 1) + '/' + chunks.length + '）' : ''),
     subtitle: shortDate(day.date) + '　' + day.subtitle,
     meta: day.hotel === '帰京日' ? '宿泊なし｜東京へ帰着' : '宿泊：' + day.hotel,
-    accentColor: accentColors[day.day - 1] || '#0F766E',
+    accentColor: accent,
     sections: [{
-      title: '当日のタイムライン',
-      items: day.items.map(item => ({ time: item.time || '時間未指定', title: item.title, details: item.details })),
+      title: day.day === 2 ? '共通行程' : 'タイムライン',
+      items: items.map(item => ({ time: item.time || '時間未指定', title: item.title, details: item.details })),
     }],
-  }];
+  }));
 
   if (day.day === 1) {
-    pages.push({
-      dayNumber: 1,
-      title: '1日目｜7組・8組のクラス別行程',
-      subtitle: '12月4日（金）｜平和学習の順番・ホテル到着・夕食',
-      meta: '7組＝A班／8組＝B班',
-      accentColor: accentColors[0],
-      sections: ST_DAY_ONE_GROUP_SCHEDULES.map(group => ({
-        title: group.group + '｜' + group.groupLabel,
-        items: group.items.map(item => ({ time: item.time, title: item.title, details: item.details })),
-      })),
-    });
+    for (const group of ST_DAY_ONE_GROUP_SCHEDULES) {
+      pages.push({
+        dayNumber: 1,
+        title: '1日目｜' + group.group + 'の行程',
+        subtitle: '12月4日（金）｜' + group.groupLabel,
+        meta: '平和学習・ホテル到着・夕食',
+        accentColor: accent,
+        sections: [{
+          title: group.group + '｜クラス別タイムライン',
+          items: group.items.map(item => ({ time: item.time, title: item.title, details: item.details })),
+        }],
+      });
+    }
   }
 
   if (day.day === 2) {
-    pages.push({
-      dayNumber: 2,
-      title: '2日目｜号車別の体験コース',
-      subtitle: '12月5日（土）｜自分の号車のコースを確認',
-      meta: '号車の割当は学校のしおり・名簿を確認',
-      accentColor: accentColors[1],
-      sections: ST_DAY_TWO_COURSES.map(course => ({
-        title: course.vehicles + '｜' + course.title,
-        items: [
-          ...course.items.map(item => ({ title: item })),
-          ...course.notes.map(note => ({ title: '事前準備・注意', details: note })),
+    for (const course of ST_DAY_TWO_COURSES) {
+      const scheduledItems = day.items.filter(item => item.title.startsWith(course.vehicles + '：'));
+      pages.push({
+        dayNumber: 2,
+        title: '2日目｜' + course.vehicles + 'の体験',
+        subtitle: '12月5日（土）｜' + course.title,
+        meta: '該当する号車の生徒向け',
+        accentColor: accent,
+        sections: [
+          {
+            title: '号車別タイムライン',
+            items: scheduledItems.map(item => ({ time: item.time, title: item.title, details: item.details })),
+          },
+          {
+            title: '体験時の注意',
+            items: course.notes.map(note => ({ title: '準備・注意', details: note })),
+          },
         ],
-      })),
-    });
+      });
+    }
   }
 
   return pages;
 }
-
 function getExplicitDate(question: string): string | null {
   const normalized = question.normalize('NFKC').replaceAll('/', '-').replaceAll('.', '-');
   const match = normalized.match(/(?:2026年|2026-)?(?:12月|12-)(0?[4-7])日?/);
@@ -302,30 +322,22 @@ function buildDayOneClassAnswer(question: string): OkinawaCsaiReply {
       { label: '夕食の時間', text: 'CSAI 沖縄 12月4日の夕食時刻' },
       { label: '夜の予定', text: 'CSAI 沖縄 12月4日の室長会と消灯時刻' },
     ],
-    flexPages: [{
+    flexPages: groups.map(group => ({
       dayNumber: 1,
-      title: '12月4日｜クラス別行程',
-      subtitle: '7組＝A班／8組＝B班',
+      title: '12月4日｜' + group.group + 'の行程',
+      subtitle: group.groupLabel,
       meta: '平和学習・ホテル到着・夕食',
       accentColor: '#0F766E',
-      sections: [
-        ...groups.map(group => ({
-          title: group.group + '｜' + group.groupLabel,
-          items: group.items
-            .filter(item => wantsPeaceOrder ? /ひめゆり|平和祈念公園|平和の礎|那覇国際高校/.test(item.title)
-              : wantsHotelArrival ? /ホテル着/.test(item.title)
-              : wantsDinner ? /夕食/.test(item.title)
-              : true)
-            .map(item => ({ time: item.time, title: item.title, details: item.details })),
-        })),
-        ...(!wantsPeaceOrder && !wantsHotelArrival && !wantsDinner ? [{
-          title: '全クラス共通｜夜の予定',
-          items: ST_DAYS[0].items
-            .filter(item => /室長会|部屋会議|点呼|消灯|就寝/.test(item.title))
-            .map(item => ({ time: item.time, title: item.title, details: item.details })),
-        }] : []),
-      ],
-    }],
+      sections: [{
+        title: group.group + '｜クラス別タイムライン',
+        items: group.items
+          .filter(item => wantsPeaceOrder ? /ひめゆり|平和祈念公園|平和の礎|那覇国際高校/.test(item.title)
+            : wantsHotelArrival ? /ホテル着/.test(item.title)
+            : wantsDinner ? /夕食/.test(item.title)
+            : true)
+          .map(item => ({ time: item.time, title: item.title, details: item.details })),
+      }],
+    })),
   };
 }
 
