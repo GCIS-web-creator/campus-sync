@@ -116,3 +116,42 @@ test('packing, flight, hotel, meal, and emergency guidance preserve critical sch
   assert.match(stConfig, /csaiIncluded: true/);
 });
 
+
+
+test('four-day itinerary requests are not mistaken for Okinawa mode startup', () => {
+  const dispatchStart = guide.indexOf('export async function getOkinawaCsaiReply');
+  const dispatch = guide.slice(dispatchStart);
+  const fourDay = dispatch.indexOf('if (/4日間|全日程|全行程|全体行程|4日分/.test(q)) return buildFourDayOverview();');
+  const menu = dispatch.indexOf('return buildMenu();');
+  assert.ok(fourDay >= 0, 'missing four-day itinerary intent');
+  assert.ok(menu > fourDay, 'four-day intent must take precedence over the mode menu');
+  assert.doesNotMatch(dispatch, /全部教えて.*buildMenu|buildMenu.*全部教えて/);
+  assert.match(dispatch, /buildNextActionAnswer\(now\)/);
+  assert.match(guide, /flexPages: ST_DAYS\.flatMap\(day => createDayFlexPages\(day\)\)/);
+  assert.match(guide, /function createDayFlexPages/);
+});
+
+test('today and tomorrow are resolved from the Tokyo calendar date and explicit dates route to Okinawa schedules', () => {
+  assert.match(guide, /function tokyoDateKey/);
+  assert.match(guide, /addDays\(current, 1\)/);
+  assert.match(guide, /relativeTripSchedule/);
+  assert.match(guide, /12\[-\/\]\[4-7\]/);
+  assert.match(guide, /flexPages: createDayFlexPages\(day\)/);
+});
+
+test('next itinerary shows only the nearest future todo from the current JST time', () => {
+  assert.match(guide, /function getTokyoClockMinutes/);
+  assert.match(guide, /function buildNextActionAnswer/);
+  assert.match(guide, /total <= currentMinutes/);
+  assert.match(guide, /const next = candidates\[0\]/);
+  assert.match(guide, /最も近い次の予定を1件だけ表示/);
+  assert.match(guide, /sections: \[\{ title: 'NEXT TODO', items: \[\{ time: next\.time, title: next\.title/);
+});
+
+test('Okinawa schedule Flex replies use colorful structured timeline bubbles and a multi-day carousel', () => {
+  assert.match(webhook, /function buildOkinawaFlexBubble/);
+  assert.match(webhook, /type: 'carousel'/);
+  assert.match(webhook, /backgroundColor: accent/);
+  assert.match(webhook, /NEXT TODO|item\.time/);
+  assert.match(webhook, /flexPages\?: OkinawaFlexPage\[\]/);
+});
