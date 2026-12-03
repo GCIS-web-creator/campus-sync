@@ -11,6 +11,7 @@ import { buildLineGoogleSearchFlexMessage, type LineGoogleSearchResult } from '@
 import { findLineSchoolMaterialMatches, parseLineSchoolMaterialSearchRequest, type LineSchoolMaterialSearchResult } from '@/lib/line-school-material-search';
 import { getLineHumorAnswer } from '@/lib/line-humor';
 import { getOkinawaCsaiReply } from '@/lib/st-mode/okinawa-csai';
+import { buildOkinawaCsaiFlexMessages, type OkinawaFlexReply } from '@/lib/st-mode/okinawa-flex';
 import { isLineMarketQuestion, getLineMarketSnapshots } from '@/lib/line-market-data';
 import { buildLineMarketFlexMessage } from '@/lib/line-market-flex';
 import { getCampusSyncBaseUrl } from '@/lib/site-url';
@@ -1029,216 +1030,16 @@ async function replyPlain(
   }
 }
 
-function splitOkinawaFlexText(value: string, maxLength = 1400): string[] {
-  const chunks: string[] = [];
-  let current = '';
-  for (const line of value.split('\n')) {
-    const candidate = current ? current + '\n' + line : line;
-    if (Array.from(candidate).length <= maxLength) {
-      current = candidate;
-      continue;
-    }
-    if (current) chunks.push(current);
-    current = '';
-    let remaining = Array.from(line);
-    while (remaining.length > maxLength) {
-      chunks.push(remaining.slice(0, maxLength).join(''));
-      remaining = remaining.slice(maxLength);
-    }
-    current = remaining.join('');
-  }
-  if (current) chunks.push(current);
-  return chunks.slice(0, 6);
-}
-
-type OkinawaFlexPage = {
-  dayNumber?: number;
-  title: string;
-  subtitle?: string;
-  meta?: string;
-  accentColor?: string;
-  sections: Array<{
-    title: string;
-    items: Array<{ time?: string; title: string; details?: string }>;
-  }>;
-};
-
-function buildOkinawaFlexBubble(
-  question: string,
-  page: OkinawaFlexPage,
-  pageIndex: number,
-  pageCount: number,
-) {
-  const accent = page.accentColor || '#0F766E';
-  const bodyContents: Record<string, unknown>[] = [];
-
-  if (pageIndex === 0 && question.trim()) {
-    bodyContents.push({
-      type: 'box', layout: 'vertical', backgroundColor: '#E8F5F3',
-      cornerRadius: '12px', paddingAll: '10px', spacing: 'xs',
-      contents: [
-        { type: 'text', text: '質問', size: 'xxs', weight: 'bold', color: '#0F766E' },
-        { type: 'text', text: question.trim().slice(0, 140), size: 'sm', color: '#0F172A', wrap: true },
-      ],
-    });
-  }
-
-  if (page.meta) {
-    bodyContents.push({
-      type: 'box', layout: 'vertical', backgroundColor: '#F1F5F9',
-      cornerRadius: '10px', paddingAll: '10px',
-      contents: [{ type: 'text', text: page.meta, size: 'xs', weight: 'bold', color: '#475569', wrap: true }],
-    });
-  }
-
-  for (const section of page.sections) {
-    bodyContents.push({
-      type: 'box', layout: 'vertical', backgroundColor: '#EAF4F2',
-      cornerRadius: '9px', paddingAll: '9px',
-      contents: [{ type: 'text', text: section.title, size: 'sm', weight: 'bold', color: '#0F766E', wrap: true }],
-    });
-    for (const item of section.items) {
-      const descriptionRuns: Record<string, unknown>[] = [
-        { type: 'span', text: item.title, weight: 'bold', color: '#1E293B' },
-      ];
-      if (item.details) {
-        descriptionRuns.push({
-          type: 'span', text: '\n' + item.details, size: 'xs', color: '#64748B',
-        });
-      }
-      bodyContents.push({
-        type: 'box', layout: 'horizontal', spacing: 'sm',
-        alignItems: 'flex-start', margin: 'md',
-        contents: [
-          {
-            type: 'box', layout: 'vertical', width: '86px',
-            backgroundColor: '#DDF3EE', cornerRadius: '8px',
-            paddingAll: '7px', justifyContent: 'center',
-            contents: [{
-              type: 'text', text: item.time || '予定', size: 'xxs',
-              weight: 'bold', color: '#0F766E', align: 'center', wrap: true,
-            }],
-          },
-          {
-            type: 'text', size: 'sm', wrap: true, flex: 1,
-            contents: descriptionRuns,
-          },
-        ],
-      });
-    }
-  }
-
-  return {
-    type: 'bubble',
-    size: 'mega',
-    header: {
-      type: 'box', layout: 'vertical', backgroundColor: accent,
-      paddingAll: '17px', spacing: 'sm',
-      contents: [
-        { type: 'text', text: 'CAMPUSSYNC  /  OKINAWA ST', size: 'xxs', color: '#D1FAE5', weight: 'bold' },
-        { type: 'text', text: page.title, size: 'xl', color: '#FFFFFF', weight: 'bold', wrap: true },
-        ...(page.subtitle ? [{ type: 'text', text: page.subtitle, size: 'xs', color: '#E0F2FE', wrap: true }] : []),
-        { type: 'text', text: 'PAGE ' + String(pageIndex + 1).padStart(2, '0') + ' / ' + String(pageCount).padStart(2, '0'), size: 'xxs', color: '#CCFBF1', align: 'end' },
-      ],
-    },
-    body: {
-      type: 'box', layout: 'vertical', paddingAll: '14px', spacing: 'md',
-      contents: bodyContents.length ? bodyContents : [{ type: 'text', text: '予定の詳細は学校のしおりを確認してください。', size: 'sm', wrap: true }],
-    },
-    footer: {
-      type: 'box', layout: 'vertical', paddingAll: '10px',
-      backgroundColor: '#F1F5F9', spacing: 'xs',
-      contents: [
-        { type: 'text', text: '学校のしおり・先生の最新案内を最優先してください。', size: 'xxs', color: '#64748B', wrap: true },
-      ],
-    },
-  };
-}
-
-function buildOkinawaTextBubble(question: string, text: string) {
-  const chunks = splitOkinawaFlexText(text).slice(0, 6);
-  const contents: Record<string, unknown>[] = [];
-  for (const [chunkIndex, chunk] of chunks.entries()) {
-    const lines = chunk.split('\n').filter(line => line.trim());
-    const lineContents = lines.map(line => {
-      const heading = /^(?:🗓️|🌺|✈️|🏨|🌤️|🎒|🆘|🔎|🔋|🍽️|【|■|公式情報)/u.test(line.trim());
-      const bullet = /^(?:・|•|□|\d+[.．])/u.test(line.trim());
-      return {
-        type: 'text',
-        text: line,
-        size: heading ? 'sm' : 'xs',
-        weight: heading ? 'bold' : 'regular',
-        color: heading ? '#0F766E' : bullet ? '#334155' : '#475569',
-        wrap: true,
-        ...(heading ? { margin: 'sm' } : {}),
-      };
-    });
-    contents.push({
-      type: 'box', layout: 'vertical',
-      backgroundColor: chunkIndex % 2 === 0 ? '#F8FAFC' : '#FFFFFF',
-      cornerRadius: '10px', paddingAll: '12px', spacing: 'xs',
-      contents: lineContents,
-    });
-  }
-  return {
-    type: 'flex',
-    altText: ('🌺 CSAI 沖縄｜' + (question ? question + '｜' : '') + text).slice(0, 400),
-    contents: {
-      type: 'bubble', size: 'mega',
-      header: {
-        type: 'box', layout: 'vertical', backgroundColor: '#123C43',
-        paddingAll: '18px', spacing: 'xs',
-        contents: [
-          { type: 'text', text: 'CAMPUSSYNC  /  OKINAWA ST', size: 'xs', color: '#99F6E4', weight: 'bold' },
-          { type: 'text', text: '🌺 沖縄修学旅行ガイド', size: 'xl', color: '#FFFFFF', weight: 'bold', wrap: true },
-        ],
-      },
-      body: { type: 'box', layout: 'vertical', paddingAll: '14px', spacing: 'md', contents },
-      footer: {
-        type: 'box', layout: 'vertical', paddingAll: '10px', backgroundColor: '#F1F5F9',
-        contents: [{ type: 'text', text: '学校のしおり・先生の最新案内を最優先してください。', size: 'xxs', color: '#64748B', wrap: true }],
-      },
-    },
-  };
-}
-
-function buildOkinawaCsaiFlexMessage(
-  question: string,
-  reply: { text: string; quickReplies: Array<{ label: string; text: string }>; flexPages?: OkinawaFlexPage[] },
-) {
-  const pages = reply.flexPages?.slice(0, 12) || [];
-  const message = pages.length
-    ? {
-        type: 'flex',
-        altText: ('🌺 沖縄修学旅行｜' + pages.map(page => page.title).join('・')).slice(0, 400),
-        contents: {
-          type: 'carousel',
-          contents: pages.map((page, index) => buildOkinawaFlexBubble(question, page, index, pages.length)),
-        },
-      }
-    : buildOkinawaTextBubble(question, reply.text);
-
-  return {
-    ...message,
-    quickReply: {
-      items: reply.quickReplies.slice(0, 13).map(option => ({
-        type: 'action',
-        action: { type: 'message', label: option.label.slice(0, 20), text: option.text.slice(0, 300) },
-      })),
-    },
-  };
-}
 
 async function replyOkinawaFlex(
   replyToken: string,
   question: string,
-  reply: { text: string; quickReplies: Array<{ label: string; text: string }>; flexPages?: OkinawaFlexPage[] },
+  reply: OkinawaFlexReply,
   accessToken: string,
   destinationType: 'user' | 'group' | 'room',
   destinationId: string | null,
 ): Promise<void> {
-  const message = buildOkinawaCsaiFlexMessage(question, reply);
-  const messages = applyCampusSyncFlexFooters([message]);
+  const messages = buildOkinawaCsaiFlexMessages(question, reply);
   try {
     const response = await fetch('https://api.line.me/v2/bot/message/reply', {
       method: 'POST',
@@ -2033,6 +1834,8 @@ async function handleLineMiniTestRegistration(
   if (event.source?.type !== 'user' || !event.source.userId) return false;
   const normalized = messageText.normalize('NFKC').replace(/[\s　]/g, '').toLowerCase();
   const isStartCommand = normalized.includes('csai') && /(小テスト.{0,4}(追加|登録)|(追加|登録).*小テスト)/.test(normalized);
+  const isAnotherCsaiCommand = /^CSAI(?=$|[\s:：、,]|[^\x00-\x7F])/iu.test(messageText.normalize('NFKC').trim());
+  if (isAnotherCsaiCommand && !isStartCommand) return false;
   const isCancelCommand = /^(中止|キャンセル|やめる)$/.test(normalized);
   const admin = getLineAssignmentAdmin();
   if (!admin) {
