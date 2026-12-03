@@ -17,10 +17,10 @@ export const WARP_DISTANCE_LIGHT_YEARS = WARP_LIGHT_SPEED_MULTIPLE * 15 / SECOND
 
 export const WARP_PHASES = [
   { from: 0, label: '空間歪曲リング展開' },
-  { from: 3.1, label: '入口と出口を接続' },
-  { from: 5.1, label: '8次元空間を航行中' },
-  { from: 8.9, label: '出口の空間が裂ける' },
-  { from: 10, label: '通常空間へ突入' },
+  { from: 2.3, label: '入口と出口を接続' },
+  { from: 7, label: '8次元空間を航行中' },
+  { from: 8.4, label: '出口の空間が裂ける' },
+  { from: 10.4, label: '通常空間へ突入' },
   { from: 11.7, label: '目的地を捕捉' },
 ] as const;
 

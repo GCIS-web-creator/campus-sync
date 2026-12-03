@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makeGothicGate } from './gothic-gate';
 import { makeFacadeMaterial, type CityUniforms } from '@/components/planet-world/city-shaders';
 import { loadEarthlikeTexture } from '@/components/planet-world/earthlike-surface';
 import { makeGlowFactory } from '@/components/planet-world/ship-self-lighting';
@@ -561,66 +562,14 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
   const darkness = keep(new THREE.MeshBasicMaterial({ color: '#010306', side: THREE.DoubleSide }));
   put(keep(new THREE.PlaneGeometry(1.4, 1.1).translate(0, 0.55, 0)), darkness, CANAL.alongKm, mouthNorth - PIT.lengthKm - 0.85, -PIT.depthKm, [1, 1, 1]);
 
-  // The gate: two spired towers, a pointed arch and an iron grille with gold tracery.
-  const gateShape = new THREE.Shape();
-  const wide = PIT.halfWidthKm + 0.7;
-  gateShape.moveTo(-wide, 0);
-  gateShape.lineTo(wide, 0);
-  gateShape.lineTo(wide, 1.7);
-  gateShape.lineTo(0.55, 1.85);
-  gateShape.lineTo(0, 2.3);
-  gateShape.lineTo(-0.55, 1.85);
-  gateShape.lineTo(-wide, 1.7);
-  gateShape.closePath();
-  const opening = new THREE.Path();
-  opening.moveTo(-PIT.halfWidthKm, 0);
-  opening.lineTo(-PIT.halfWidthKm, 0.95);
-  opening.bezierCurveTo(-PIT.halfWidthKm, 1.3, -0.3, 1.55, 0, 1.78);
-  opening.bezierCurveTo(0.3, 1.55, PIT.halfWidthKm, 1.3, PIT.halfWidthKm, 0.95);
-  opening.lineTo(PIT.halfWidthKm, 0);
-  opening.closePath();
-  gateShape.holes.push(opening);
-  put(keep(new THREE.ExtrudeGeometry(gateShape, { depth: 0.42, bevelEnabled: false, curveSegments: 24 })), stone, CANAL.alongKm, mouthNorth - 0.21, 0, [1, 1, 1]);
-  const spire = keep(new THREE.ConeGeometry(0.3, 1.1, 4));
-  const finial = keep(new THREE.ConeGeometry(0.05, 0.3, 4));
-  for (const side of [-1, 1]) {
-    const x = CANAL.alongKm + side * (PIT.halfWidthKm + 0.5);
-    put(box, stone, x, mouthNorth, 1.2, [0.62, 0.62, 2.4]);
-    put(box, gold, x, mouthNorth, 2.42, [0.7, 0.7, 0.06]);
-    const tip = put(spire, stoneDark, x, mouthNorth, 3.0, [1, 1, 1]);
-    tip.rotation.y = Math.PI / 4;
-    put(finial, gold, x, mouthNorth, 3.7, [1, 1, 1]);
-    // Tall lit windows with a gold frame on the face of each tower.
-    for (const level of [0.7, 1.55]) {
-      put(box, gold, x, mouthNorth + 0.32, level, [0.2, 0.012, 0.66]);
-      put(box, amberLamp, x, mouthNorth + 0.322, level, [0.14, 0.012, 0.58]);
-    }
-    put(box, stone, x, mouthNorth, 0.05, [0.74, 0.74, 0.1]);
-  }
-  // Gold crest above the arch, lit.
-  const crest = put(keep(new THREE.TorusGeometry(0.16, 0.018, 8, 32)), gold, CANAL.alongKm, mouthNorth + 0.215, 2.05, [1, 1, 1]);
-  crest.rotation.x = 0;
-  put(box, gold, CANAL.alongKm, mouthNorth + 0.215, 2.05, [0.012, 0.012, 0.3]);
-  put(box, gold, CANAL.alongKm, mouthNorth + 0.215, 2.05, [0.3, 0.012, 0.012]);
-  // Iron grille across the top of the opening, clear of the ship below it.
-  for (let index = -10; index <= 10; index += 1) {
-    const x = index * 0.07;
-    const top = 0.95 + 0.82 * Math.pow(Math.max(0, 1 - Math.abs(x) / PIT.halfWidthKm), 0.55);
-    const base = 1.0;
-    if (top <= base) continue;
-    put(box, iron, CANAL.alongKm + x, mouthNorth, (top + base) / 2, [0.014, 0.014, top - base]);
-  }
-  put(box, iron, CANAL.alongKm, mouthNorth, 1.0, [PIT.halfWidthKm * 2, 0.02, 0.025]);
-  for (const ring of [[-0.34, 1.3], [0.34, 1.3], [0, 1.45]] as const) {
-    const wheel = put(keep(new THREE.TorusGeometry(0.12, 0.012, 8, 28)), gold, CANAL.alongKm + ring[0], mouthNorth + 0.01, ring[1], [1, 1, 1]);
-    wheel.rotation.x = 0;
-  }
-  // Open leaves folded back against the pit, and lamps along the approach.
-  for (const side of [-1, 1]) {
-    for (let index = 0; index < 5; index += 1) {
-      put(box, iron, CANAL.alongKm + side * (PIT.halfWidthKm - 0.04 - index * 0.05), mouthNorth + 0.24, 0.5, [0.012, 0.012, 0.95]);
-    }
-  }
+  // The gate: cut-stone facade, wrought-iron leaves that swing open as a ship nears, lit windows.
+  const gothic = makeGothicGate({ openingKm: PIT.halfWidthKm * 2, resources });
+  gothic.group.rotation.y = Math.PI;
+  gothic.group.position.set(CANAL.alongKm, 0, -mouthNorth);
+  group.add(gothic.group);
+  const gateLight = new THREE.PointLight('#ffb255', 0, 0, 2);
+  void gateLight;
+  // Lamps along the approach.
   const chevrons: THREE.Mesh[] = [];
   const post = keep(new THREE.CylinderGeometry(0.012, 0.018, 0.62, 8));
   const lantern = keep(new THREE.SphereGeometry(0.045, 12, 10));
@@ -695,7 +644,7 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
     });
     return { east, side, lamps };
   });
-  return { group, glidePaths, chevrons, pulse };
+  return { group, glidePaths, chevrons, pulse, gate: { ...gothic, north: mouthNorth, east: CANAL.alongKm } };
 }
 
 /**
@@ -921,6 +870,8 @@ export function makeSurfaceWorld(options: {
   scene.add(beacon);
   const beaconAt = new THREE.Vector3(2.2, 0.86, 4.6).applyQuaternion(portFrame.rotation).add(portFrame.origin);
 
+  let gateOpen = 0;
+  let gateClock = 0;
   const camera = new THREE.Vector3();
   const offset = new THREE.Vector3();
   const update = ({ camera: at, day, seconds, ship }: SurfaceFrame) => {
@@ -952,6 +903,16 @@ export function makeSurfaceWorld(options: {
       const lit = ((Math.floor(index / 2) + Math.floor(seconds * 7)) % 14) < 3;
       mesh.visible = lit;
     });
+    {
+      offset.copy(camera).sub(portFrame.origin).applyQuaternion(portFrame.rotation.clone().invert());
+      const gateAway = Math.hypot(offset.x - port.gate.east, -offset.z - port.gate.north);
+      const want = 1 - THREE.MathUtils.smoothstep(gateAway, 3, 8);
+      const dt = Math.min(0.1, Math.max(0, seconds - gateClock));
+      gateClock = seconds;
+      gateOpen += Math.sign(want - gateOpen) * Math.min(Math.abs(want - gateOpen), dt * 0.45);
+      port.gate.setOpen(gateOpen);
+      port.gate.tick(seconds);
+    }
     port.pulse.color.set('#ffb85a').multiplyScalar(seconds % 1.6 < 0.9 ? 1.9 : 1.3);
     for (const path of port.glidePaths) {
       offset.copy(camera).sub(portFrame.origin).applyQuaternion(portFrame.rotation.clone().invert());
@@ -964,5 +925,5 @@ export function makeSurfaceWorld(options: {
     }
   };
 
-  return { scene, update };
+  return { scene, update, portFrame };
 }
