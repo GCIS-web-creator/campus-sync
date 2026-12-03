@@ -17,6 +17,7 @@ import { createSatelliteModels } from '@/components/satellites/models';
 import { formatSatelliteLength, formatSatelliteRatio, getArtificialSatelliteLengthMeters, getArtificialSatelliteOrbitRadius, getArtificialSatelliteOrbitSpeed, getUnlockedArtificialSatelliteCount } from '@/lib/planet-satellite-catalog';
 import ShipSelector from '@/components/planet-world/ShipSelector';
 import StageGroundView from '@/components/planet-world/StageGroundView';
+import WarpSequence from '@/components/planet-world/WarpSequence';
 import StarSystemVoyage from '@/components/planet-world/StarSystemVoyage';
 import FreeFlightSimulator from '@/components/planet-world/FreeFlightSimulator';
 import { makeAtmosphereShell, makeDeepSky, makeStarCorona, makeStarSurfaceMaterial } from '@/components/planet-world/space-effects';
@@ -187,7 +188,7 @@ function addOrbitAndMoon(scene: THREE.Scene, index: number, seed: number, moonCo
   return { plane, moon, speed: 0.16 / (1 + index * 0.58) * (index % 2 === 0 ? 1 : -1), orbitRadius, moonRadius };
 }
 
-type ViewMode = 'orbit' | 'ground' | 'voyage' | 'free-flight' | 'satellites';
+type ViewMode = 'orbit' | 'ground' | 'voyage' | 'free-flight' | 'satellites' | 'returning';
 
 export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpBalance, onStartStarTravel, visiting = false, visitKey = '', arrival }: Props) {
   // Read once on the first render of the orbit view: the planet rushes in after a warp.
@@ -684,7 +685,8 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
       </div>
       <div ref={mountRef} className="absolute inset-0" aria-label="太陽光源・自然衛星・人工衛星を含む3D惑星表示" />
       {viewMode==='ground' && <StageGroundView planetId={spec.id} planetName={spec.name} atmosphereColor={spec.atmosphereColor} stage={stage} onBack={()=>setViewMode('orbit')}/>}
-      {viewMode==='voyage' && onStartStarTravel && <StarSystemVoyage system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} mpBalance={mpBalance} onPurchase={onStartStarTravel} onExit={()=>setViewMode('orbit')}/>}
+      {viewMode==='voyage' && onStartStarTravel && <StarSystemVoyage system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} mpBalance={mpBalance} onPurchase={onStartStarTravel} onExit={()=>setViewMode('returning')}/>}
+      {viewMode==='returning' && <div className="absolute inset-0 z-30"><WarpSequence originAssetId={spec.id} originKind="star" destination={{ planetId: spec.id, planetName: spec.name, ownerName: 'あなた', stage, planetAssetId: spec.id }} onComplete={()=>setViewMode('orbit')} /></div>}
       {viewMode==='free-flight' && <FreeFlightSimulator system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} onExit={()=>setViewMode('orbit')} />}
       {viewMode==='satellites' && <SatelliteViewer stage={stage} planetName={spec.name} initialIndex={satelliteIndex} onBack={()=>setViewMode('orbit')} />}
       {viewMode==='orbit' && info && <PlanetInfoCard info={info} planet={spec} stage={stage} map={civilizationMap} onSelect={openInfo} onClose={()=>openInfo(null)} />}

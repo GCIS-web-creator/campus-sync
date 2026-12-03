@@ -14,6 +14,8 @@ import { getWarpPhaseLabel, WARP_DISTANCE_LIGHT_YEARS, WARP_FILM_SECONDS, type V
 
 type Props = {
   originAssetId: string;
+  /** 'star' leaves a distant sun behind instead of a planet (the trip home from another star). */
+  originKind?: 'planet' | 'star';
   destination: VisitDestination;
   onComplete: () => void;
 };
@@ -21,6 +23,8 @@ type Props = {
 const SHIP_LENGTH = 4;
 /** The film cuts between normal space and hyperspace under these flashes. */
 const ENTER = 5.1;
+/** The vessel creeps up to the gates, then is gone in a heartbeat. */
+const LAUNCH = 3.45;
 const CRACK = 8.9;
 const EXIT = 10;
 /** Where the vessel bursts back into normal space. */
@@ -38,7 +42,7 @@ const swell = (time: number, peak: number, rise: number, fall: number) => (
   time < peak ? smooth(peak - rise, peak, time) : 1 - smooth(peak, peak + fall, time)
 );
 
-export default function WarpSequence({ originAssetId, destination, onComplete }: Props) {
+export default function WarpSequence({ originAssetId, originKind = 'planet', destination, onComplete }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const flashRef = useRef<HTMLDivElement>(null);
   const phaseRef = useRef<HTMLParagraphElement>(null);
@@ -89,7 +93,12 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
     const originPlanet = new THREE.Mesh(originGeometry, originMaterial);
     originPlanet.position.set(-27, -35, -22);
     originMaterial.visible = false;
-    new THREE.TextureLoader().load(getPlanetSurfaceTextureUrl(originAssetId), (texture) => {
+    if (originKind === 'star') {
+      originMaterial.color.set('#ffb15a');
+      originMaterial.emissive.set('#ff8a2a');
+      originMaterial.emissiveIntensity = 1.4;
+      originMaterial.visible = true;
+    } else new THREE.TextureLoader().load(getPlanetSurfaceTextureUrl(originAssetId), (texture) => {
       if (finished) { texture.dispose(); return; }
       texture.colorSpace = THREE.SRGBColorSpace;
       originMaterial.map = texture;
@@ -133,6 +142,19 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
       effect.mesh.position.x = x;
       scene.add(effect.mesh);
     });
+    const gateHalos = rings.map(({ x }, index) => {
+      const halo = glow(index ? '#ff8a3a' : '#ff2a44', 7.5, 0);
+      halo.position.set(x, 0, -0.2);
+      scene.add(halo);
+      return halo;
+    });
+    // The streak the ship leaves as it is flung through the gates.
+    const streakBody = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ff3a52', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    const streakCore = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#fff4ee', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    streakBody.frustumCulled = false;
+    streakCore.frustumCulled = false;
+    scene.add(streakBody, streakCore);
+    resources.push(streakBody.geometry, streakBody.material as THREE.Material, streakCore.geometry, streakCore.material as THREE.Material);
     const corridor = makeFoldCorridor(14, 1.1, 3.4, resources);
     corridor.mesh.position.x = 1.2;
     const exitLight = makeExitLight(15, resources);
@@ -241,11 +263,11 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
 
       // Camera
       if (time < ENTER) {
-        const toCorridor = smooth(2.6, 3.8, time);
-        const toChase = smooth(4.1, ENTER, time);
-        position.lerpVectors(shots.side.from, shots.corridor.from, toCorridor).lerp(shots.chase.from, toChase);
-        target.lerpVectors(shots.side.look, shots.corridor.look, toCorridor).lerp(shots.chase.look, toChase);
-        position.x += (1 - smooth(0, 2.6, time)) * -2.4;
+        // A locked side shot: only a slow push-in, so the ship's dash is what moves.
+        position.copy(shots.side.from);
+        target.copy(shots.side.look);
+        position.x += (1 - smooth(0, 3.4, time)) * -1.6;
+        position.z -= smooth(0, 3.4, time) * 1.4;
       } else if (emerged) {
         const swing = smooth(1.15, 2.7, since);
         position.lerpVectors(shots.breakout.from, shots.approach.from, swing);
@@ -261,44 +283,72 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
         position.z += Math.cos(drift * 0.55) * 0.9;
         target.copy(shots.hyper.look);
       }
-      const departShake = time < ENTER ? smooth(3.6, 4.8, time) * 0.07 : inHyper ? 0.022 + cracking * 0.13 : 0;
+      const departShake = time < ENTER ? swell(time, LAUNCH + 0.12, 0.05, 0.5) * 0.16 : inHyper ? 0.022 + cracking * 0.13 : 0;
       const shake = calm ? 0 : departShake + (emerged ? Math.exp(-since * 2.6) * 0.34 : 0);
       position.x += Math.sin(time * 47) * shake;
       position.y += Math.sin(time * 61 + 1.7) * shake;
       camera.position.copy(target).addScaledVector(position.sub(target), distanceScale);
       camera.lookAt(target);
 
+      const departing0 = time < ENTER;
       // Ship: holds station, dives into the corridor, then rides hyperspace.
-      const dive = smooth(4.0, ENTER, time);
-      flight.position.set(emerged ? shipX : inHyper ? cracking * cracking * 1.6 : dive * dive * 9, inHyper ? Math.sin(time * 1.9) * 0.1 : 0, 0);
+      // Creep up to the gates, then fire: slow, slow, then a violent dash that stretches the ship into a line.
+      const launch = Math.max(0, (time - LAUNCH) / 0.85);
+      const dash = Math.pow(Math.min(1.4, launch), 4) * 120;
+      const creep = smooth(0, LAUNCH, time) * 1.1;
+      const stretchShip = smooth(0.12, 0.5, launch);
+      const departX = creep + dash;
+      flight.position.set(emerged ? shipX : inHyper ? cracking * cracking * 1.6 : departX, inHyper ? Math.sin(time * 1.9) * 0.1 : 0, emerged || inHyper ? 0 : -launch * launch * 6);
+      flight.scale.set(departing0 ? 1 + stretchShip * 11 : 1, departing0 ? 1 - stretchShip * 0.7 : 1, departing0 ? 1 - stretchShip * 0.7 : 1);
       // A single roll as it comes out of the gate.
       flight.rotation.x = inHyper ? Math.sin(time * 1.3) * 0.12 : emerged && !calm ? (1 - smooth(0.1, 1.7, since)) * -Math.PI * 2 : 0;
-      craft.userData.setThrust(time < 3.6 ? 0.35 : emerged ? 1 - smooth(0.9, 1.8, since) * 0.45 : 1);
-      driveGlow.forEach((sprite) => { (sprite.material as THREE.SpriteMaterial).opacity = inHyper ? 0.85 : emerged ? 0.9 - smooth(0.9, 1.8, since) * 0.5 : smooth(3.4, 4.6, time) * 0.5; });
+      craft.userData.setThrust(time < LAUNCH - 0.5 ? 0.35 : emerged ? 1 - smooth(0.9, 1.8, since) * 0.45 : 1);
+      driveGlow.forEach((sprite) => { (sprite.material as THREE.SpriteMaterial).opacity = inHyper ? 0.85 : emerged ? 0.9 - smooth(0.9, 1.8, since) * 0.5 : smooth(LAUNCH - 0.8, LAUNCH + 0.2, time) * 0.9; });
 
       // Departure effects
       const departing = time < ENTER;
+      const pulseAtLaunch = swell(time, LAUNCH + 0.1, 0.12, 0.7);
+      const collapse = smooth(LAUNCH + 0.7, LAUNCH + 1.5, time);
       rings.forEach(({ effect, x, at }, index) => {
         const open = smooth(at, at + 1.1, time);
-        effect.mesh.visible = departing && open > 0;
-        effect.mesh.scale.setScalar(0.25 + open * 0.75 + Math.sin(time * 5 + index * 2) * 0.012 + dive * 0.25);
-        effect.mesh.position.x = x + dive * 1.4;
-        effect.mesh.rotation.z = time * (index ? -0.7 : 0.45);
+        effect.mesh.visible = departing && open > 0 && collapse < 1;
+        effect.mesh.scale.setScalar(Math.max(0.001, (0.25 + open * 0.75 + Math.sin(time * 5 + index * 2) * 0.012 + pulseAtLaunch * 0.18) * (1 - collapse * collapse)));
+        effect.mesh.position.x = x;
+        effect.mesh.rotation.z = time * (index ? -1.3 : 0.9) * (1 + pulseAtLaunch * 3);
         effect.uniforms.uTime.value = time;
-        effect.uniforms.uPower.value = open;
+        effect.uniforms.uPower.value = open * (2.3 + pulseAtLaunch * 2.2);
+        const halo = gateHalos[index].material as THREE.SpriteMaterial;
+        gateHalos[index].visible = effect.mesh.visible;
+        halo.opacity = open * (0.55 + pulseAtLaunch * 0.45) * (1 - collapse);
+        gateHalos[index].scale.setScalar(7.5 * (0.5 + open * 0.5 + pulseAtLaunch * 0.5));
       });
       const gateGlow = emerged ? Math.max(0, 1 - since / 2.1) : 0;
-      gateLight.intensity = departing ? smooth(0.5, 2, time) * 16 : gateGlow * 40;
+      gateLight.intensity = departing ? smooth(0.5, 2, time) * (22 + pulseAtLaunch * 60) * (1 - collapse) : gateGlow * 40;
       gateLight.color.set(departing ? '#ff2038' : '#58bfff');
       gateLight.position.set(departing ? 2.6 : GATE_X + 1.5, 1.2, 1.4);
-      corridor.mesh.visible = departing && time > 2.7;
+      corridor.mesh.visible = false;
       corridor.uniforms.uTime.value = time;
       corridor.uniforms.uPower.value = smooth(2.8, 4.2, time);
-      exitLight.mesh.visible = departing && time > 2.5;
+      exitLight.mesh.visible = departing && time > LAUNCH - 0.2 && time < LAUNCH + 1.4;
+      exitLight.mesh.position.set(2.6, 0, 0.3);
       exitLight.mesh.quaternion.copy(camera.quaternion);
-      exitLight.mesh.scale.setScalar(0.3 + smooth(2.5, 3.6, time) * 0.7 + dive * 0.5);
+      exitLight.mesh.scale.setScalar(0.25 + pulseAtLaunch * 0.55);
       exitLight.uniforms.uTime.value = time;
-      exitLight.uniforms.uPower.value = smooth(2.5, 3.4, time);
+      exitLight.uniforms.uPower.value = pulseAtLaunch;
+      // The dash leaves a thin hot line straight across the frame that thins away to nothing.
+      const lineAge = (time - LAUNCH - 0.28) / 1.1;
+      const lineOn = departing && lineAge > 0 && lineAge < 1;
+      const lineFade = lineOn ? Math.pow(1 - lineAge, 1.6) : 0;
+      const lineHead = Math.min(70, 2.6 + Math.pow(Math.min(1, lineAge * 1.6 + 0.35), 2) * 70);
+      const lineTail = 2.6 + smooth(0.1, 0.9, lineAge) * (lineHead - 2.6);
+      const lineLength = Math.max(0.01, lineHead - lineTail);
+      streakBody.visible = streakCore.visible = lineOn;
+      streakBody.position.set((lineHead + lineTail) / 2, 0.02, 0.2);
+      streakCore.position.set((lineHead + lineTail) / 2, 0.02, 0.22);
+      streakBody.scale.set(lineLength, 0.2 * lineFade + 0.01, 1);
+      streakCore.scale.set(lineLength, 0.045 * lineFade + 0.003, 1);
+      (streakBody.material as THREE.MeshBasicMaterial).opacity = 0.7 * lineFade;
+      (streakCore.material as THREE.MeshBasicMaterial).opacity = lineFade;
 
       // Breaking out
       cracks.mesh.visible = cracking > 0;
@@ -336,7 +386,7 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
 
       // Stars stretch into lines on the way in, and shrink back to points on the way out.
       const braking = emerged ? 1 - smooth(0, 1.7, since) : 0;
-      const stretch = emerged ? braking : smooth(2.8, ENTER, time);
+      const stretch = emerged ? braking : smooth(LAUNCH - 0.1, LAUNCH + 0.9, time) * (1 - smooth(LAUNCH + 1.2, ENTER, time));
       streaks.visible = departing || (emerged && braking > 0.01);
       streakMaterial.opacity = departing ? 0.12 + stretch * 0.7 : braking * 0.8;
       if (streaks.visible) {
@@ -400,7 +450,7 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
       renderer.forceContextLoss();
       if (renderer.domElement.parentElement === mount) mount.removeChild(renderer.domElement);
     };
-  }, [originAssetId, destinationAssetId]);
+  }, [originAssetId, originKind, destinationAssetId]);
 
   return (
     <div className="absolute inset-0 bg-black text-white">
@@ -416,7 +466,7 @@ export default function WarpSequence({ originAssetId, destination, onComplete }:
       </div>
       <div className="absolute inset-x-4 bottom-4 mx-auto max-w-xl rounded-xl border border-white/10 bg-slate-950/60 px-4 py-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <p className="text-xs font-black">目的地：{destination.planetName}<span className="ml-2 text-[10px] font-semibold text-slate-300">{destination.ownerName}さんの惑星</span></p>
+          <p className="text-xs font-black">{originKind === 'star' ? '帰還：' : '目的地：'}{destination.planetName}<span className="ml-2 text-[10px] font-semibold text-slate-300">{originKind === 'star' ? '母星へ帰還中' : destination.ownerName + 'さんの惑星'}</span></p>
           <p className="font-mono text-[11px] text-cyan-100"><span ref={distanceRef}>0.0</span> / {WARP_DISTANCE_LIGHT_YEARS.toFixed(1)} 光年</p>
         </div>
         <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10"><div ref={barRef} className="h-full rounded-full bg-gradient-to-r from-rose-500 via-fuchsia-400 to-cyan-300" style={{ width: 0 }} /></div>
