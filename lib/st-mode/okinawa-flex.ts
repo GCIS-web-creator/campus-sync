@@ -19,6 +19,7 @@ export type OkinawaFlexReply = {
 };
 
 const MAX_CAROUSEL_JSON_BYTES = 42 * 1024;
+const MAX_BUBBLE_JSON_BYTES = 28 * 1024;
 const MAX_PAGES_PER_CAROUSEL = 4;
 const MAX_REPLY_MESSAGES = 5;
 
@@ -233,8 +234,13 @@ export function buildOkinawaCsaiFlexMessages(
       const candidate = withCampusSyncFooter(
         buildOkinawaCarouselMessage(question, candidatePages, currentStartIndex, pages.length),
       );
+      const singleBubble = withCampusSyncFooter(
+        buildOkinawaCarouselMessage(question, [page], pageIndex, pages.length),
+      );
+      const individualBubble = (singleBubble.contents as { contents?: unknown[] }).contents?.[0];
+      const bubbleTooLarge = utf8JsonSize(individualBubble) > MAX_BUBBLE_JSON_BYTES;
       const tooManyPages = candidatePages.length > MAX_PAGES_PER_CAROUSEL;
-      const tooLarge = utf8JsonSize(candidate) > MAX_CAROUSEL_JSON_BYTES;
+      const tooLarge = utf8JsonSize(candidate) > MAX_CAROUSEL_JSON_BYTES || bubbleTooLarge;
 
       if (tooManyPages || tooLarge) {
         if (currentPages.length === 0) {
