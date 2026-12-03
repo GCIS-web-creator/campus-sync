@@ -6,7 +6,7 @@ export const VISIT_MIN_STAGE = 4;
 export const PLANET_NAME_MAX_LENGTH = 24;
 
 /** The warp film, then the destination planet rushing into view. */
-export const WARP_FILM_SECONDS = 13.2;
+export const WARP_FILM_SECONDS = 14.7;
 export const WARP_ARRIVAL_SECONDS = 2.2;
 export const WARP_TOTAL_SECONDS = WARP_FILM_SECONDS + WARP_ARRIVAL_SECONDS;
 
@@ -18,10 +18,10 @@ export const WARP_DISTANCE_LIGHT_YEARS = WARP_LIGHT_SPEED_MULTIPLE * 15 / SECOND
 export const WARP_PHASES = [
   { from: 0, label: '空間歪曲リング展開' },
   { from: 2.3, label: '入口と出口を接続' },
-  { from: 7, label: '8次元空間を航行中' },
-  { from: 8.4, label: '出口の空間が裂ける' },
-  { from: 10.4, label: '通常空間へ突入' },
-  { from: 11.7, label: '目的地を捕捉' },
+  { from: 8.5, label: '8次元空間を航行中' },
+  { from: 9.9, label: '出口の空間が裂ける' },
+  { from: 11.9, label: '通常空間へ突入' },
+  { from: 13.2, label: '目的地を捕捉' },
 ] as const;
 
 export function getWarpPhaseLabel(seconds: number) {

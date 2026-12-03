@@ -10,13 +10,13 @@ import {
   WARP_TOTAL_SECONDS,
 } from '../lib/planet-visit.ts';
 
-test('the warp lasts about fifteen seconds and covers the distance implied by its speed', () => {
-  assert.ok(Math.abs(WARP_TOTAL_SECONDS - 15) < 0.5);
+test('the warp lasts about seventeen seconds and covers the distance implied by its speed', () => {
+  assert.ok(Math.abs(WARP_TOTAL_SECONDS - 17) < 0.5);
   assert.ok(Math.abs(WARP_DISTANCE_LIGHT_YEARS - 142.6) < 0.1);
   assert.equal(getWarpPhaseLabel(0), '空間歪曲リング展開');
-  assert.equal(getWarpPhaseLabel(8), '8次元空間を航行中');
-  assert.equal(getWarpPhaseLabel(9.5), '出口の空間が裂ける');
-  assert.equal(getWarpPhaseLabel(13.2), '目的地を捕捉');
+  assert.equal(getWarpPhaseLabel(9), '8次元空間を航行中');
+  assert.equal(getWarpPhaseLabel(10.5), '出口の空間が裂ける');
+  assert.equal(getWarpPhaseLabel(14), '目的地を捕捉');
 });
 
 test('planet names are trimmed, bounded and free of invisible characters', () => {

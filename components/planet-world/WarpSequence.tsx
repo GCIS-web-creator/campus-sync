@@ -29,9 +29,9 @@ type Props = {
 const SHIP_LENGTH = 57;
 /** Departure ends in the warp; the 8-D tunnel follows; the arrival film starts under the white-out. */
 const WARP_AT = 6.3;
-const ENTER = 7.0;
-const WHITE_IN = 8.4;
-const ARRIVAL_AT = 9.3;
+const ENTER = 8.5;
+const WHITE_IN = 9.9;
+const ARRIVAL_AT = 10.8;
 const SUN_DIRECTION = new THREE.Vector3(0.3, 0.7, -0.65).normalize();
 /** Arrival: the far point the ship leaps from, where it stops dead, and its speed. */
 const FAR = -215;
@@ -341,7 +341,7 @@ gl_FragColor=vec4(texture2D(tDiffuse,uv+n*ca).r,texture2D(tDiffuse,uv).g,texture
       const B = !A && T < WARP_AT + 0.15;
       const warp = smooth(WARP_AT, WARP_AT + 0.06, T);
       const flashLevel = smooth(WARP_AT, WARP_AT + 0.1, T) * (1 - smooth(WARP_AT + 0.1, WARP_AT + 0.9, T));
-      const lineLevel = smooth(WARP_AT, WARP_AT + 0.1, T) * (1 - smooth(WARP_AT + 0.7, WARP_AT + 1.9, T));
+      const lineLevel = smooth(WARP_AT, WARP_AT + 0.1, T) * (1 - smooth(WARP_AT + 1.6, WARP_AT + 2.5, T));
 
       // ---- departure ----
       const sx = A ? -16 + T * 4.5 : -5.65 + (T - 2.3) * 5.5;

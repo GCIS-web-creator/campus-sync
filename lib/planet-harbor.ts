@@ -51,7 +51,7 @@ export const pathLength = (path: number[][]) =>
 
 /** Automatic taxi from wherever the ship floats to the underground entrance, as [along, across]. */
 /** How far inside the mound the ship runs before the berth hall takes over. */
-export const PIT = { lengthKm: 2.8, depthKm: 0.8, halfWidthKm: 0.78 } as const;
+export const PIT = { lengthKm: 6.5, depthKm: 0.3, halfWidthKm: 0.78 } as const;
 export const TUNNEL_ENTRY_KM = PIT.lengthKm + 0.6;
 
 /** How far below ground level the ramp floor is, this far past the gate. */
@@ -79,7 +79,7 @@ export function taxiPath(along: number, across: number): Point2[] {
 }
 
 /** Liquid level of the berth hall, below the tunnel mouth. */
-export const HALL_LEVEL = -0.8;
+export const HALL_LEVEL = -0.25;
 export const BERTH_SPACING_KM = 1.05;
 export const BERTH_PARK_Z = -9.1;
 
@@ -96,8 +96,10 @@ export function dockedShips(own: ShipId) {
 /** From the tunnel mouth down the slope, across the basin and into the berth. */
 export function arrivalPath(ship: ShipId): Point3[] {
   const { x, z } = berthOf(ship);
+  // Almost level all the way: the whole run to the hall drops only a few hundred metres.
+  const fall = (fraction: number) => HALL_LEVEL * fraction;
   return curveThrough<Point3>([
-    [0, 0, 0], [0, -0.05, -1], [0.35, -0.3, -2.3], [0.35, -0.55, -3.5], [0, -0.76, -4.7], [0, HALL_LEVEL, -5.6],
+    [0, 0, 0], [0, fall(0.06), -1], [0.35, fall(0.38), -2.3], [0.35, fall(0.69), -3.5], [0, fall(0.95), -4.7], [0, HALL_LEVEL, -5.6],
     [0, HALL_LEVEL, -6.2], [x * 0.55, HALL_LEVEL, -6.95], [x, HALL_LEVEL, -7.65], [x, HALL_LEVEL, -8.35], [x, HALL_LEVEL, z],
   ]);
 }
