@@ -42,7 +42,7 @@ test('CSAI prefix accepts contiguous Japanese questions while remaining explicit
     .trim();
   assert.equal(compactQuestion, '今日の学食');
   assert.match(webhook, /if \(!hasTrigger\) return;/);
-  assert.match(webhook, /getOkinawaCsaiReply\(question, new Date\(\), getCampusSyncBaseUrl\(\)\)/);
+  assert.match(webhook, /getOkinawaCsaiReply\(question, messageNow, getCampusSyncBaseUrl\(\), previousOkinawaDate\)/);
 });
 
 test('the guide covers the core Okinawa trip needs and its quick replies keep the CSAI prefix', () => {
