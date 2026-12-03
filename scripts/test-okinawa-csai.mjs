@@ -408,6 +408,8 @@ test('plain questions without Okinawa word are routed to the trip timetable duri
 
 test('the one-time DAY 1 group briefing uses eight Flex cards and sends only to active registered groups', () => {
   assert.match(stSendRoute, /function buildGroupBriefingMessages/);
+  assert.match(stSendRoute, /getCloudflareContext\(\)\.env/);
+  assert.doesNotMatch(stSendRoute, /await getCloudflareContext\(\{ async: true \}\)/);
   for (const heading of [
     '沖縄STモードに更新！',
     'こんな質問ができます',
