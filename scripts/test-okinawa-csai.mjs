@@ -282,6 +282,26 @@ test('class-only schedule questions during the trip use the current Tokyo date',
   assert.match(reply.text, /18:00〜/);
 });
 
+test('place names do not override the current trip date for time questions', async () => {
+  const day1Aquarium = await answer('美ら海水族館には何時に行く？', DAY_1);
+  assert.match(day1Aquarium.text, /12月4日/);
+  assert.match(day1Aquarium.text, /この日の共通行程表には、この予定の時刻は記載されていません/);
+  assert.doesNotMatch(day1Aquarium.text, /09:45〜12:45|14:20〜17:20|14:25〜17:25/);
+
+  const day2Aquarium = await answer('美ら海水族館には何時に行く？', DAY_2);
+  assert.match(day2Aquarium.text, /12月5日/);
+  assert.match(day2Aquarium.text, /09:45〜12:45/);
+  assert.match(day2Aquarium.text, /14:25〜17:25/);
+  assert.doesNotMatch(day2Aquarium.text, /12月4日|14:00〜15:10/);
+});
+
+test('an explicit date overrides the current date for a named itinerary event', async () => {
+  const explicitDay1Exchange = await answer('12/4の那覇国際高校との交流は何時？', DAY_2);
+  assert.match(explicitDay1Exchange.text, /15:20〜16:30/);
+  assert.match(explicitDay1Exchange.text, /14:10〜15:20/);
+  assert.doesNotMatch(explicitDay1Exchange.text, /09:45〜12:45|20:40/);
+});
+
 test('four-day overview keeps all itinerary pages and sends several LINE-safe carousels', async () => {
   const reply = await answer('CSAI 沖縄旅行の全日程を時刻順に詳しく教えて');
   assert.equal(reply.flexPages?.length, 13, 'all 13 generated day, class, and vehicle cards must be present');
