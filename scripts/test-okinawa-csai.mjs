@@ -197,6 +197,11 @@ test('class difference questions return both classes and never invent the reason
   assert.match(reply.text, /具体的な理由までは、行程表に記載されていません/);
   assert.doesNotMatch(reply.text, /移動時間を調整|混雑を避けるため|バスの都合/);
   assert.equal(reply.flexPages?.length, 2);
+  for (const page of reply.flexPages || []) {
+    const serialized = JSON.stringify(page);
+    assert.match(serialized, /順番が異なる理由について/);
+    assert.match(serialized, /具体的な理由は記載されていません/);
+  }
 });
 
 test('hotel arrival with no class named displays both 7組 and 8組 arrival times', async () => {
