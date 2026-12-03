@@ -523,7 +523,7 @@ function buildTripScheduleAnswer(question: string, now: Date): OkinawaCsaiReply 
   }
 
   const q = normalize(question);
-  const asksSpecificTime = /何時|時刻|何階|いつ|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル.*(?:到着|着)|到着.*ホテル|那覇国際高校|平和の礎|ひめゆり|順番|違い|比較|なぜ|どうして/.test(q);
+  const asksSpecificTime = /何時|時刻|何階|いつ|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル.*(?:到着|着)|到着.*ホテル|那覇国際高校|平和の礎|ひめゆり|順番|違い|比較|なぜ|どうして|理由/.test(q);
   if (asksSpecificTime) return buildScheduleDetailAnswer(day, question);
   return buildDayAnswer(day, question);
 }
@@ -1105,7 +1105,7 @@ function wantsOkinawaMode(question: string, now: Date): boolean {
   const relativeTripSchedule = current >= '2026-12-03' && current <= '2026-12-07'
     && /今日|本日|明日|あした|あす|次の行程|次の予定/.test(q);
   const scheduleTopic = /7組|8組|平和学習|平和の礎|那覇国際高校|ひめゆり|室長会|部屋会議|点呼|消灯|就寝|夕食|夕飯|朝食|昼食|ホテル/.test(q);
-  const scheduleQuestion = /何時|時刻|何階|いつ|順番|違い|比較|比べ|なぜ|どうして|予定|行程|スケジュール|集合|出発|到着/.test(q);
+  const scheduleQuestion = /何時|時刻|何階|いつ|順番|違い|比較|比べ|なぜ|どうして|理由|予定|行程|スケジュール|集合|出発|到着/.test(q);
   const insideTripWindow = current >= '2026-12-03' && current <= '2026-12-07';
   return hasOkinawaKeyword || hasTripDate || relativeTripSchedule
     || (insideTripWindow && scheduleTopic && scheduleQuestion);
