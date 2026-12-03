@@ -186,9 +186,10 @@ function getTripDay(question: string, now: Date) {
   const q = normalize(question);
   const current = tokyoDateKey(now);
 
-  if (/4日目|四日目|最終日|帰京|道の駅かでな|国際通り/.test(q)) return ST_DAYS[3];
-  if (/3日目|三日目|タクシー|研修道場|58期生大会/.test(q)) return ST_DAYS[2];
-  if (/2日目|二日目|美ら海|もとぶ元気村|リバートレッキング|ニライカナイ|号車/.test(q)) return ST_DAYS[1];
+  // Explicit ordinal/relative-day language is a date selection, not a place-name hint.
+  if (/4日目|四日目|最終日|帰京/.test(q)) return ST_DAYS[3];
+  if (/3日目|三日目/.test(q)) return ST_DAYS[2];
+  if (/2日目|二日目/.test(q)) return ST_DAYS[1];
   if (/1日目|初日/.test(q)) return ST_DAYS[0];
 
   if (/明後日|あさって/.test(q)) {
@@ -201,12 +202,17 @@ function getTripDay(question: string, now: Date) {
     return ST_DAYS.find(day => day.date === current) ?? null;
   }
 
-  // A uniquely named first-day site identifies the date even when asked later.
-  if (/ひめゆり|平和祈念|平和学習|平和の礎|那覇国際高校|jal909/.test(q)) return ST_DAYS[0];
+  // While the trip is in progress, today's date wins over place-name hints.
+  const currentDay = ST_DAYS.find(day => day.date === current);
+  if (currentDay) return currentDay;
 
-  return ST_DAYS.find(day => day.date === current)
-    ?? ST_DAYS.find(day => day.date > current)
-    ?? null;
+  // Before departure or after the trip, uniquely named sites can identify their itinerary day.
+  if (/ひめゆり|平和祈念|平和学習|平和の礎|那覇国際高校|jal909/.test(q)) return ST_DAYS[0];
+  if (/美ら海|もとぶ元気村|リバートレッキング|ニライカナイ|4号車/.test(q)) return ST_DAYS[1];
+  if (/タクシー|研修道場|58期生大会/.test(q)) return ST_DAYS[2];
+  if (/道の駅かでな|国際通り|JAL914/.test(q)) return ST_DAYS[3];
+
+  return ST_DAYS.find(day => day.date > current) ?? null;
 }
 
 function buildMenu(): OkinawaCsaiReply {
@@ -382,6 +388,13 @@ function expandTimedScheduleItems(day: (typeof ST_DAYS)[number]) {
 function buildScheduleDetailAnswer(day: (typeof ST_DAYS)[number], question: string): OkinawaCsaiReply {
   const q = normalize(question);
   const wantsPeace = /平和学習|平和祈念|平和の礎|那覇国際高校|ひめゆり|交流/.test(q);
+  const wantsAquarium = /美ら海|水族館/.test(q);
+  const wantsMotobu = /もとぶ元気村/.test(q);
+  const wantsRiverTrekking = /リバートレッキング|清流/.test(q);
+  const wantsNiraiKanai = /ニライカナイ/.test(q);
+  const wantsTrainingDojo = /研修道場|58期生大会/.test(q);
+  const wantsKadenaRoadStation = /道の駅かでな/.test(q);
+  const wantsKokusaiDori = /国際通り/.test(q);
   const asksHotelArrival = /ホテル.*(?:到着|着)|到着.*ホテル|ホテル着/.test(q);
   const asksDinner = /夕食|夕飯|晩ご飯|晩ごはん/.test(q);
   const asksBreakfast = /朝食|朝ご飯|朝ごはん/.test(q);
@@ -403,6 +416,13 @@ function buildScheduleDetailAnswer(day: (typeof ST_DAYS)[number], question: stri
   if (asksLunch) targetPatterns.push(/昼食|昼ご飯|昼ごはん|ランチ/);
   if (asksHotelArrival) targetPatterns.push(/ホテル.*着|ホテル.*到着/);
   if (wantsPeace) targetPatterns.push(/ひめゆり|平和祈念公園|平和の礎|那覇国際高校|交流/);
+  if (wantsAquarium) targetPatterns.push(/美ら海水族館/);
+  if (wantsMotobu) targetPatterns.push(/もとぶ元気村|体験学習/);
+  if (wantsRiverTrekking) targetPatterns.push(/清流リバートレッキング|リバートレッキング/);
+  if (wantsNiraiKanai) targetPatterns.push(/ニライカナイ/);
+  if (wantsTrainingDojo) targetPatterns.push(/研修道場|58期生大会|クラスごとに見学/);
+  if (wantsKadenaRoadStation) targetPatterns.push(/道の駅かでな/);
+  if (wantsKokusaiDori) targetPatterns.push(/国際通り/);
   if (wantsGathering && !wantsRollCall) targetPatterns.push(/集合/);
   if (wantsDeparture) targetPatterns.push(/出発|発$/);
 
@@ -437,6 +457,13 @@ function buildScheduleDetailAnswer(day: (typeof ST_DAYS)[number], question: stri
     asksLunch && '昼食',
     asksHotelArrival && 'ホテル到着',
     wantsPeace && '平和学習',
+    wantsAquarium && '美ら海水族館',
+    wantsMotobu && 'もとぶ元気村',
+    wantsRiverTrekking && '清流リバートレッキング',
+    wantsNiraiKanai && 'ニライカナイ',
+    wantsTrainingDojo && '沖縄研修道場',
+    wantsKadenaRoadStation && '道の駅かでな',
+    wantsKokusaiDori && '国際通り',
     wantsGathering && '集合',
     wantsDeparture && '出発',
   ].filter(Boolean).join('・') || '指定された予定';
