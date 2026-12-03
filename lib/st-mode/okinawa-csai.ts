@@ -1010,11 +1010,11 @@ function wantsOkinawaMode(question: string, now: Date): boolean {
 export async function getOkinawaCsaiReply(question: string, now = new Date(), baseUrl = 'https://campus-sync.gcis-webcreator.workers.dev'): Promise<OkinawaCsaiReply | null> {
   if (!wantsOkinawaMode(question, now)) return null;
   const q = normalize(question);
+  if (/次の行程|次の予定|次は何/.test(q)) return buildNextActionAnswer(now);
+  if (/4日間|全日程|全行程|全体行程|4日分/.test(q)) return buildFourDayOverview();
   if (!q || /^(?:沖縄モード|モード起動|沖縄のこと教えて|沖縄で必要な情報|できること|案内して)$/u.test(q)) {
     return buildMenu();
   }
-  if (/次の行程|次の予定|次は何/.test(q)) return buildNextActionAnswer(now);
-  if (/4日間|全日程|全行程|全体行程|4日分/.test(q)) return buildFourDayOverview();
   if (/(?:今日|本日|明日|あした|あす|翌日).*(?:予定|行程|スケジュール)/.test(q)) {
     return buildTripScheduleAnswer(question, now);
   }
