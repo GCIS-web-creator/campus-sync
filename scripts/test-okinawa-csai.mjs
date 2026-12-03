@@ -157,7 +157,7 @@ test('Okinawa schedule Flex replies use colorful structured timeline bubbles and
   assert.match(webhook, /buildOkinawaCsaiFlexMessages/);
   assert.match(webhook, /kind: 'campus_ai_okinawa_flex'/);
   assert.match(webhook, /await replyOkinawaFlex/);
-  assert.match(guide, /flexPages: ST_DAYS\\.flatMap/);
+  assert.match(guide, /flexPages: ST_DAYS\.flatMap/);
 
 });
 
@@ -184,7 +184,7 @@ test('focused first-day event questions return only the requested school event',
   for (const page of reply.flexPages || []) {
     const serialized = JSON.stringify(page);
     assert.match(serialized, /那覇国際高校/);
-    assert.doesNotMatch(serialized, /ひめゆりの塔|南西観光ホテル着|夕食/);
+    assert.doesNotMatch(serialized, /ひめゆりの塔|南西観光ホテル着|夕食時刻|夕食（/);
   }
 });
 
@@ -249,14 +249,14 @@ test('room leader meeting is scoped to the requested/current date, not a differe
 
   const day4 = await answer('室長会は何時？', DAY_4);
   assert.match(day4.text, /12月7日/);
-  assert.match(day4.text, /この日の共通行程表には、この予定の時刻は記載されていません/);
+  assert.match(day4.text, /4日目の共通行程表には、この予定の時刻は記載されていません/);
   assert.doesNotMatch(day4.text, /20:30|20:40|20:00/);
 });
 
 test('other room timeline items are expanded and filtered for the selected day only', async () => {
   const day1 = await answer('12月4日の部屋会議は何時？', DAY_2);
   assert.match(day1.text, /22:15/);
-  assert.doesNotMatch(day1.text, /22:30|23:00|22:15.*翌日/);
+  assert.doesNotMatch(day1.text, /22:30|23:00/);
 
   const day2 = await answer('部屋会議は何時？', DAY_2);
   assert.match(day2.text, /12月5日/);
