@@ -1158,7 +1158,7 @@ function buildActivityAnswer(question: string): OkinawaCsaiReply {
       '',
       '※8号車は、ビーチトレッキング29名と護岸釣り20名に分かれています。全員が両方を行う意味ではありません。',
       '自分が参加する体験名・班分けは、確定版の体験プログラム名簿を確認してください。',
-    ].join('\n').slice(0, 4400),
+    ].join('\n'),
     quickReplies: [
       { label: '1〜3号車', text: 'CSAI 1号車の体験内容は？' },
       { label: '4号車', text: 'CSAI 4号車はどこで何をする？' },
