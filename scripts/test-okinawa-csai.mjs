@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { getOkinawaCsaiReply } from '../lib/st-mode/okinawa-csai.ts';
+import { getOkinawaCsaiReply, getOkinawaCsaiContextDate } from '../lib/st-mode/okinawa-csai.ts';
 import { buildOkinawaCsaiFlexMessages } from '../lib/st-mode/okinawa-flex.ts';
 
 const root = new URL('../', import.meta.url);
@@ -171,8 +171,8 @@ const DAY_2 = new Date('2026-12-05T01:00:00.000Z'); // 10:00 JST on Dec 5
 const DAY_3 = new Date('2026-12-06T01:00:00.000Z'); // 10:00 JST on Dec 6
 const DAY_4 = new Date('2026-12-07T01:00:00.000Z'); // 10:00 JST on Dec 7
 
-async function answer(question, now = PRE_TRIP) {
-  const result = await getOkinawaCsaiReply(question, now);
+async function answer(question, now = PRE_TRIP, previousDate = null) {
+  const result = await getOkinawaCsaiReply(question, now, undefined, previousDate);
   assert.ok(result, 'question was not routed to Okinawa CSAI: ' + question);
   return result;
 }
@@ -332,6 +332,69 @@ test('four-day overview keeps all itinerary pages and sends several LINE-safe ca
   }
   assert.deepEqual(messages.at(-1).quickReply.items.length, reply.quickReplies.length);
   for (const earlier of messages.slice(0, -1)) assert.equal(earlier.quickReply, undefined);
+});
+
+test('night questions return the complete December 4 evening timeline in chronological order', async () => {
+  const reply = await answer('12月4日の夜の予定を時刻順に教えて');
+  const times = ['17:30', '17:40', '18:30〜19:20', '19:30〜20:20', '20:30', '22:15', '22:30', '23:00'];
+  for (const time of times) assert.ok(reply.text.includes(time), 'missing evening time: ' + time);
+  assert.ok(reply.text.indexOf('17:30') < reply.text.indexOf('17:40'));
+  assert.ok(reply.text.indexOf('17:40') < reply.text.indexOf('18:30〜19:20'));
+  assert.ok(reply.text.indexOf('18:30〜19:20') < reply.text.indexOf('19:30〜20:20'));
+  assert.doesNotMatch(reply.text, /何の時刻を調べますか/);
+});
+
+test('after arriving at Naha Airport, show the onward December 4 itinerary only', async () => {
+  const reply = await answer('那覇空港に到着した後はどうする？');
+  for (const value of ['12:40', '13:20', 'ひめゆり', '平和祈念公園', '那覇国際高校']) {
+    assert.ok(reply.text.includes(value), 'missing onward itinerary item: ' + value);
+  }
+  assert.doesNotMatch(reply.text, /JAL914|15:45|18:00 羽田/);
+});
+
+test('return flight question shows JAL914 without outbound flight details', async () => {
+  const reply = await answer('帰りの飛行機は何時に出発して何時に羽田に着く？');
+  assert.match(reply.text, /JAL914便/);
+  assert.match(reply.text, /15:45/);
+  assert.match(reply.text, /18:00/);
+  assert.doesNotMatch(reply.text, /JAL909|09:40/);
+});
+
+test('all eight vehicle experience descriptions and specific car questions are answered', async () => {
+  const all = await answer('12月5日のバスごとの体験内容を全部教えて');
+  for (const value of ['1号車', '2号車', '3号車', '4号車', '5号車', '6号車', '7号車', '8号車']) {
+    assert.ok(all.text.includes(value), 'missing vehicle: ' + value);
+  }
+  for (const value of ['紅型染め', 'ドルフィンガイドツアー', '清流リバートレッキング', '沖縄菓子作り', '漆喰シーサー作り', 'サトウキビ刈り', '海細工', '護岸釣り', '29名', '20名']) {
+    assert.ok(all.text.includes(value), 'missing experience detail: ' + value);
+  }
+
+  const car1 = await answer('1号車の体験内容は？');
+  assert.match(car1.text, /14:10〜15:00/);
+  assert.match(car1.text, /選択種目/);
+  assert.match(car1.text, /紅型染め/);
+  assert.match(car1.text, /ドルフィンガイドツアー/);
+
+  const car4 = await answer('4号車はどこで何をする？');
+  assert.match(car4.text, /がじゅまる自然学校/);
+  assert.match(car4.text, /羽地の駅/);
+  assert.match(car4.text, /真喜屋/);
+  assert.match(car4.text, /滝/);
+});
+
+test('short day follow-ups resolve the day and the next day from saved context', async () => {
+  const dayTwo = await answer('じゃあ2日目は？', DAY_1);
+  assert.match(dayTwo.text, /2日目/);
+  assert.match(dayTwo.text, /12月5日/);
+  assert.match(dayTwo.text, /ニライカナイ|美ら海水族館/);
+
+  const previousDate = getOkinawaCsaiContextDate('じゃあ2日目は？', DAY_1, '2026-12-04');
+  assert.equal(previousDate, '2026-12-05');
+  const nextDate = getOkinawaCsaiContextDate('その次の日は？', DAY_1, previousDate);
+  assert.equal(nextDate, '2026-12-06');
+  const nextDay = await answer('その次の日は？', DAY_1, previousDate);
+  assert.match(nextDay.text, /3日目/);
+  assert.match(nextDay.text, /12月6日/);
 });
 
 test('plain questions without Okinawa word are routed to the trip timetable during the trip window', async () => {
