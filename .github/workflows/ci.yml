@@ -240,16 +240,42 @@ jobs:
 
           printf '%s' "$test_auth" | npx wrangler secret put ST_MODE_TEST_BROADCAST_AUTH
 
-          http_code="$(curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --max-time 35 \
-            --output "$response_file" --write-out '%{http_code}' \
-            -X POST 'https://campus-sync.gcis-webcreator.workers.dev/api/admin/st-mode-test-send' \
-            -H "x-campussync-st-mode-test: $test_key" \
-            -H 'Content-Type: application/json' \
-            --data '{"destination":"groups"}')"
+          # Secret updates create a new Worker version. Allow that version to
+          # reach traffic before presenting its matching one-time bearer key.
+          sleep 10
+
+          http_code=""
+          for attempt in 1 2 3 4; do
+            : > "$response_file"
+            http_code="$(curl --silent --show-error --max-time 35 \
+              --output "$response_file" --write-out '%{http_code}' \
+              -X POST 'https://campus-sync.gcis-webcreator.workers.dev/api/admin/st-mode-test-send' \
+              -H "x-campussync-st-mode-test: $test_key" \
+              -H 'Content-Type: application/json' \
+              --data '{"destination":"groups"}' || true)"
+
+            if [[ "$http_code" == "200" ]]; then
+              break
+            fi
+
+            # A 401 immediately after updating the secret can be a request
+            # served by the previous Worker version. Retry only that case,
+            # using the same deterministic LINE retry key. Never retry a
+            # partial/unknown result or another HTTP status.
+            if [[ "$http_code" == "401" && "$attempt" -lt 4 ]]; then
+              echo "Worker secret propagation is not complete yet; retrying authorization check ($attempt/4)."
+              sleep 5
+              continue
+            fi
+
+            cat "$response_file"
+            echo "::error::One-time Okinawa ST group briefing returned HTTP $http_code."
+            exit 1
+          done
 
           cat "$response_file"
           if [[ "$http_code" != "200" ]]; then
-            echo "::error::One-time Okinawa ST group briefing returned HTTP $http_code."
+            echo "::error::One-time Okinawa ST group briefing did not reach the send endpoint successfully."
             exit 1
           fi
 
