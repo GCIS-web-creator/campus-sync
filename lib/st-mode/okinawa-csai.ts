@@ -95,7 +95,7 @@ function getTripDay(question: string, now: Date) {
   if (/4日目|四日目|最終日|帰京|国際通り|道の駅かでな/.test(q)) return ST_DAYS[3];
   if (/3日目|三日目|タクシー|研修道場|58期生大会/.test(q)) return ST_DAYS[2];
   if (/2日目|二日目|美ら海|もとぶ元気村|リバートレッキング|ニライカナイ|号車/.test(q)) return ST_DAYS[1];
-  if (/1日目|初日|ひめゆり|平和祈念|jal909/.test(q)) return ST_DAYS[0];
+  if (/1日目|初日|ひめゆり|平和祈念|平和学習|那覇国際高校|jal909/.test(q)) return ST_DAYS[0];
 
   if (/明後日|あさって/.test(q)) {
     return ST_DAYS.find(day => day.date === addDays(current, 2)) ?? null;
@@ -133,6 +133,157 @@ function buildMenu(): OkinawaCsaiReply {
   };
 }
 
+
+function buildFourDayOverview(): OkinawaCsaiReply {
+  const lines = [
+    '🗓️ 沖縄修学旅行｜4日間の全体行程',
+    '2026年12月4日（金）〜12月7日（月）',
+    '',
+  ];
+
+  for (const day of ST_DAYS) {
+    lines.push(
+      '【' + day.day + '日目｜' + shortDate(day.date) + '】' + day.title,
+      day.subtitle,
+      '宿泊：' + day.hotel,
+    );
+    for (const item of day.items) {
+      lines.push('・' + (item.time ? item.time + ' ' : '') + item.title + (item.details ? ' — ' + item.details : ''));
+    }
+    lines.push('');
+  }
+
+  return {
+    text: lines.join('\n').slice(0, 4400),
+    quickReplies: [
+      { label: '1日目の詳細', text: 'CSAI 沖縄 12月4日の全体行程' },
+      { label: '2日目の号車別', text: 'CSAI 沖縄 12月5日の号車別予定' },
+      { label: '3日目の詳細', text: 'CSAI 沖縄 12月6日の予定' },
+      { label: '帰りの予定', text: 'CSAI 沖縄 12月7日の予定' },
+    ],
+  };
+}
+
+function buildDayOneClassAnswer(question: string): OkinawaCsaiReply {
+  const q = normalize(question);
+  const comparesClasses = /7組.*8組|8組.*7組|両クラス|両方|違い|比較|比べ/.test(q);
+  const groups = comparesClasses
+    ? ST_DAY_ONE_GROUP_SCHEDULES
+    : ST_DAY_ONE_GROUP_SCHEDULES.filter(group => q.includes(group.group));
+
+  const wantsPeaceOrder = /平和学習|ひめゆり|平和祈念|那覇国際|交流|順番/.test(q);
+  const wantsHotelArrival = /ホテル.*(到着|着)|到着.*ホテル|到着時刻/.test(q);
+  const wantsDinner = /夕食|夕飯|晩ご飯|晩ごはん/.test(q);
+  const lines = ['🗓️ 12月4日（金）｜クラス別行程'];
+
+  if (!groups.length) {
+    return {
+      text: '7組または8組のどちらの予定か教えてください。7組はA班、8組はB班です。',
+      quickReplies: [
+        { label: '7組（A班）', text: 'CSAI 沖縄 12月4日の7組の予定' },
+        { label: '8組（B班）', text: 'CSAI 沖縄 12月4日の8組の予定' },
+        { label: '両方を比較', text: 'CSAI 沖縄 12月4日の7組と8組の違い' },
+      ],
+    };
+  }
+
+  for (const group of groups) {
+    let items = [...group.items];
+    if (wantsPeaceOrder) {
+      items = items.filter(item => /ひめゆり|平和祈念公園|平和の礎|那覇国際高校/.test(item.title));
+    } else if (wantsHotelArrival) {
+      items = items.filter(item => /ホテル着/.test(item.title));
+    } else if (wantsDinner) {
+      items = items.filter(item => /夕食/.test(item.title));
+    }
+
+    lines.push('', '■ ' + group.group + '｜' + group.groupLabel);
+    for (const item of items) {
+      lines.push('【' + item.time + '】' + item.title);
+      if (item.details) lines.push(item.details);
+    }
+  }
+
+  if (!wantsPeaceOrder && !wantsHotelArrival && !wantsDinner) {
+    const nightItems = ST_DAYS[0].items.filter(item => /室長会|部屋会議|点呼|消灯|就寝/.test(item.title));
+    if (nightItems.length) {
+      lines.push('', '【全クラス共通｜夜の予定】');
+      for (const item of nightItems) {
+        lines.push('【' + item.time + '】' + item.title);
+        if (item.details) lines.push(item.details);
+      }
+    }
+  }
+
+  return {
+    text: lines.join('\n').slice(0, 3000),
+    quickReplies: [
+      { label: '平和学習の順番', text: 'CSAI 沖縄 12月4日の平和学習の順番' },
+      { label: 'ホテル到着', text: 'CSAI 沖縄 12月4日のホテル到着時刻' },
+      { label: '夕食の時間', text: 'CSAI 沖縄 12月4日の夕食時刻' },
+      { label: '夜の予定', text: 'CSAI 沖縄 12月4日の室長会と消灯時刻' },
+    ],
+  };
+}
+
+function buildDayOneCommonTimeAnswer(question: string): OkinawaCsaiReply {
+  const q = normalize(question);
+  const patterns = [
+    /室長会/.test(q) ? /室長会/ : null,
+    /部屋会議/.test(q) ? /部屋会議/ : null,
+    /点呼/.test(q) ? /点呼/ : null,
+    /消灯|就寝/.test(q) ? /消灯|就寝/ : null,
+  ].filter((pattern): pattern is RegExp => pattern !== null);
+  const items = ST_DAYS[0].items.filter(item =>
+    patterns.length ? patterns.some(pattern => pattern.test(item.title)) : /室長会|部屋会議|点呼|消灯|就寝/.test(item.title),
+  );
+  return {
+    text: [
+      '🏨 12月4日（金）｜室長会・部屋会議・点呼・消灯',
+      '',
+      ...items.flatMap(item => ['【' + item.time + '】' + item.title, ...(item.details ? [item.details] : [])]),
+    ].join('\n'),
+    quickReplies: [
+      { label: '7組・8組の違い', text: 'CSAI 沖縄 12月4日の7組と8組の違い' },
+      { label: '夕食時刻', text: 'CSAI 沖縄 12月4日の夕食時刻' },
+      { label: '初日の全行程', text: 'CSAI 沖縄 12月4日の全体行程' },
+    ],
+  };
+}
+
+function buildTripScheduleAnswer(question: string, now: Date): OkinawaCsaiReply {
+  const day = getTripDay(question, now);
+  if (!day) {
+    return {
+      text: '沖縄の修学旅行は2026年12月4日〜7日です。日付を指定すると、その日の時刻順の行程を案内できます。',
+      quickReplies: [{ label: '4日間の全行程', text: 'CSAI 沖縄 4日間の予定' }],
+    };
+  }
+
+  const q = normalize(question);
+  if (day.day === 1 && /7組|8組/.test(q)) return buildDayOneClassAnswer(question);
+  if (day.day === 1 && /室長会|部屋会議|点呼|消灯|就寝/.test(q)) {
+    return buildDayOneCommonTimeAnswer(question);
+  }
+  if (day.day === 1 && /ホテル.*(到着|着)|到着.*ホテル|ホテル着/.test(q)) {
+    const lines = ['🏨 12月4日（金）｜ホテル到着時刻'];
+    for (const group of ST_DAY_ONE_GROUP_SCHEDULES) {
+      lines.push(
+        group.group + '（' + group.groupLabel + '）：'
+          + (group.items.find(item => /ホテル着/.test(item.title))?.time || 'しおりを確認'),
+      );
+    }
+    return {
+      text: lines.join('\n'),
+      quickReplies: [
+        { label: '夕食時刻', text: 'CSAI 沖縄 12月4日の夕食時刻' },
+        { label: '初日の全行程', text: 'CSAI 沖縄 12月4日の全体行程' },
+      ],
+    };
+  }
+  return buildDayAnswer(day, question);
+}
+
 function buildDayAnswer(day: (typeof ST_DAYS)[number], question: string): OkinawaCsaiReply {
   const lines = [
     '🗓️ ' + day.day + '日目｜' + shortDate(day.date) + '（' + day.title + '）',
@@ -142,7 +293,7 @@ function buildDayAnswer(day: (typeof ST_DAYS)[number], question: string): Okinaw
     ...day.items.map(item => (item.time ? '【' + item.time + '】' : '【時間未指定】') + item.title + (item.details ? '\n' + item.details : '')),
   ];
 
-  if (day.day === 1 && /7組|8組|班別|夕食|ひめゆり|平和祈念/.test(question)) {
+  if (day.day === 1 && /7組|8組|班別|夕食|ひめゆり|平和祈念|全体行程|全行程|時刻順|詳しい行程/.test(question)) {
     const requestedClass = /8組/.test(question) ? '8組' : /7組/.test(question) ? '7組' : '';
     const groups = requestedClass
       ? ST_DAY_ONE_GROUP_SCHEDULES.filter(group => group.group === requestedClass)
@@ -162,7 +313,8 @@ function buildDayAnswer(day: (typeof ST_DAYS)[number], question: string): Okinaw
     const car = carMatch ? Number(carMatch[1]) : null;
     const selected = car
       ? ST_DAY_TWO_COURSES.filter(course => {
-          const range = course.vehicles.match(/(\d+)〜(\d+)/);
+          if (course.vehicles === car + '号車') return true;
+          const range = course.vehicles.match(/([0-9]+)〜([0-9]+)/);
           return range ? car >= Number(range[1]) && car <= Number(range[2]) : false;
         })
       : ST_DAY_TWO_COURSES;
@@ -255,30 +407,47 @@ function buildHotelAnswer(): OkinawaCsaiReply {
   };
 }
 
-function buildFlightAnswer(): OkinawaCsaiReply {
-  return {
-    text: [
-      '✈️ 飛行機・空港の案内',
-      '',
+function buildFlightAnswer(question: string): OkinawaCsaiReply {
+  const date = getExplicitDate(question);
+  const lines = ['✈️ 飛行機・空港の案内', ''];
+
+  if (!date || date === '2026-12-04') {
+    lines.push(
       '【往路｜12月4日】',
       '・8:00 羽田空港 第1ターミナル B1「太陽の塔」前集合',
       '・8:15ごろから保安検査・搭乗口へ移動',
       '・JAL909便 9:40 羽田発 → 12:40 那覇着',
       '',
+    );
+  }
+
+  if (!date || date === '2026-12-07') {
+    lines.push(
       '【復路｜12月7日】',
       '・14:20を目安に那覇空港3階出発ロビーへ集合',
       '・14:30 点呼完了',
       '・JAL914便 15:45 那覇発 → 18:00 羽田着予定',
       '',
-      '【空港で気を付けること】',
-      '・搭乗券に書かれた自分の座席に座ってください。',
-      '・保安検査や集合は先生・添乗員の案内に従い、単独で別行動しないでください。',
-      '・到着時や降機時は、座席周辺と荷物棚の忘れ物を確認してください。',
-      '・便の時刻や搭乗口は変更されることがあります。空港・航空会社の当日表示と先生の指示を優先してください。',
-      '',
-      '那覇空港の当日フライト情報：' + RESOURCES.nahaFlights,
-      'JALの手荷物ルール：' + RESOURCES.jalBaggage,
-    ].join('\n'),
+    );
+  }
+
+  if (date && date !== '2026-12-04' && date !== '2026-12-07') {
+    lines.push(shortDate(date) + 'は、行程表上の飛行機移動日はありません。往路は12月4日、復路は12月7日です。', '');
+  }
+
+  lines.push(
+    '【空港で気を付けること】',
+    '・搭乗券に書かれた自分の座席に座ってください。',
+    '・保安検査や集合は先生・添乗員の案内に従い、単独で別行動しないでください。',
+    '・到着時や降機時は、座席周辺と荷物棚の忘れ物を確認してください。',
+    '・便の時刻や搭乗口は変更されることがあります。空港・航空会社の当日表示と先生の指示を優先してください。',
+    '',
+    '那覇空港の当日フライト情報：' + RESOURCES.nahaFlights,
+    'JALの手荷物ルール：' + RESOURCES.jalBaggage,
+  );
+
+  return {
+    text: lines.join('\n'),
     quickReplies: [
       { label: '持ち物・荷物', text: 'CSAI 沖縄 持ち物と飛行機' },
       { label: 'モバイルバッテリー', text: 'CSAI 沖縄 モバイルバッテリーのルール' },
@@ -605,7 +774,7 @@ function buildBatteryAnswer(): OkinawaCsaiReply {
 
 function wantsOkinawaMode(question: string): boolean {
   const q = normalize(question);
-  return /沖縄|修学旅行|STモード|那覇|美ら海|ひめゆり|国際通り|研修道場|JAL909|JAL914|南西観光ホテル|ロイヤルビューホテル美ら海|ホテルマハイナ|もとぶ元気村|ニライカナイ/.test(q);
+  return /沖縄|修学旅行|STモード|那覇|美ら海|ひめゆり|国際通り|研修道場|JAL909|JAL914|南西観光ホテル|ロイヤルビューホテル美ら海|ホテルマハイナ|もとぶ元気村|ニライカナイ|4日間|全日程|次の行程|沖縄の行程/.test(q);
 }
 
 export async function getOkinawaCsaiReply(question: string, now = new Date(), baseUrl = 'https://campus-sync.gcis-webcreator.workers.dev'): Promise<OkinawaCsaiReply | null> {
@@ -623,8 +792,17 @@ export async function getOkinawaCsaiReply(question: string, now = new Date(), ba
   }
   if (/バッテリー|充電|モバイル/.test(q)) return buildBatteryAnswer();
   if (/飛行機|航空|空港|搭乗|jal909|jal914|保安検査|搭乗口|手荷物/.test(q)) {
-    return buildFlightAnswer();
+    return buildFlightAnswer(question);
   }
+
+  if (/4日間|全日程|全行程|全体行程|4日分/.test(q)) return buildFourDayOverview();
+
+  // 時刻・集合・クラス別の順番は、ホテルや食事などの話題語より先に判定する。
+  // これにより「ホテル到着時刻」「夕食の時間」「平和学習の順番」が
+  // 汎用ホテル案内・食事案内・マナー案内に吸われなくなる。
+  const asksSchedule = /予定|行程|スケジュール|集合|出発|到着|何時|時刻|順番|何日目|初日|最終日|帰り|次の行程|ホテル着|ホテル到着/.test(q);
+  if (asksSchedule) return buildTripScheduleAnswer(question, now);
+
   if (/持ち物|荷造り|準備|荷物|何を持|忘れず/.test(q)) {
     if (/2日目|体験|号車|川|トレッキング/.test(q)) return buildActivityAnswer(question);
     return buildPackingAnswer();
@@ -639,16 +817,5 @@ export async function getOkinawaCsaiReply(question: string, now = new Date(), ba
   if (/迷子|はぐれ|遅刻|乗り遅れ|交通|移動|バス|タクシー|モノレール|ゆいレール|行き方|道順|ルート/.test(q)) return buildTransportAnswer(question, now);
   if (/文化|マナー|方言|言葉|沖縄そば|ゴーヤ|紅いも|お土産|買い物|写真|撮影|sns|投稿|平和学習|ひめゆり/.test(q)) return buildSafetyEtiquetteAnswer();
   if (/号車|体験|美ら海|水族館|もとぶ元気村|ニライカナイ|川|リバー|トレッキング/.test(q)) return buildActivityAnswer(question);
-  if (/予定|行程|スケジュール|集合|出発|到着|何時|何日目|初日|帰り|何日に/.test(q)) {
-    const day = getTripDay(question, now);
-    if (!day) {
-      return {
-        text: '沖縄の修学旅行は2026年12月4日〜7日です。今日は旅行期間外なので、旅行当日の行程は「CSAI 沖縄 12月4日の予定」のように日付を指定してください。出発前の準備なら「CSAI 沖縄 持ち物」と聞いてください。',
-        quickReplies: [{ label: '初日の予定', text: 'CSAI 沖縄 12月4日の予定' }, { label: '持ち物', text: 'CSAI 沖縄 持ち物' }],
-      };
-    }
-    return buildDayAnswer(day, question);
-  }
-  if (/交通|行き方|移動|ゆいレール|バス/.test(q)) return buildTransportAnswer(question, now);
   return buildMenu();
 }
