@@ -1294,6 +1294,7 @@ export async function getOkinawaCsaiReply(question: string, now = new Date(), ba
     return buildWeatherAnswer(effectiveQuestion, now, baseUrl);
   }
   if (/バッテリー|充電|モバイル/.test(q)) return buildBatteryAnswer();
+  if (/那覇空港.*(?:後|あと)|到着した後|着いた後/.test(q)) return buildPostNahaArrivalAnswer();
   if (/飛行機|航空|空港|搭乗|jal909|jal914|保安検査|搭乗口|手荷物/.test(q)) {
     return buildFlightAnswer(effectiveQuestion);
   }
