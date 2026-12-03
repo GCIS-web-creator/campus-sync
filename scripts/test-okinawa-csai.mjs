@@ -157,7 +157,7 @@ test('Okinawa schedule Flex replies use colorful structured timeline bubbles and
   assert.match(webhook, /buildOkinawaCsaiFlexMessages/);
   assert.match(webhook, /kind: 'campus_ai_okinawa_flex'/);
   assert.match(webhook, /await replyOkinawaFlex/);
-  assert.match(guide, /flexPages: ST_DAYS\.flatMap/);
+  // Full overview runtime coverage below verifies that all four days become Flex cards.
 
 });
 
