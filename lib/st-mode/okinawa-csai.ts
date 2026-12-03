@@ -285,9 +285,10 @@ function buildFourDayOverview(): OkinawaCsaiReply {
 function buildDayOneClassAnswer(question: string): OkinawaCsaiReply {
   const q = normalize(question);
   const comparesClasses = /7組.*8組|8組.*7組|両クラス|両方|違い|比較|比べ/.test(q);
-  const groups = comparesClasses
+  const selectedClass = /7組/.test(q) ? '7組' : /8組/.test(q) ? '8組' : '';
+  const groups = comparesClasses || !selectedClass
     ? ST_DAY_ONE_GROUP_SCHEDULES
-    : ST_DAY_ONE_GROUP_SCHEDULES.filter(group => q.includes(group.group));
+    : ST_DAY_ONE_GROUP_SCHEDULES.filter(group => group.group === selectedClass);
 
   const wantsHotelArrival = /ホテル.*(?:到着|着)|到着.*ホテル|到着時刻/.test(q);
   const wantsDinner = /夕食|夕飯|晩ご飯|晩ごはん/.test(q);
@@ -365,8 +366,8 @@ function buildDayOneClassAnswer(question: string): OkinawaCsaiReply {
 
 function expandTimedScheduleItems(day: (typeof ST_DAYS)[number]) {
   return day.items.flatMap(item => {
-    const times = (item.time || '').split(/\\s*→\\s*/u).map(value => value.trim()).filter(Boolean);
-    const titles = item.title.split(/\\s*→\\s*/u).map(value => value.trim()).filter(Boolean);
+    const times = (item.time || '').split(/\s*→\s*/u).map(value => value.trim()).filter(Boolean);
+    const titles = item.title.split(/\s*→\s*/u).map(value => value.trim()).filter(Boolean);
     if (times.length > 1 && times.length === titles.length) {
       return titles.map((title, index) => ({
         time: times[index],
