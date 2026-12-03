@@ -225,45 +225,47 @@ export function buildOkinawaCsaiFlexMessages(
     const groups: Array<{ pages: OkinawaFlexPage[]; startIndex: number }> = [];
     let currentPages: OkinawaFlexPage[] = [];
     let currentStartIndex = 0;
-    let globalIndex = 0;
+    let mustUseTextFallback = false;
 
-    for (const page of pages) {
+    for (let pageIndex = 0; pageIndex < pages.length; pageIndex += 1) {
+      const page = pages[pageIndex];
       const candidatePages = [...currentPages, page];
-      const candidateRaw = buildOkinawaCarouselMessage(question, candidatePages, currentStartIndex, pages.length);
-      const candidate = withCampusSyncFooter(candidateRaw);
+      const candidate = withCampusSyncFooter(
+        buildOkinawaCarouselMessage(question, candidatePages, currentStartIndex, pages.length),
+      );
       const tooManyPages = candidatePages.length > MAX_PAGES_PER_CAROUSEL;
       const tooLarge = utf8JsonSize(candidate) > MAX_CAROUSEL_JSON_BYTES;
 
-      if (currentPages.length > 0 && (tooManyPages || tooLarge)) {
-        groups.push({ pages: currentPages, startIndex: currentStartIndex });
-        currentPages = [page];
-        currentStartIndex = globalIndex;
-        const single = withCampusSyncFooter(buildOkinawaCarouselMessage(question, currentPages, currentStartIndex, pages.length));
-        if (utf8JsonSize(single) > MAX_CAROUSEL_JSON_BYTES) {
-          messages = [withCampusSyncFooter(buildOkinawaTextBubble(question, reply.text))];
-          currentPages = [];
+      if (tooManyPages || tooLarge) {
+        if (currentPages.length === 0) {
+          mustUseTextFallback = true;
           break;
         }
-      } else if (tooLarge) {
-        messages = [withCampusSyncFooter(buildOkinawaTextBubble(question, reply.text))];
-        currentPages = [];
-        break;
+        groups.push({ pages: currentPages, startIndex: currentStartIndex });
+        currentPages = [page];
+        currentStartIndex = pageIndex;
+
+        const singlePageMessage = withCampusSyncFooter(
+          buildOkinawaCarouselMessage(question, currentPages, currentStartIndex, pages.length),
+        );
+        if (utf8JsonSize(singlePageMessage) > MAX_CAROUSEL_JSON_BYTES) {
+          mustUseTextFallback = true;
+          break;
+        }
       } else {
         currentPages = candidatePages;
       }
-      globalIndex += 1;
     }
 
-    if (!('messages' in {}) && currentPages.length) {
-      groups.push({ pages: currentPages, startIndex: currentStartIndex });
-    }
-
-    if (currentPages.length || groups.length) {
+    if (!mustUseTextFallback) {
+      if (currentPages.length) groups.push({ pages: currentPages, startIndex: currentStartIndex });
       messages = groups.map(group => withCampusSyncFooter(
         buildOkinawaCarouselMessage(question, group.pages, group.startIndex, pages.length),
       ));
+      if (messages.length > MAX_REPLY_MESSAGES) mustUseTextFallback = true;
     }
-    if (messages.length > MAX_REPLY_MESSAGES) {
+
+    if (mustUseTextFallback) {
       messages = [withCampusSyncFooter(buildOkinawaTextBubble(question, reply.text))];
     }
   }
