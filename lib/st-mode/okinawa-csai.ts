@@ -190,8 +190,17 @@ function resolveFollowUpQuestion(question: string, previousDate?: string | null)
 
 export function getOkinawaCsaiContextDate(question: string, now = new Date(), previousDate?: string | null): string | null {
   const resolvedQuestion = resolveFollowUpQuestion(question, previousDate);
-  const day = getTripDay(resolvedQuestion, now);
-  if (day) return day.date;
+  const explicit = getExplicitDate(resolvedQuestion);
+  if (explicit) return explicit;
+  const q = normalize(resolvedQuestion);
+  if (/[1-4]日目|二日目|三日目|四日目|初日|最終日/.test(q)) {
+    const day = getTripDay(resolvedQuestion, now);
+    if (day) return day.date;
+  }
+  if (/[1-8]号車|号車別|バスごと.*体験|体験内容/.test(q)) return '2026-12-05';
+  if (/那覇空港.*(?:後|あと)|到着した後|着いた後/.test(q)) return '2026-12-04';
+  if (/帰り|復路|帰京|JAL914|羽田に着/.test(q)) return '2026-12-07';
+  if (/ひめゆり|平和祈念|那覇国際高校|南西観光ホテル/.test(q)) return '2026-12-04';
   const today = tokyoDateKey(now);
   return ST_DAYS.some(item => item.date === today) ? today : (previousDate || null);
 }
