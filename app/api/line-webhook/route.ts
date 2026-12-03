@@ -10,7 +10,7 @@ import { buildCampusAiFlexMessage, buildNoticeFlexMessage, buildExamScopeFlexMes
 import { buildLineGoogleSearchFlexMessage, type LineGoogleSearchResult } from '@/lib/line-google-search-flex';
 import { findLineSchoolMaterialMatches, parseLineSchoolMaterialSearchRequest, type LineSchoolMaterialSearchResult } from '@/lib/line-school-material-search';
 import { getLineHumorAnswer } from '@/lib/line-humor';
-import { getOkinawaCsaiReply } from '@/lib/st-mode/okinawa-csai';
+import { getOkinawaCsaiReply, getOkinawaCsaiContextDate } from '@/lib/st-mode/okinawa-csai';
 import { buildOkinawaCsaiFlexMessages, type OkinawaFlexReply } from '@/lib/st-mode/okinawa-flex';
 import { isLineMarketQuestion, getLineMarketSnapshots } from '@/lib/line-market-data';
 import { buildLineMarketFlexMessage } from '@/lib/line-market-flex';
@@ -436,6 +436,77 @@ function getLineAssignmentAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   return url && key ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) : null;
+}
+
+const LINE_OKINAWA_CONTEXT_PREFIX = '__CAMPUSSYNC_OKINAWA_CONTEXT__:';
+
+async function getLineOkinawaContextDate(chatId: string): Promise<string | null> {
+  const admin = getLineAssignmentAdmin();
+  if (!admin) return null;
+  const { data, error } = await admin
+    .from('line_ai_group_conversations')
+    .select('messages, expires_at')
+    .eq('chat_id', chatId)
+    .maybeSingle();
+  if (error) {
+    console.error('LINE Okinawa context lookup failed:', error.message);
+    return null;
+  }
+  const expiresAt = Date.parse(String(data?.expires_at || ''));
+  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() || !Array.isArray(data?.messages)) return null;
+  for (const item of data.messages) {
+    if (!item || typeof item !== 'object') continue;
+    const content = (item as Record<string, unknown>).content;
+    if (typeof content !== 'string' || !content.startsWith(LINE_OKINAWA_CONTEXT_PREFIX)) continue;
+    try {
+      const parsed = JSON.parse(content.slice(LINE_OKINAWA_CONTEXT_PREFIX.length)) as { date?: unknown };
+      if (typeof parsed.date === 'string' && /^2026-12-0[4-7]$/.test(parsed.date)) return parsed.date;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+async function saveLineOkinawaContextDate(
+  chatId: string,
+  chatType: 'user' | 'group' | 'room',
+  botSlot: 0 | 1 | 2 | 3 | 4 | 5,
+  date: string,
+): Promise<void> {
+  const admin = getLineAssignmentAdmin();
+  if (!admin) return;
+  const { data, error: readError } = await admin
+    .from('line_ai_group_conversations')
+    .select('messages')
+    .eq('chat_id', chatId)
+    .maybeSingle();
+  if (readError) {
+    console.error('LINE Okinawa context read-before-save failed:', readError.message);
+    return;
+  }
+  const existing = Array.isArray(data?.messages) ? data.messages as unknown[] : [];
+  const preserved = existing.filter(item => {
+    if (!item || typeof item !== 'object') return true;
+    const value = (item as Record<string, unknown>).content;
+    return typeof value !== 'string' || !value.startsWith(LINE_OKINAWA_CONTEXT_PREFIX);
+  });
+  const now = new Date();
+  const messages = [
+    ...preserved,
+    { role: 'system', content: LINE_OKINAWA_CONTEXT_PREFIX + JSON.stringify({ date }) },
+  ].slice(-12);
+  const { error } = await admin
+    .from('line_ai_group_conversations')
+    .upsert({
+      chat_id: chatId,
+      chat_type: chatType,
+      bot_slot: botSlot,
+      messages,
+      updated_at: now.toISOString(),
+      expires_at: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+    }, { onConflict: 'chat_id' });
+  if (error) console.error('LINE Okinawa context save failed:', error.message);
 }
 
 type LineGroupAiMessage = { role: 'user' | 'assistant'; content: string };
@@ -2189,15 +2260,24 @@ async function handleLineEvents(
     if (!hasTrigger) return;
 
     // 沖縄モードは共有のST行程・学校案内・天気を根拠にする。個人の班別行程は扱わない。
-    const okinawaReply = await getOkinawaCsaiReply(question, new Date(), getCampusSyncBaseUrl());
+    const okinawaDestinationType: 'user' | 'group' | 'room' = event.source?.type === 'room'
+      ? 'room' : event.source?.type === 'group' ? 'group' : 'user';
+    const okinawaDestinationId = event.source?.type === 'room'
+      ? event.source.roomId || null
+      : event.source?.type === 'group'
+        ? event.source.groupId || null
+        : event.source?.userId || null;
+    const conversationId = okinawaDestinationId;
+    const messageNow = new Date();
+    const previousOkinawaDate = conversationId && /その次の日|次の日|翌日/u.test(question)
+      ? await getLineOkinawaContextDate(conversationId)
+      : null;
+    const okinawaReply = await getOkinawaCsaiReply(question, messageNow, getCampusSyncBaseUrl(), previousOkinawaDate);
     if (okinawaReply) {
-      const okinawaDestinationType: 'user' | 'group' | 'room' = event.source?.type === 'room'
-        ? 'room' : event.source?.type === 'group' ? 'group' : 'user';
-      const okinawaDestinationId = event.source?.type === 'room'
-        ? event.source.roomId || null
-        : event.source?.type === 'group'
-          ? event.source.groupId || null
-          : event.source?.userId || null;
+      const nextOkinawaDate = getOkinawaCsaiContextDate(question, messageNow, previousOkinawaDate);
+      if (conversationId && nextOkinawaDate) {
+        await saveLineOkinawaContextDate(conversationId, okinawaDestinationType, botSlot, nextOkinawaDate);
+      }
       await replyOkinawaFlex(
         event.replyToken,
         question,
