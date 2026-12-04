@@ -43,7 +43,7 @@ export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
   const delay: number[] = [];
   STELLA_FRONT_TURRETS.forEach(([x, y, z], index) => {
     ports.push(new THREE.Vector3(x, y, z - 0.013));
-    delay.push(Math.round((0.05 - y) / 0.02) * 0.045 + random(-0.01, 0.01));
+    delay.push(Math.round((0.024 - y) / 0.01) * 0.045 + random(-0.01, 0.01));
   });
   const flashGeometry = keep(new THREE.CircleGeometry(STELLA_TURRET_RADIUS * 1.3, 16));
   const flashes = new THREE.InstancedMesh(flashGeometry, keep(new THREE.MeshBasicMaterial({ ...additive, color: 0xffffff })), COUNT);

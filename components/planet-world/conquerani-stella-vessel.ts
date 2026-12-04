@@ -48,10 +48,10 @@ function solid(stations: Station[]) {
   return geometry;
 }
 
-// Small turrets on the flat front face (z = -0.492): 3 columns x 6 rows on each flank, in ship lengths.
-export const STELLA_TURRET_RADIUS = 0.0034;
+// Small turrets on the flat front face (z = -0.492): 3 columns x 6 rows on each side, inside the dark face between the muzzles and the side edge, in ship lengths.
+export const STELLA_TURRET_RADIUS = 0.003;
 export const STELLA_FRONT_TURRETS: ReadonlyArray<readonly [number, number, number]> = [-1, 1].flatMap((side) =>
-  [0, 1, 2, 3, 4, 5].flatMap((row) => [0.06, 0.07, 0.08].map((x) => [side * x, 0.05 - row * 0.02, -0.492] as const)));
+  [0, 1, 2, 3, 4, 5].flatMap((row) => [0.06, 0.0685, 0.077].map((x) => [side * x, 0.024 - row * 0.01, -0.492] as const)));
 // The great cannon's bore, centre of the prow.
 export const STELLA_BORE = [0, 0.008, -0.489] as const;
 
