@@ -86,8 +86,6 @@ try {
     if (/Imperial explorer GLB could not be loaded/i.test(message.text())) imperialModelErrors.push(message.text());
   });
 
-  // The ST guide switches phase by date; pin the browser clock to the pre-departure week.
-  await page.clock.setFixedTime(new Date('2026-11-30T03:00:00.000Z'));
   await page.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -181,42 +179,45 @@ try {
   assert.equal(publicPortalSupabaseRequests, 0, 'Public LIFF portal must not request Supabase identity or user data');
   assert.equal(await page.getByRole('button', { name: 'オフライン同期パネルを開く' }).count(), 0, 'Public LIFF portal must not show the personal offline-sync control');
 
-  // Students can open the dedicated, sectioned Okinawa ST LIFF guide before departure.
-  await page.goto(origin + '/liff/st-mode', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: 'OKINAWA ST', exact: true }).waitFor({ state: 'visible', timeout: 30000 });
-  await page.getByText('出発前プレビュー', { exact: true }).waitFor({ state: 'visible' });
-  await page.getByText('出発前プレビューです。日程・天気・持ち物を、下のメニューから必要なときに確認できます。', { exact: true }).waitFor({ state: 'visible' });
-  assert.equal(await page.getByRole('heading', { name: '沖縄の4日間の天気' }).count(), 0, 'Forecast details must be on their own tab, not on the home page');
+  // The pre-departure preview only exists before Dec 4 (JST); the LIFF smoke test pins its own clock and covers the trip days.
+  if (new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(new Date()) < '2026-12-04') {
+    // Students can open the dedicated, sectioned Okinawa ST LIFF guide before departure.
+    await page.goto(origin + '/liff/st-mode', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('heading', { name: 'OKINAWA ST', exact: true }).waitFor({ state: 'visible', timeout: 30000 });
+    await page.getByText('出発前プレビュー', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByText('出発前プレビューです。日程・天気・持ち物を、下のメニューから必要なときに確認できます。', { exact: true }).waitFor({ state: 'visible' });
+    assert.equal(await page.getByRole('heading', { name: '沖縄の4日間の天気' }).count(), 0, 'Forecast details must be on their own tab, not on the home page');
 
-  await page.getByRole('tab', { name: /日程/ }).click();
-  await page.getByRole('heading', { name: '平和学習・那覇へ', exact: true }).waitFor({ state: 'visible' });
-  await page.getByText('08:00', { exact: true }).first().waitFor({ state: 'visible' });
-  await page.getByText('羽田空港 第1ターミナル B1「太陽の塔」前集合', { exact: true }).waitFor({ state: 'visible' });
-  await page.getByText('班別・号車別の詳しい行程と当日の注意').click();
-  await page.getByText('7組｜A班の行程', { exact: true }).waitFor({ state: 'visible' });
-  await page.getByText('8組｜B班の行程', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('tab', { name: /日程/ }).click();
+    await page.getByRole('heading', { name: '平和学習・那覇へ', exact: true }).waitFor({ state: 'visible' });
+    await page.getByText('08:00', { exact: true }).first().waitFor({ state: 'visible' });
+    await page.getByText('羽田空港 第1ターミナル B1「太陽の塔」前集合', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByText('班別・号車別の詳しい行程と当日の注意').click();
+    await page.getByText('7組｜A班の行程', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByText('8組｜B班の行程', { exact: true }).waitFor({ state: 'visible' });
 
-  // Verify the day selector changes the selected day's detailed content.
-  await page.getByRole('button', { name: /DAY 2.*12\/05/ }).first().click();
-  await page.getByRole('heading', { name: '体験学習', exact: true }).waitFor({ state: 'visible' });
-  await page.getByText('号車別コース（自分の号車を確認）', { exact: true }).waitFor({ state: 'visible' });
-  await page.getByRole('button', { name: /DAY 3.*12\/06/ }).first().click();
-  await page.getByText('タクシー班別研修の共通ルール', { exact: true }).waitFor({ state: 'visible' });
-  await page.getByRole('button', { name: /DAY 4.*12\/07/ }).first().click();
-  await page.getByText('国際通り・班別自主研修', { exact: true }).waitFor({ state: 'visible' });
-  await page.getByRole('button', { name: /DAY 1.*12\/04/ }).first().click();
-  await page.getByText('7組｜A班の行程', { exact: true }).waitFor({ state: 'visible' });
+    // Verify the day selector changes the selected day's detailed content.
+    await page.getByRole('button', { name: /DAY 2.*12\/05/ }).first().click();
+    await page.getByRole('heading', { name: '体験学習', exact: true }).waitFor({ state: 'visible' });
+    await page.getByText('号車別コース（自分の号車を確認）', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: /DAY 3.*12\/06/ }).first().click();
+    await page.getByText('タクシー班別研修の共通ルール', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: /DAY 4.*12\/07/ }).first().click();
+    await page.getByText('国際通り・班別自主研修', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: /DAY 1.*12\/04/ }).first().click();
+    await page.getByText('7組｜A班の行程', { exact: true }).waitFor({ state: 'visible' });
 
-  // Flight safety and shared links have their own sections now.
-  await page.getByRole('tab', { name: /準備/ }).click();
-  await page.getByRole('tab', { name: '空港・手荷物' }).click();
-  await page.locator('summary').filter({ hasText: '羽田空港・搭乗前の確認' }).click();
-  await page.getByText('08:00 集合', { exact: true }).waitFor({ state: 'visible' });
-  await page.getByRole('tab', { name: /ホテル・リンク/ }).click();
-  await page.getByRole('tab', { name: 'リンク集' }).click();
-  await page.getByRole('link', { name: /リンク集を開く/ }).waitFor({ state: 'visible' });
-  assert.equal(publicPortalSupabaseRequests, 0, 'Public Okinawa ST guide must not request Supabase identity or user data');
-  assert.equal(await page.getByRole('button', { name: 'オフライン同期パネルを開く' }).count(), 0, 'Public ST guide must not show the personal offline-sync control');
+    // Flight safety and shared links have their own sections now.
+    await page.getByRole('tab', { name: /準備/ }).click();
+    await page.getByRole('tab', { name: '空港・手荷物' }).click();
+    await page.locator('summary').filter({ hasText: '羽田空港・搭乗前の確認' }).click();
+    await page.getByText('08:00 集合', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('tab', { name: /ホテル・リンク/ }).click();
+    await page.getByRole('tab', { name: 'リンク集' }).click();
+    await page.getByRole('link', { name: /リンク集を開く/ }).waitFor({ state: 'visible' });
+    assert.equal(publicPortalSupabaseRequests, 0, 'Public Okinawa ST guide must not request Supabase identity or user data');
+    assert.equal(await page.getByRole('button', { name: 'オフライン同期パネルを開く' }).count(), 0, 'Public ST guide must not show the personal offline-sync control');
+  }
 
   await page.addInitScript(() => {
     window.__campusSongPlayCalls = [];

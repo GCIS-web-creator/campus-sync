@@ -1,0 +1,254 @@
+{
+  "schema": "campussync.planet-catalog-assets/1",
+  "source": "campussync-planet-kit-50planets.zip",
+  "surfaceTextureSize": "512x256",
+  "auxiliaryTextureSize": "256x128",
+  "count": 30,
+  "ids": [
+    "planet-021",
+    "planet-022",
+    "planet-023",
+    "planet-024",
+    "planet-025",
+    "planet-026",
+    "planet-027",
+    "planet-028",
+    "planet-029",
+    "planet-030",
+    "planet-031",
+    "planet-032",
+    "planet-033",
+    "planet-034",
+    "planet-035",
+    "planet-036",
+    "planet-037",
+    "planet-038",
+    "planet-039",
+    "planet-040",
+    "planet-041",
+    "planet-042",
+    "planet-043",
+    "planet-044",
+    "planet-045",
+    "planet-046",
+    "planet-047",
+    "planet-048",
+    "planet-049",
+    "planet-050"
+  ],
+  "planets": [
+    {
+      "id": "planet-021",
+      "files": {
+        "clouds": "planets/planet-021/clouds.webp",
+        "emissive": "planets/planet-021/emissive.webp",
+        "surface": "planets/planet-021/surface.webp"
+      }
+    },
+    {
+      "id": "planet-022",
+      "files": {
+        "surface": "planets/planet-022/surface.webp"
+      }
+    },
+    {
+      "id": "planet-023",
+      "files": {
+        "clouds": "planets/planet-023/clouds.webp",
+        "surface": "planets/planet-023/surface.webp"
+      }
+    },
+    {
+      "id": "planet-024",
+      "files": {
+        "clouds": "planets/planet-024/clouds.webp",
+        "surface": "planets/planet-024/surface.webp"
+      }
+    },
+    {
+      "id": "planet-025",
+      "files": {
+        "clouds": "planets/planet-025/clouds.webp",
+        "surface": "planets/planet-025/surface.webp"
+      }
+    },
+    {
+      "id": "planet-026",
+      "files": {
+        "clouds": "planets/planet-026/clouds.webp",
+        "emissive": "planets/planet-026/emissive.webp",
+        "surface": "planets/planet-026/surface.webp"
+      }
+    },
+    {
+      "id": "planet-027",
+      "files": {
+        "clouds": "planets/planet-027/clouds.webp",
+        "surface": "planets/planet-027/surface.webp"
+      }
+    },
+    {
+      "id": "planet-028",
+      "files": {
+        "clouds": "planets/planet-028/clouds.webp",
+        "surface": "planets/planet-028/surface.webp"
+      }
+    },
+    {
+      "id": "planet-029",
+      "files": {
+        "surface": "planets/planet-029/surface.webp"
+      }
+    },
+    {
+      "id": "planet-030",
+      "files": {
+        "clouds": "planets/planet-030/clouds.webp",
+        "surface": "planets/planet-030/surface.webp"
+      }
+    },
+    {
+      "id": "planet-031",
+      "files": {
+        "clouds": "planets/planet-031/clouds.webp",
+        "surface": "planets/planet-031/surface.webp"
+      }
+    },
+    {
+      "id": "planet-032",
+      "files": {
+        "clouds": "planets/planet-032/clouds.webp",
+        "surface": "planets/planet-032/surface.webp"
+      }
+    },
+    {
+      "id": "planet-033",
+      "files": {
+        "clouds": "planets/planet-033/clouds.webp",
+        "surface": "planets/planet-033/surface.webp"
+      }
+    },
+    {
+      "id": "planet-034",
+      "files": {
+        "clouds": "planets/planet-034/clouds.webp",
+        "ring": "planets/planet-034/ring.webp",
+        "surface": "planets/planet-034/surface.webp"
+      }
+    },
+    {
+      "id": "planet-035",
+      "files": {
+        "clouds": "planets/planet-035/clouds.webp",
+        "surface": "planets/planet-035/surface.webp"
+      }
+    },
+    {
+      "id": "planet-036",
+      "files": {
+        "surface": "planets/planet-036/surface.webp"
+      }
+    },
+    {
+      "id": "planet-037",
+      "files": {
+        "clouds": "planets/planet-037/clouds.webp",
+        "surface": "planets/planet-037/surface.webp"
+      }
+    },
+    {
+      "id": "planet-038",
+      "files": {
+        "clouds": "planets/planet-038/clouds.webp",
+        "emissive": "planets/planet-038/emissive.webp",
+        "surface": "planets/planet-038/surface.webp"
+      }
+    },
+    {
+      "id": "planet-039",
+      "files": {
+        "clouds": "planets/planet-039/clouds.webp",
+        "surface": "planets/planet-039/surface.webp"
+      }
+    },
+    {
+      "id": "planet-040",
+      "files": {
+        "clouds": "planets/planet-040/clouds.webp",
+        "surface": "planets/planet-040/surface.webp"
+      }
+    },
+    {
+      "id": "planet-041",
+      "files": {
+        "clouds": "planets/planet-041/clouds.webp",
+        "surface": "planets/planet-041/surface.webp"
+      }
+    },
+    {
+      "id": "planet-042",
+      "files": {
+        "clouds": "planets/planet-042/clouds.webp",
+        "emissive": "planets/planet-042/emissive.webp",
+        "surface": "planets/planet-042/surface.webp"
+      }
+    },
+    {
+      "id": "planet-043",
+      "files": {
+        "clouds": "planets/planet-043/clouds.webp",
+        "emissive": "planets/planet-043/emissive.webp",
+        "surface": "planets/planet-043/surface.webp"
+      }
+    },
+    {
+      "id": "planet-044",
+      "files": {
+        "clouds": "planets/planet-044/clouds.webp",
+        "surface": "planets/planet-044/surface.webp"
+      }
+    },
+    {
+      "id": "planet-045",
+      "files": {
+        "clouds": "planets/planet-045/clouds.webp",
+        "surface": "planets/planet-045/surface.webp"
+      }
+    },
+    {
+      "id": "planet-046",
+      "files": {
+        "clouds": "planets/planet-046/clouds.webp",
+        "surface": "planets/planet-046/surface.webp"
+      }
+    },
+    {
+      "id": "planet-047",
+      "files": {
+        "clouds": "planets/planet-047/clouds.webp",
+        "surface": "planets/planet-047/surface.webp"
+      }
+    },
+    {
+      "id": "planet-048",
+      "files": {
+        "clouds": "planets/planet-048/clouds.webp",
+        "surface": "planets/planet-048/surface.webp"
+      }
+    },
+    {
+      "id": "planet-049",
+      "files": {
+        "clouds": "planets/planet-049/clouds.webp",
+        "surface": "planets/planet-049/surface.webp"
+      }
+    },
+    {
+      "id": "planet-050",
+      "files": {
+        "clouds": "planets/planet-050/clouds.webp",
+        "surface": "planets/planet-050/surface.webp"
+      }
+    }
+  ]
+}
