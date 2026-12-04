@@ -88,6 +88,8 @@ try {
   assert.equal(await page.locator('img[src^="/weather-icons/"]').count() >= 4, true, 'The forecast should use the existing weather SVG set');
 
   await page.getByRole('tab', { name: /日程/ }).click();
+  // The schedule opens on the current trip day, so pick DAY 1 explicitly instead of depending on today's date.
+  await page.getByRole('button', { name: /DAY 1/ }).click();
   await page.getByRole('heading', { name: '平和学習・那覇へ' }).waitFor({ state: 'visible' });
   await page.getByRole('button', { name: /DAY 2/ }).click();
   await page.getByRole('heading', { name: '体験学習' }).waitFor({ state: 'visible' });
