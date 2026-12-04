@@ -34,6 +34,8 @@ try {
     locale: 'ja-JP',
     reducedMotion: 'reduce',
   });
+  // The fixtures describe a fixed trip week; pin the browser clock so the smoke test does not depend on today's date.
+  await page.clock.setFixedTime(new Date('2026-11-30T03:00:00.000Z'));
   await page.route('https://tile.openstreetmap.org/**', (route) => route.fulfill({
     status: 200,
     contentType: 'image/png',
