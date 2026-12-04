@@ -1,15 +1,14 @@
 import * as THREE from 'three';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
+import { STELLA_BORE, STELLA_FRONT_TURRETS, STELLA_TURRET_RADIUS } from './conquerani-stella-vessel';
 
-// コンカラニステラの中性子砲。小口径は艦首に埋め込んだ21門（横3×縦7）の連射、
+// コンカラニステラの中性子砲。小口径は艦首に埋め込んだ36門（左右の側面に横3×縦6ずつ）の連射、
 // 主砲は長押しでチャージし、満たしてから離すと発射する特大の中性子砲弾。
 // 長さの単位は艦長（機首は -Z）。
 
 type Resources = Array<{ dispose: () => void }>;
 
-const COLUMNS = 3;
-const ROWS = 7;
-const COUNT = COLUMNS * ROWS;
+const COUNT = STELLA_FRONT_TURRETS.length;
 const CYCLE = 0.55;
 const CHARGE_SECONDS = 2.4;
 const COOLDOWN_SECONDS = 3.5;
@@ -26,14 +25,10 @@ export type BatteryInput = { small: boolean; big: boolean };
 export type BatteryHud = { charge: number; state: 'ready' | 'charging' | 'full' | 'firing' | 'cooling'; cooldown: number };
 
 export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
-  // The guns sit on the real foremost point of the hull, sized to its height.
-  ship.updateWorldMatrix(true, true);
-  const hullBox = new THREE.Box3().setFromObject(ship).applyMatrix4(new THREE.Matrix4().copy(ship.matrixWorld).invert());
-  const unit = VOYAGE_SCALE.spacecraftLength;
-  const NOSE_Z = hullBox.min.z / unit;
-  const noseY = (hullBox.min.y + hullBox.max.y) / 2 / unit;
-  const hullHeight = (hullBox.max.y - hullBox.min.y) / unit;
-  const rowGap = Math.min(0.018, Math.max(0.006, hullHeight * 0.11));
+  // Small guns fire from the real front turrets; the great shell leaves the central bore.
+  const NOSE_Z = STELLA_BORE[2] - 0.002;
+  const noseY = STELLA_BORE[1];
+  const rowGap = STELLA_TURRET_RADIUS * 2.6;
   const root = new THREE.Group();
   root.visible = false;
   root.renderOrder = 50;
@@ -46,13 +41,11 @@ export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
   // Muzzle flashes at the 21 ports.
   const ports: THREE.Vector3[] = [];
   const delay: number[] = [];
-  for (let row = 0; row < ROWS; row += 1) {
-    for (let column = 0; column < COLUMNS; column += 1) {
-      ports.push(new THREE.Vector3((column - 1) * rowGap * 1.4, noseY + (3 - row) * rowGap, NOSE_Z - 0.002));
-      delay.push(row * 0.045 + random(-0.01, 0.01));
-    }
-  }
-  const flashGeometry = keep(new THREE.CircleGeometry(Math.max(0.004, rowGap * 0.6), 16));
+  STELLA_FRONT_TURRETS.forEach(([x, y, z], index) => {
+    ports.push(new THREE.Vector3(x, y, z - 0.013));
+    delay.push(Math.round((0.05 - y) / 0.02) * 0.045 + random(-0.01, 0.01));
+  });
+  const flashGeometry = keep(new THREE.CircleGeometry(STELLA_TURRET_RADIUS * 1.3, 16));
   const flashes = new THREE.InstancedMesh(flashGeometry, keep(new THREE.MeshBasicMaterial({ ...additive, color: 0xffffff })), COUNT);
   flashes.frustumCulled = false;
   const matrix = new THREE.Matrix4();
@@ -67,7 +60,7 @@ export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
   ports.forEach((port, index) => {
     origins.set([port.x, port.y, port.z], index * 3);
     timing.set([CYCLE, ((-delay[index] / CYCLE) % 1 + 1) % 1, random(22, 27), random(0.43, 0.57)], index * 4);
-    shape.set([rowGap * 0.55, 1, 6.5], index * 3);
+    shape.set([STELLA_TURRET_RADIUS * 1.1, 1, 6.5], index * 3);
     shine[index] = random(0.85, 1.15);
   });
   const quad = new THREE.PlaneGeometry(1, 1);
@@ -143,7 +136,7 @@ export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
   root.add(ring);
 
   // The great shell is as wide as the cannon it leaves: a few port-widths, not a wall of light.
-  const beamWidth = Math.max(0.016, rowGap * 2.2);
+  const beamWidth = 0.02;
   // State of the great shell.
   let state: BatteryHud['state'] = 'ready';
   let charge = 0;
