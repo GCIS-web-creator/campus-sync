@@ -1,0 +1,225 @@
+import * as THREE from 'three';
+import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
+import { STELLA_BORE, STELLA_FRONT_TURRETS, STELLA_TURRET_RADIUS } from './conquerani-stella-vessel';
+
+// コンカラニステラの中性子砲。小口径は艦首に埋め込んだ36門（左右の側面に横3×縦6ずつ）の連射、
+// 主砲は長押しでチャージし、満たしてから離すと発射する特大の中性子砲弾。
+// 長さの単位は艦長（機首は -Z）。
+
+type Resources = Array<{ dispose: () => void }>;
+
+const COUNT = STELLA_FRONT_TURRETS.length;
+const CYCLE = 0.55;
+const CHARGE_SECONDS = 2.4;
+const COOLDOWN_SECONDS = 3.5;
+const BEAM_SECONDS = 1.8;
+const BEAM_REACH = 16;
+
+const smooth = (t: number, a: number, b: number) => {
+  const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return x * x * (3 - 2 * x);
+};
+const random = (a: number, b: number) => a + Math.random() * (b - a);
+
+export type BatteryInput = { small: boolean; big: boolean };
+export type BatteryHud = { charge: number; state: 'ready' | 'charging' | 'full' | 'firing' | 'cooling'; cooldown: number };
+
+export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
+  // Small guns fire from the real front turrets; the great shell leaves the central bore.
+  const NOSE_Z = STELLA_BORE[2] - 0.002;
+  const noseY = STELLA_BORE[1];
+  const root = new THREE.Group();
+  root.visible = false;
+  root.renderOrder = 50;
+  // The vessel's own units are voyage units (one ship = spacecraftLength); the guns are drawn in ship lengths.
+  root.scale.setScalar(VOYAGE_SCALE.spacecraftLength);
+  ship.add(root);
+  const keep = <T extends { dispose: () => void }>(resource: T) => { resources.push(resource); return resource; };
+  const additive = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide } as const;
+
+  // Muzzle flashes at the 21 ports.
+  const ports: THREE.Vector3[] = [];
+  const delay: number[] = [];
+  STELLA_FRONT_TURRETS.forEach(([x, y, z]) => {
+    ports.push(new THREE.Vector3(x, y, z - 0.013));
+    delay.push(Math.round((0.024 - y) / 0.01) * 0.045 + random(-0.01, 0.01));
+  });
+  const flashGeometry = keep(new THREE.CircleGeometry(STELLA_TURRET_RADIUS * 1.3, 16));
+  const flashes = new THREE.InstancedMesh(flashGeometry, keep(new THREE.MeshBasicMaterial({ ...additive, color: 0xffffff })), COUNT);
+  flashes.frustumCulled = false;
+  const matrix = new THREE.Matrix4();
+  ports.forEach((port, index) => { matrix.makeTranslation(port.x, port.y, port.z); flashes.setMatrixAt(index, matrix); flashes.setColorAt(index, new THREE.Color(0, 0, 0)); });
+  root.add(flashes);
+
+  // Purple shells, flying forward from every port in a staggered volley.
+  const origins = new Float32Array(COUNT * 3);
+  const timing = new Float32Array(COUNT * 4);
+  const shape = new Float32Array(COUNT * 3);
+  const shine = new Float32Array(COUNT);
+  ports.forEach((port, index) => {
+    origins.set([port.x, port.y, port.z], index * 3);
+    timing.set([CYCLE, ((-delay[index] / CYCLE) % 1 + 1) % 1, random(22, 27), random(0.43, 0.57)], index * 4);
+    shape.set([STELLA_TURRET_RADIUS * 1.1, 1, 6.5], index * 3);
+    shine[index] = random(0.85, 1.15);
+  });
+  const quad = new THREE.PlaneGeometry(1, 1);
+  const shellGeometry = keep(new THREE.InstancedBufferGeometry());
+  shellGeometry.index = quad.index;
+  shellGeometry.attributes.position = quad.attributes.position;
+  shellGeometry.attributes.uv = quad.attributes.uv;
+  shellGeometry.instanceCount = COUNT;
+  shellGeometry.setAttribute('aO', new THREE.InstancedBufferAttribute(origins, 3));
+  shellGeometry.setAttribute('aP', new THREE.InstancedBufferAttribute(timing, 4));
+  shellGeometry.setAttribute('aK', new THREE.InstancedBufferAttribute(shape, 3));
+  shellGeometry.setAttribute('aC', new THREE.InstancedBufferAttribute(shine, 1));
+  const shellUniforms = { uT: { value: 0 }, uCam: { value: new THREE.Vector3() }, uLevel: { value: 0 } };
+  const shells = new THREE.Mesh(shellGeometry, keep(new THREE.ShaderMaterial({
+    ...additive, uniforms: shellUniforms,
+    vertexShader: `attribute vec3 aO,aK;attribute vec4 aP;attribute float aC;uniform float uT;uniform vec3 uCam;varying vec2 vUv;varying float vB,vM;
+    void main(){float life=aK.z/aP.z;float age=fract(uT/aP.x+aP.y)*aP.x;float s=age/life;
+    vec3 dir=vec3(0.,0.,-1.);vec3 head=aO+dir*(s*aK.z);vec3 tl=head+dir*((position.x-.5)*aP.w);
+    vec3 perp=normalize(cross(dir,normalize(uCam-head)));
+    vec3 p=tl+perp*position.y*aK.x*2.;if(age>life)p=vec3(1e6);
+    vUv=uv;vM=aK.y;vB=aC*(.6+.4*sin(s*3.14159));gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+    fragmentShader: `uniform float uLevel;varying vec2 vUv;varying float vB,vM;
+    void main(){float e=exp(-pow((vUv.y-.5)*3.4,2.));float x=vUv.x;float body=pow(x,1.6),core=pow(e,5.)*pow(x,2.5);
+    vec3 c=mix(vec3(.35,.05,.9),vec3(.75,.35,1.),body)*e*body*1.8+vec3(.95,.85,1.)*core*(1.+vM*1.5);
+    gl_FragColor=vec4(c*vB*(1.+vM*.6)*uLevel,1.);}`,
+  })));
+  shells.frustumCulled = false;
+  root.add(shells);
+
+  // The great shell: a thick beam that stretches out in an instant, then thins as its tail flies off.
+  const beamUniforms = { uA: { value: 0 }, uX0: { value: 0 }, uX1: { value: 0 }, uTh: { value: 0.03 }, uTf: { value: 0 }, uT: { value: 0 }, uCam: { value: new THREE.Vector3() } };
+  const beam = new THREE.Mesh(keep(new THREE.PlaneGeometry(1, 1)), keep(new THREE.ShaderMaterial({
+    ...additive, uniforms: beamUniforms,
+    vertexShader: `uniform float uX0,uX1,uTh;uniform vec3 uCam;varying vec2 vUv;varying float vX;
+    void main(){vUv=uv;float x=mix(uX0,uX1,uv.x);vX=x;vec3 c=vec3(0.,${noseY.toFixed(5)},-x);vec3 perp=normalize(cross(vec3(0.,0.,-1.),normalize(uCam-c)));
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(c+perp*(uv.y-.5)*uTh*2.,1.);}`,
+    fragmentShader: `varying vec2 vUv;varying float vX;uniform float uA,uTf,uT;
+    float h(float n){return fract(sin(n*91.3)*437.5);}
+    void main(){
+      float y=(vUv.y-.5)*2.;
+      float t=smoothstep(1.,.9,vUv.x)*mix(1.,smoothstep(0.,.15,vUv.x),uTf);
+      // Hot white core inside a violet sheath, with a faint outer corona.
+      float core=exp(-pow(y*4.2,2.));
+      float sheath=exp(-pow(y*1.7,2.));
+      float corona=exp(-pow(y*.85,2.))*.35;
+      // Energy flowing out along the beam: bright knots and thin rings travelling forward.
+      float flow=.62+.38*sin(vX*38.-uT*55.+sin(y*7.+uT*9.)*1.3);
+      float knots=pow(.5+.5*sin(vX*11.-uT*34.),6.)*.9;
+      float rings=pow(abs(sin(vX*60.-uT*80.)),30.)*exp(-pow(y*1.4,2.))*.7;
+      float grain=h(floor(vX*140.)+floor((y+1.)*6.)+floor(uT*30.))*.25;
+      vec3 c=vec3(.42,.08,1.)*sheath*(flow+grain)+vec3(.6,.35,1.)*corona
+        +vec3(.85,.7,1.)*core*(1.2+knots)+vec3(1.)*pow(core,3.)*1.8+vec3(.7,.4,1.)*rings;
+      gl_FragColor=vec4(c*t*uA,1.);
+    }`,
+  })));
+  beam.frustumCulled = false;
+  beam.visible = false;
+  root.add(beam);
+
+  const glowUniforms = { uO: { value: 0 } };
+  const glow = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.2, 0.2)), keep(new THREE.ShaderMaterial({
+    ...additive, uniforms: glowUniforms,
+    vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'varying vec2 vUv;uniform float uO;void main(){float r=length(vUv-.5)*2.;float e=exp(-r*r*6.),c=exp(-r*r*40.);gl_FragColor=vec4(mix(vec3(.55,.15,1.),vec3(1.,.95,1.),c)*e*2.4,e*uO);}',
+  })));
+  glow.position.set(0, noseY, NOSE_Z - 0.004);
+  glow.visible = false;
+  root.add(glow);
+
+  const ring = new THREE.Mesh(keep(new THREE.RingGeometry(0.92, 1, 96)), keep(new THREE.MeshBasicMaterial({ ...additive, color: new THREE.Color(0.7, 0.3, 1).multiplyScalar(2) })));
+  ring.position.set(0, noseY, NOSE_Z - 0.004);
+  ring.visible = false;
+  root.add(ring);
+
+  // The great shell is as wide as the cannon it leaves: a few port-widths, not a wall of light.
+  const beamWidth = 0.02;
+  // State of the great shell.
+  let state: BatteryHud['state'] = 'ready';
+  let charge = 0;
+  let sinceFire = 0;
+  let cooldown = 0;
+  let fireLevel = 0;
+  const local = new THREE.Vector3();
+  const tint = new THREE.Color();
+  const readout: BatteryHud = { charge: 0, state: 'ready', cooldown: 0 };
+
+  const update = (dt: number, seconds: number, camera: THREE.Camera, input: BatteryInput) => {
+    // Small guns.
+    fireLevel = input.small ? Math.min(1, fireLevel + dt * 12) : Math.max(0, fireLevel - dt * 4);
+    // Great gun.
+    if (state === 'ready' || state === 'charging' || state === 'full') {
+      if (input.big) {
+        charge = Math.min(1, charge + dt / CHARGE_SECONDS);
+        state = charge >= 1 ? 'full' : 'charging';
+      } else if (state === 'full') {
+        state = 'firing';
+        sinceFire = -0.4;
+      } else {
+        charge = Math.max(0, charge - dt * 1.6);
+        state = charge > 0 ? 'charging' : 'ready';
+      }
+    } else if (state === 'firing') {
+      sinceFire += dt;
+      if (sinceFire > BEAM_SECONDS) { state = 'cooling'; cooldown = COOLDOWN_SECONDS; charge = 0; }
+    } else if (state === 'cooling') {
+      cooldown -= dt;
+      if (cooldown <= 0) { state = 'ready'; cooldown = 0; }
+    }
+
+    const active = fireLevel > 0.01 || charge > 0.01 || state === 'firing';
+    root.visible = active;
+    readout.charge = charge; readout.state = state; readout.cooldown = cooldown;
+    if (!active) return;
+
+    root.updateWorldMatrix(true, false);
+    local.copy(camera.position);
+    root.worldToLocal(local);
+    shellUniforms.uCam.value.copy(local);
+    beamUniforms.uCam.value.copy(local);
+    shellUniforms.uT.value = seconds;
+    shellUniforms.uLevel.value = fireLevel;
+    let sum = 0;
+    for (let index = 0; index < COUNT; index += 1) {
+      const age = (((seconds - delay[index]) % CYCLE) + CYCLE) % CYCLE;
+      const f = fireLevel * (age < 0.09 ? 1 - age / 0.09 : 0);
+      sum += f;
+      flashes.setColorAt(index, tint.setRGB(0.12 * fireLevel + f * 5.4, 0.03 * fireLevel + f * 3, 0.25 * fireLevel + f * 6));
+    }
+    if (flashes.instanceColor) flashes.instanceColor.needsUpdate = true;
+
+    // Great shell: pre-charge glow, then the beam.
+    const tg = state === 'firing' ? sinceFire : -1;
+    const charging = state === 'charging' || state === 'full';
+    const gather = charging ? charge * charge * (state === 'full' ? 0.7 + 0.3 * Math.abs(Math.sin(seconds * 18)) : 0.6 + 0.4 * Math.abs(Math.sin(seconds * 50))) : tg < 0 && state === 'firing' ? Math.pow(1 + tg / 0.4, 2) : 0;
+    const afterFlash = tg >= 0 ? Math.exp(-tg * 3) : 0;
+    const level = Math.min(1, gather + afterFlash);
+    glow.visible = level > 0.01;
+    glowUniforms.uO.value = level;
+    glow.scale.setScalar(0.4 + level * 1.2);
+    glow.lookAt(camera.position);
+    const alpha = tg < 0 || tg > BEAM_SECONDS ? 0 : 1 - smooth(tg, 1.4, 1.8);
+    beam.visible = alpha > 0.01;
+    beamUniforms.uA.value = alpha;
+    beamUniforms.uTf.value = smooth(tg, 1.2, 1.5);
+    beamUniforms.uT.value = seconds;
+    beamUniforms.uX0.value = NOSE_Z * -1 + BEAM_REACH * smooth(tg, 1.2, 1.8);
+    beamUniforms.uX1.value = -NOSE_Z + BEAM_REACH * Math.min(1, Math.max(0, tg) / 0.12);
+    beamUniforms.uTh.value = beamWidth * (1.6 * Math.exp(-Math.max(0, tg) * 3) + 1 * Math.exp(-Math.max(0, tg) * 0.6));
+    const wave = tg >= 0 ? smooth(tg, 0, 0.9) : 0;
+    ring.visible = tg >= 0 && wave < 1;
+    ring.scale.setScalar(0.01 + wave * 0.5);
+    (ring.material as THREE.MeshBasicMaterial).opacity = 1 - wave;
+    ring.lookAt(camera.position);
+    ring.rotation.set(0, 0, 0);
+    ring.quaternion.identity();
+  };
+
+  return {
+    update,
+    hud: () => readout,
+    dispose: () => { root.removeFromParent(); },
+  };
+}

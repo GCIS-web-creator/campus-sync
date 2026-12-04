@@ -3,11 +3,11 @@ import { makeGothicGate } from './gothic-gate';
 import { makeFacadeMaterial, type CityUniforms } from '@/components/planet-world/city-shaders';
 import { loadEarthlikeTexture } from '@/components/planet-world/earthlike-surface';
 import { makeGlowFactory } from '@/components/planet-world/ship-self-lighting';
-import { PIT, rampDrop } from '@/lib/planet-harbor';
+import { HALL_LEVEL, PIT, rampDrop } from '@/lib/planet-harbor';
 import { buildCityLayout, type CityShape } from '@/lib/planet-city';
 import { FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM, type Vector3Km } from '@/lib/planet-free-flight-physics';
 import {
-  AIM_POINT_KM, CANAL, GLIDE_ANGLE, HILL_WAVES, MOUNTAIN_WAVES, RUNWAY_LENGTH_KM, RUNWAY_WIDTH_KM, TERRAIN_SHAPE,
+  AIM_POINT_KM, CANAL, GLIDE_ANGLE, HARBOR_ALONG_KM, toHarborFrame, HILL_WAVES, MOUNTAIN_WAVES, RUNWAY_LENGTH_KM, RUNWAY_WIDTH_KM, TERRAIN_SHAPE,
   terrainHeightKm, type Airport,
 } from '@/lib/planet-spaceport';
 
@@ -142,8 +142,8 @@ function terrainMaterial(uniforms: Record<string, THREE.IUniform>) {
         {
           // The open pit of the underground ramp is cut out of the ground.
           vec3 off = d - uAirportUp;
-          float pitEast = ${number(R)} * dot(off, uAirportEast) - ${number(CANAL.alongKm)};
-          float pitNorth = ${number(R)} * dot(off, uAirportNorth) - ${number(CANAL.portalAcrossKm - 0.4)};
+          float pitEast = ${number(R)} * dot(off, uAirportNorth);
+          float pitNorth = ${number(HARBOR_ALONG_KM)} - ${number(R)} * dot(off, uAirportEast) - ${number(CANAL.portalAcrossKm - 0.4)};
           if (abs(pitEast) < ${number(PIT.halfWidthKm)} && pitNorth < 0.0 && pitNorth > ${number(-PIT.lengthKm)}) discard;
         }
         vec2 uv = vec2(fract(atan(d.z, -d.x) / 6.2831853), 0.5 + asin(clamp(d.y, -1.0, 1.0)) / 3.14159265);
@@ -395,9 +395,9 @@ function liquidMaterial(uniforms: Record<string, THREE.IUniform>) {
         color += vec3(1.0, 0.88, 0.66) * (pow(toward, 900.0) * 5.0 + pow(toward, 60.0) * 0.12) * uDay;
 
         // Guide lights below the surface: a dashed centre line and the two edges.
-        float canal = step(vPlace.y, ${number(-RUNWAY_WIDTH_KM / 2 + 0.001)});
-        float acrossLane = mix(vPlace.y, vPlace.x - ${number(CANAL.alongKm)}, canal);
-        float alongLane = mix(vPlace.x, vPlace.y, canal);
+        float canal = step(${number(RUNWAY_LENGTH_KM / 2 + 0.001)}, vPlace.x);
+        float acrossLane = vPlace.y;
+        float alongLane = vPlace.x;
         float half_ = mix(${number(RUNWAY_WIDTH_KM / 2)}, ${number(CANAL.halfWidthKm)}, canal);
         float soft = max(pixel, 0.012);
         float dash = step(fract(alongLane / 0.6), 0.45);
@@ -424,14 +424,16 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
   const keep = <T extends { dispose: () => void }>(resource: T) => { resources.push(resource); return resource; };
   const standard = (color: string, metalness = 0.4, roughness = 0.55, emissive = '#000000') =>
     keep(new THREE.MeshStandardMaterial({ color, metalness, roughness, emissive }));
+  // The harbour is drawn in its own frame and stood on the end of the runway (see HARBOR_ALONG_KM).
+  let harbour = false;
+  const at = (east: number, north: number): [number, number] => harbour ? [HARBOR_ALONG_KM - north, east - CANAL.alongKm] : [east, north];
   // A flat slab bent to follow the planet. x runs along the runway, -z is north.
   const slab = (east: number, north: number, width: number, depth: number, lift: number, material: THREE.Material) => {
     const geometry = keep(new THREE.PlaneGeometry(width, depth, Math.max(1, Math.ceil(width * 4)), 2).rotateX(-Math.PI / 2));
     const position = geometry.getAttribute('position');
     for (let index = 0; index < position.count; index += 1) {
-      const x = position.getX(index) + east;
-      const z = position.getZ(index) - north;
-      position.setXYZ(index, x, lift - drop(x, z), z);
+      const [ax, an] = at(position.getX(index) + east, north - position.getZ(index));
+      position.setXYZ(index, ax, lift - drop(ax, an), -an);
     }
     geometry.computeVertexNormals();
     const mesh = new THREE.Mesh(geometry, material);
@@ -442,16 +444,19 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
   const edgeAcross = RUNWAY_WIDTH_KM / 2;
   const canalEnd = CANAL.portalAcrossKm - 0.4;
   slab(0, 0, RUNWAY_LENGTH_KM, RUNWAY_WIDTH_KM, LIQUID_LIFT, liquid);
+  harbour = true;
   slab(CANAL.alongKm, (canalEnd - edgeAcross) / 2, CANAL.halfWidthKm * 2, -canalEnd - edgeAcross, LIQUID_LIFT, liquid);
   // Stone quays around the water, open where the canal leaves.
   const quay = standard('#69727c', 0.2, 0.75, '#10151b');
   const west = CANAL.alongKm - CANAL.halfWidthKm;
   const eastBank = CANAL.alongKm + CANAL.halfWidthKm;
-  slab(0, edgeAcross + 0.08, RUNWAY_LENGTH_KM + 0.32, 0.16, 0.016, quay);
-  slab((west - half - 0.16) / 2, -edgeAcross - 0.08, west + half + 0.16, 0.16, 0.016, quay);
-  slab((half + 0.16 + eastBank) / 2, -edgeAcross - 0.08, half + 0.16 - eastBank, 0.16, 0.016, quay);
-  for (const end of [-1, 1]) slab(end * (half + 0.08), 0, 0.16, RUNWAY_WIDTH_KM, 0.016, quay);
   for (const bank of [west - 0.08, eastBank + 0.08]) slab(bank, (canalEnd - edgeAcross - 0.16) / 2, 0.16, -canalEnd - edgeAcross - 0.16, 0.016, quay);
+  harbour = false;
+  slab(0, edgeAcross + 0.08, RUNWAY_LENGTH_KM + 0.32, 0.16, 0.016, quay);
+  slab(0, -edgeAcross - 0.08, RUNWAY_LENGTH_KM + 0.32, 0.16, 0.016, quay);
+  slab(-(half + 0.08), 0, 0.16, RUNWAY_WIDTH_KM, 0.016, quay);
+  // The east end of the strip is open: only the corners beside the canal mouth are walled.
+  for (const side of [-1, 1]) slab(half + 0.08, side * (CANAL.halfWidthKm + 0.15 + (edgeAcross - CANAL.halfWidthKm) / 2), 0.16, edgeAcross - CANAL.halfWidthKm - 0.14, 0.016, quay);
   slab(0, -3.7, 12, 2.4, 0.004, standard('#43474d', 0.1, 0.85));
   const paint = keep(new THREE.MeshBasicMaterial({ color: '#d8a92a' }));
   for (let east = -5; east <= 5; east += 2) slab(east, -3.7, 0.02, 2.2, 0.0065, paint);
@@ -459,7 +464,9 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
   const box = keep(new THREE.BoxGeometry(1, 1, 1));
   const put = (geometry: THREE.BufferGeometry, material: THREE.Material, east: number, north: number, height: number, size: [number, number, number]) => {
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(east, height - drop(east, north), -north);
+    const [ax, an] = at(east, north);
+    mesh.position.set(ax, height - drop(ax, an), -an);
+    if (harbour) mesh.rotation.y = Math.PI / 2;
     mesh.scale.set(...size);
     group.add(mesh);
     return mesh;
@@ -478,14 +485,14 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
   const gold = standard('#d2a94f', 0.85, 0.35, '#5c4112');
   const iron = standard('#14171f', 0.7, 0.4, '#05060a');
   const deck = standard('#2b323d', 0.5, 0.45, '#080c12');
-  const planetY = (east: number, north: number, y: number) => y - drop(east, north);
+  const point = (east: number, north: number, y: number): [number, number, number] => { const [ax, an] = at(east, north); return [ax, y - drop(ax, an), -an]; };
   const rampFloor = (centre: number, halfWide: number, lift: number, material: THREE.Material, segments = 40) => {
     const positions: number[] = [];
     const indices: number[] = [];
     for (let step = 0; step <= segments; step += 1) {
       const d = (PIT.lengthKm * step) / segments;
       const north = mouthNorth - d;
-      for (const x of [centre - halfWide, centre + halfWide]) positions.push(x, planetY(x, north, lift - rampDrop(d)), -north);
+      for (const x of [centre - halfWide, centre + halfWide]) positions.push(...point(x, north, lift - rampDrop(d)));
     }
     for (let step = 0; step < segments; step += 1) {
       const i = step * 2;
@@ -505,7 +512,7 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
     for (let step = 0; step <= segments; step += 1) {
       const d = (PIT.lengthKm * step) / segments;
       const north = mouthNorth - d;
-      positions.push(x, planetY(x, north, 0.004), -north, x, planetY(x, north, -rampDrop(d)), -north);
+      positions.push(...point(x, north, 0.004), ...point(x, north, -rampDrop(d)));
     }
     for (let step = 0; step < segments; step += 1) {
       const i = step * 2;
@@ -520,9 +527,9 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
     group.add(mesh);
   };
   const doubleSided = (material: THREE.MeshStandardMaterial) => { material.side = THREE.DoubleSide; return material; };
-  const pitFloor = doubleSided(standard('#262d38', 0.55, 0.42, '#070a10'));
   const pitWall = doubleSided(standard('#4a5272', 0.3, 0.65, '#10152a'));
-  rampFloor(CANAL.alongKm, PIT.halfWidthKm, LIQUID_LIFT, pitFloor);
+  harbour = true;
+  rampFloor(CANAL.alongKm, PIT.halfWidthKm, LIQUID_LIFT, liquid);
   rampFloor(CANAL.alongKm, 0.035, LIQUID_LIFT + 0.003, archGlow);
   for (const side of [-1, 1]) {
     rampWall(CANAL.alongKm + side * PIT.halfWidthKm, pitWall);
@@ -541,31 +548,48 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
   const face = new THREE.Shape();
   face.moveTo(-PIT.halfWidthKm - 0.4, 0);
   face.lineTo(PIT.halfWidthKm + 0.4, 0);
-  face.lineTo(PIT.halfWidthKm + 0.4, 0.8 + 0.7);
-  face.lineTo(-PIT.halfWidthKm - 0.4, 0.8 + 0.7);
+  face.lineTo(PIT.halfWidthKm + 0.4, PIT.depthKm - 0.02);
+  face.lineTo(-PIT.halfWidthKm - 0.4, PIT.depthKm - 0.02);
   face.closePath();
   const mouth = new THREE.Path();
   mouth.moveTo(-0.7, 0);
-  mouth.lineTo(-0.7, 0.4);
-  mouth.absarc(0, 0.4, 0.7, Math.PI, 0, true);
+  mouth.lineTo(-0.7, 0.13);
+  mouth.absarc(0, 0.13, 0.7, Math.PI, 0, true);
   mouth.lineTo(0.7, 0);
   mouth.closePath();
   face.holes.push(mouth);
   put(keep(new THREE.ExtrudeGeometry(face, { depth: 0.12, bevelEnabled: false, curveSegments: 32 })), stone, CANAL.alongKm, faceNorth - 0.12, -PIT.depthKm, [1, 1, 1]);
   const arch = keep(new THREE.TorusGeometry(0.715, 0.014, 8, 48, Math.PI));
-  for (let d = PIT.lengthKm; d < PIT.lengthKm + 0.75; d += 0.25) {
-    put(arch, d % 0.5 < 0.25 ? archGlow : amberLamp, CANAL.alongKm, mouthNorth - d, 0.4 - PIT.depthKm, [1, 1, 1]);
-    for (const side of [-1, 1]) put(box, archGlow, CANAL.alongKm + side * 0.715, mouthNorth - d, 0.2 - PIT.depthKm, [0.022, 0.4, 0.012]);
+  for (let d = PIT.lengthKm; d < PIT.lengthKm + HALL_RUN_KM; d += 0.25) {
+    put(arch, d % 0.5 < 0.25 ? archGlow : amberLamp, CANAL.alongKm, mouthNorth - d, 0.13 - PIT.depthKm, [1, 1, 1]);
+    for (const side of [-1, 1]) put(box, archGlow, CANAL.alongKm + side * 0.715, mouthNorth - d, 0.065 - PIT.depthKm, [0.022, 0.13, 0.012]);
   }
-  put(box, deck, CANAL.alongKm, mouthNorth - PIT.lengthKm - 0.4, -PIT.depthKm + 0.002, [1.4, 0.004, 0.8]);
-  put(box, iron, CANAL.alongKm, mouthNorth - PIT.lengthKm - 0.4, -PIT.depthKm + 1.12, [1.5, 0.04, 0.8]);
-  const darkness = keep(new THREE.MeshBasicMaterial({ color: '#010306', side: THREE.DoubleSide }));
-  put(keep(new THREE.PlaneGeometry(1.4, 1.1).translate(0, 0.55, 0)), darkness, CANAL.alongKm, mouthNorth - PIT.lengthKm - 0.85, -PIT.depthKm, [1, 1, 1]);
-
+  // The passage runs on, level and lit, to the berth hall: its far end glows so the hall can be seen from the ground.
+  const hallFar = mouthNorth - PIT.lengthKm - HALL_RUN_KM;
+  put(box, deck, CANAL.alongKm, (mouthNorth - PIT.lengthKm + hallFar) / 2, -PIT.depthKm + 0.002, [1.4, 0.004, HALL_RUN_KM]);
+  put(box, iron, CANAL.alongKm, (mouthNorth - PIT.lengthKm + hallFar) / 2, -PIT.depthKm + 0.86, [1.5, 0.04, HALL_RUN_KM]);
+  for (const side of [-1, 1]) put(box, stoneDark, CANAL.alongKm + side * 0.76, (mouthNorth - PIT.lengthKm + hallFar) / 2, -PIT.depthKm + 0.43, [0.04, 0.86, HALL_RUN_KM]);
+  const hallLight = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color('#dff4ff').multiplyScalar(2.2), toneMapped: false }));
+  const hallDeck = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color('#5d8aa6').multiplyScalar(1.1), toneMapped: false }));
+  // Hall: glowing floor, ceiling strips above each berth, lit back wall and the berthed ships' silhouettes.
+  const hallMid = hallFar - 2.6;
+  const hallFloor = -PIT.depthKm + HALL_LEVEL;
+  put(box, hallDeck, CANAL.alongKm, hallMid, hallFloor, [6.2, 0.003, 5.2]);
+  put(box, hallLight, CANAL.alongKm, hallMid - 2.58, hallFloor + 0.4, [6.2, 0.8, 0.02]);
+  for (let berth = -2; berth <= 2; berth += 1) {
+    const x = CANAL.alongKm + berth * 1.05;
+    put(box, hallLight, x, hallMid, hallFloor + 0.8, [0.05, 0.02, 5]);
+    put(box, archGlow, x + 0.52, hallMid, hallFloor + 0.012, [0.03, 0.01, 4.6]);
+    put(box, dark, x, hallFar - 3.8, hallFloor + 0.16, [0.34, 0.2, 1.5]);
+  }
+  for (const side of [-1, 1]) put(box, archGlow, CANAL.alongKm + side * 3.1, hallMid, hallFloor + 0.4, [0.02, 0.5, 5.2]);
   // The gate: cut-stone facade, wrought-iron leaves that swing open as a ship nears, lit windows.
   const gothic = makeGothicGate({ openingKm: PIT.halfWidthKm * 2, resources });
-  gothic.group.rotation.y = Math.PI;
-  gothic.group.position.set(CANAL.alongKm, 0, -mouthNorth);
+  gothic.group.rotation.y = Math.PI * 1.5;
+  {
+    const [gx, gn] = at(CANAL.alongKm, mouthNorth);
+    gothic.group.position.set(gx, -drop(gx, gn), -gn);
+  }
   group.add(gothic.group);
   const gateLight = new THREE.PointLight('#ffb255', 0, 0, 2);
   void gateLight;
@@ -590,6 +614,7 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
   const pulse = amberLamp;
   void warning;
 
+  harbour = false;
   // Terminal and control tower.
   put(box, hull, 0, -5.4, 0.11, [3.4, 0.22, 0.7]);
   put(box, glass, 0, -5.04, 0.12, [3.2, 0.13, 0.04]);
@@ -611,20 +636,26 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
     const material = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2), toneMapped: false }));
     const mesh = keep(new THREE.InstancedMesh(bulb, material, points.length));
     const matrix = new THREE.Matrix4();
-    points.forEach(([east, north], index) => mesh.setMatrixAt(index, matrix.makeScale(radius, radius, radius).setPosition(east, 0.024 - drop(east, north), -north)));
+    points.forEach(([east, north], index) => {
+      const [ax, an] = at(east, north);
+      mesh.setMatrixAt(index, matrix.makeScale(radius, radius, radius).setPosition(ax, 0.024 - drop(ax, an), -an));
+    });
     mesh.frustumCulled = false;
     group.add(mesh);
   };
   const edge: Array<[number, number]> = [];
   for (let east = -half; east <= half; east += 0.25) {
-    edge.push([east, edgeAcross + 0.05]);
-    if (Math.abs(east - CANAL.alongKm) > CANAL.halfWidthKm + 0.05) edge.push([east, -edgeAcross - 0.05]);
+    edge.push([east, edgeAcross + 0.05], [east, -edgeAcross - 0.05]);
   }
-  for (let north = -edgeAcross - 0.25; north > canalEnd; north -= 0.2) edge.push([west - 0.05, north], [eastBank + 0.05, north]);
   lights('#fff2c4', 0.012, edge);
+  harbour = true;
+  const bank: Array<[number, number]> = [];
+  for (let north = -edgeAcross - 0.25; north > canalEnd; north -= 0.2) bank.push([west - 0.05, north], [eastBank + 0.05, north]);
+  lights('#fff2c4', 0.012, bank);
+  harbour = false;
   const ends: Array<[number, number]> = [];
   const approach: Array<[number, number]> = [];
-  for (const side of [-1, 1]) {
+  for (const side of [-1]) {
     for (let north = -1; north <= 1.001; north += 0.1) ends.push([side * (half + 0.1), north]);
     for (let step = 1; step <= 24; step += 1) {
       const wide = step % 6 === 0 ? 5 : 1;
@@ -756,6 +787,9 @@ function makeCity(planetNumber: number, stage: number, uniforms: CityUniforms, v
   });
   return group;
 }
+
+/** Length of the level passage between the pit and the berth hall, as seen from the ground. */
+const HALL_RUN_KM = 6.3;
 
 export type SurfaceFrame = {
   camera: Vector3Km;
@@ -905,7 +939,8 @@ export function makeSurfaceWorld(options: {
     });
     {
       offset.copy(camera).sub(portFrame.origin).applyQuaternion(portFrame.rotation.clone().invert());
-      const gateAway = Math.hypot(offset.x - port.gate.east, -offset.z - port.gate.north);
+      const [laneNow, northNow] = toHarborFrame(offset.x, -offset.z);
+      const gateAway = Math.hypot(laneNow - port.gate.east, northNow - port.gate.north);
       const want = 1 - THREE.MathUtils.smoothstep(gateAway, 3, 8);
       const dt = Math.min(0.1, Math.max(0, seconds - gateClock));
       gateClock = seconds;

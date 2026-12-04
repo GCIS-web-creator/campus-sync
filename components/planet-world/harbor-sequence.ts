@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { makeDockWorld } from '@/components/planet-world/dock-world';
 import type { makeSurfaceWorld } from '@/components/planet-world/surface-world';
 import { TUNNEL_ENTRY_KM, rampDrop, rampSlope, arrivalPath, berthOf, curveThrough, dockSpeedKmS, pathLength, taxiPath, walkPath, type Point2 } from '@/lib/planet-harbor';
-import { CANAL, mooredState, runwayCoordinates, type Airport, type FlightState } from '@/lib/planet-spaceport';
+import { CANAL, fromHarborFrame, toHarborFrame, mooredState, runwayCoordinates, type Airport, type FlightState } from '@/lib/planet-spaceport';
 import { SHIPS, readSelectedShip, writeSelectedShip, type ShipId } from '@/lib/ship-selection';
 import { floatClearance } from '@/components/planet-world/flotation';
 import { makeVessel } from '@/components/planet-world/vessel-factory';
@@ -69,6 +69,7 @@ export function makeHarbor(options: {
   const smoothed = new THREE.Vector3();
   const at = new THREE.Vector3();
 
+  const puffs = makePuffs();
   const toVector = (v: { x: number; y: number; z: number }) => new THREE.Vector3(v.x, v.y, v.z);
   const goUnderground = () => {
     if (dock && dockedFor !== ship) dock = null;
@@ -87,7 +88,7 @@ export function makeHarbor(options: {
     travelled = 0;
     phase = 'taxi';
     const { along, across } = runwayCoordinates(airport, state.position);
-    path = atPortal ? [[along, across], [CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM]] : taxiPath(along, across);
+    path = atPortal ? [[along, across], fromHarborFrame(CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM)] : taxiPath(along, across);
     length = pathLength(path);
     heading.copy(craft.quaternion);
   };
@@ -96,8 +97,8 @@ export function makeHarbor(options: {
   const comeOutside = () => {
     const inside = CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM;
     exitPath = curveThrough<Point2>([
-      [CANAL.alongKm, inside], [CANAL.alongKm, -2.3], [CANAL.alongKm, -1.15], [CANAL.alongKm - 0.8, -0.2], [CANAL.alongKm - 2.4, 0], [DEPARTURE_ALONG_KM, 0],
-    ]);
+      fromHarborFrame(CANAL.alongKm, inside), fromHarborFrame(CANAL.alongKm, -3), fromHarborFrame(CANAL.alongKm, 0), fromHarborFrame(CANAL.alongKm, 0.001), fromHarborFrame(CANAL.alongKm, 5), fromHarborFrame(CANAL.alongKm, 15),
+    ].filter((point, index, list) => index === 0 || Math.hypot(point[0] - list[index - 1][0], point[1] - list[index - 1][1]) > 0.01) as Point2[]);
     path = exitPath;
     length = pathLength(path);
     travelled = 0;
@@ -156,19 +157,20 @@ export function makeHarbor(options: {
     if ((phase === 'taxi' || phase === 'exit') && surface) {
       const remaining = length - travelled;
       const speed = phase === 'exit'
-        ? Math.min(0.05 + clock * 0.25, 1.3, 0.12 + Math.max(0, remaining) * 0.35)
-        : Math.min(0.03 + clock * 0.12, 0.9, 0.16 + Math.max(0, remaining - 3.5) * 0.22);
+        ? Math.min(0.42 + clock * 0.9, 3.2)
+        : Math.min(0.03 + clock * 0.25, 1.4, 9, 0.42 + Math.max(0, remaining - 1) * 0.5);
       travelled = Math.min(length, travelled + speed * dt);
       const here = walkPath(path, travelled);
       const [along, across] = here.position;
       const state = mooredState(airport, along, across, here.direction[0], here.direction[1], clearance);
       const up = toVector(state.position).normalize();
       // Past the gate the ship runs down the ramp: lower it and tip the nose.
-      const depth = Math.max(0, (CANAL.portalAcrossKm - 0.4) - across);
+      const depth = Math.max(0, (CANAL.portalAcrossKm - 0.4) - toHarborFrame(along, across)[1]);
       const nose = toVector(state.heading);
-      const slope = depth > 0 ? rampSlope(depth) * (phase === 'exit' ? -1 : 1) : 0;
+      const climb = phase === 'exit' ? THREE.MathUtils.smoothstep(travelled, length - 9, length) : 0;
+      const slope = (depth > 0 ? rampSlope(depth) * (phase === 'exit' ? -1 : 1) : 0) - climb * 0.55;
       nose.addScaledVector(up, -slope).normalize();
-      const lowered = rampDrop(depth);
+      const lowered = rampDrop(depth) - climb * climb * 1.6;
       state.position = { x: state.position.x - up.x * lowered, y: state.position.y - up.y * lowered, z: state.position.z - up.z * lowered };
       const right = nose.clone().cross(up).normalize();
       const wanted = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, nose.clone().negate()));
@@ -178,17 +180,24 @@ export function makeHarbor(options: {
       at.copy(toVector(state.position));
       if (view.mode === 'cockpit') eye.copy(at).addScaledVector(up, 0.14).addScaledVector(forward, 0.52);
       else if (view.mode === 'inspection') orbit(view, heading);
-      else {
-        const distance = phase === 'exit' ? handover(travelled) : handover(length - travelled);
-        eye.copy(at).addScaledVector(up, 0.5).addScaledVector(forward, -distance);
+      else if (phase === 'exit') {
+        // Low beside the ship while it races up the lit passage, then swinging behind and below as it breaks out and climbs.
+        const inside = THREE.MathUtils.clamp(depth / 0.4, 0, 1);
+        eye.copy(at).addScaledVector(right, 0.5 * inside).addScaledVector(up, 0.1 + 0.35 * (1 - inside) + climb * 0.1)
+          .addScaledVector(forward, -(0.75 + (1 - inside) * 1.1 + climb * 2.4));
+      } else {
+        eye.copy(at).addScaledVector(up, 0.5).addScaledVector(forward, -handover(length - travelled));
       }
       surfaceCamera.position.set(0, 0, 0);
       if (view.mode === 'cockpit') surfaceCamera.quaternion.copy(heading);
       else {
         surfaceCamera.up.copy(up);
         surfaceCamera.lookAt(view.mode === 'inspection' ? at.clone().sub(eye)
+          : phase === 'exit' ? at.clone().addScaledVector(forward, 0.35).sub(eye)
           : at.clone().addScaledVector(forward, 1.5).addScaledVector(up, -0.15).sub(eye));
       }
+      if (phase === 'exit') puffs.emit(at, up, dt, speed, depth, view.seconds);
+      puffs.place(eye, dt);
       craft.visible = view.mode !== 'cockpit';
       craft.position.copy(at).sub(eye);
       craft.userData.setThrust(0.22);
@@ -199,7 +208,12 @@ export function makeHarbor(options: {
       renderer.render(surface.scene, surfaceCamera);
       if (travelled >= length - 1e-6) {
         if (phase === 'taxi') goUnderground();
-        else { done = mooredState(airport, DEPARTURE_ALONG_KM, 0, 1, 0, clearance); phase = 'taxi'; }
+        else {
+          // Leaves the water already climbing, so flight resumes from the take-off without a pause.
+          done = { ...state, pitch: 0.45, speed: 0.66, grounded: false };
+          phase = 'taxi';
+          puffs.clear();
+        }
       }
     } else if (dock) {
       let speed = 0;
@@ -312,6 +326,56 @@ export function makeHarbor(options: {
             : { phase, title: '出港中', text: 'バースを離れて地下通路を上っています' };
     return { done, fade: 0, hud };
   };
+
+  function makePuffs() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const g = canvas.getContext('2d')!;
+    const grad = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+    grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+    grad.addColorStop(0.5, 'rgba(235,245,250,0.45)');
+    grad.addColorStop(1, 'rgba(235,245,250,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    const texture = new THREE.CanvasTexture(canvas);
+    resources.push(texture);
+    const list: Array<{ sprite: THREE.Sprite; world: THREE.Vector3; age: number; life: number; size: number }> = [];
+    let added: THREE.Scene | null = null;
+    let carry = 0;
+    return {
+      emit(position: THREE.Vector3, up: THREE.Vector3, dt: number, speed: number, depth: number, seconds: number) {
+        if (!surface) return;
+        if (added !== surface.scene) { this.clear(); added = surface.scene; }
+        // A burst of mist as the ship breaks out of the passage, then a trail behind it.
+        carry += dt * (depth > 0 ? 8 : 9) * Math.min(1, speed);
+        while (carry >= 1 && list.length < 70) {
+          carry -= 1;
+          const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0 });
+          const sprite = new THREE.Sprite(material);
+          resources.push(material);
+          const jitter = new THREE.Vector3(Math.sin(seconds * 91 + list.length), Math.cos(seconds * 57 + list.length), Math.sin(seconds * 33)).multiplyScalar(0.08);
+          surface.scene.add(sprite);
+          list.push({ sprite, world: position.clone().addScaledVector(up, -0.02).add(jitter), age: 0, life: 2.6 + Math.random(), size: 0.4 + Math.random() * 0.3 });
+        }
+        carry = Math.min(carry, 3);
+      },
+      place(eyePosition: THREE.Vector3, dt: number) {
+        for (let index = list.length - 1; index >= 0; index -= 1) {
+          const puff = list[index];
+          puff.age += dt;
+          const t = puff.age / puff.life;
+          if (t >= 1) { puff.sprite.removeFromParent(); (puff.sprite.material as THREE.Material).dispose(); list.splice(index, 1); continue; }
+          puff.sprite.position.copy(puff.world).sub(eyePosition);
+          puff.sprite.scale.setScalar(puff.size * (1 + t * 3.2));
+          (puff.sprite.material as THREE.SpriteMaterial).opacity = 0.3 * (1 - t) * Math.min(1, t * 8);
+        }
+      },
+      clear() {
+        for (const puff of list) { puff.sprite.removeFromParent(); (puff.sprite.material as THREE.Material).dispose(); }
+        list.length = 0;
+      },
+    };
+  }
 
   function orbit(view: HarborView, attitude: THREE.Quaternion) {
     const { yaw, pitch, distance } = view.inspection;

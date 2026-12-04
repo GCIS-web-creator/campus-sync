@@ -48,6 +48,18 @@ function solid(stations: Station[]) {
   return geometry;
 }
 
+// Small turrets on the flat front face (z = -0.492): 3 columns x 6 rows on each side, inside the dark face between the muzzles and the side edge, in ship lengths.
+export const STELLA_TURRET_RADIUS = 0.003;
+export const STELLA_FRONT_TURRETS: ReadonlyArray<readonly [number, number, number]> = [
+  ...[-1, 1].flatMap((side) =>
+    [0, 1, 2, 3, 4, 5].flatMap((row) => [0.06, 0.0685, 0.077].map((x) => [side * x, 0.024 - row * 0.01, -0.492] as const))),
+  // Upper plate (3 x 2) and lower plate, either side of the lower muzzle (2 x 2 each side).
+  ...[0.058, 0.048].flatMap((y) => [-0.02, 0, 0.02].map((x) => [x, y, -0.492] as const)),
+  ...[-0.053, -0.063].flatMap((y) => [-0.029, -0.023, 0.023, 0.029].map((x) => [x, y, -0.492] as const)),
+];
+// The great cannon's bore, centre of the prow.
+export const STELLA_BORE = [0, 0.008, -0.489] as const;
+
 export function makeConqueraniStella(renderer: THREE.WebGLRenderer, resources: Resources) {
   const ship = new THREE.Group();
   ship.name = 'CampusSync Conquerani Stella';
@@ -198,6 +210,14 @@ export function makeConqueraniStella(renderer: THREE.WebGLRenderer, resources: R
   muzzle(0, 0.028, -0.495, 0.007);
   tube(0.012, 0.014, 0.05, black, [0, 0.008, -0.462]);
   for (const x of [-0.011, 0, 0.011]) box(0.005, 0.005, 0.003, lamp, [x, 0.008, -0.489]);
+
+  // Small turrets: collar, lit lens and dark bore on the flat front face.
+  for (const [x, y, z] of STELLA_FRONT_TURRETS) {
+    const r = STELLA_TURRET_RADIUS;
+    tube(r, r * 1.2, 0.012, black, [x, y, z - 0.005]);
+    ring(r * 0.9, r * 0.2, lamp, [x, y, z - 0.0112]);
+    add(new THREE.CircleGeometry(r * 0.7, 12), voidBlack, [x, y, z - 0.0113]);
+  }
 
   // ---- the open gun bay ------------------------------------------------------
   part([[-0.45, facets(0, -0.003, 0.018, 0.022)], [-0.1, facets(0, -0.002, 0.024, 0.027)], [0.14, facets(0, 0, 0.05, 0.034)]], black);

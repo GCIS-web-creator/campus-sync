@@ -1,7 +1,7 @@
 // The way from the waterway down to the underground berths, and back out.
 // Surface legs are in runway coordinates, the underground in kilometres of the dock.
 import { SHIPS, type ShipId } from './ship-selection.ts';
-import { CANAL } from './planet-spaceport.ts';
+import { CANAL, HARBOR_ALONG_KM, fromHarborFrame } from './planet-spaceport.ts';
 
 export type Point2 = [number, number];
 export type Point3 = [number, number, number];
@@ -51,7 +51,7 @@ export const pathLength = (path: number[][]) =>
 
 /** Automatic taxi from wherever the ship floats to the underground entrance, as [along, across]. */
 /** How far inside the mound the ship runs before the berth hall takes over. */
-export const PIT = { lengthKm: 2.8, depthKm: 0.8, halfWidthKm: 0.78 } as const;
+export const PIT = { lengthKm: 16, depthKm: 1.0, halfWidthKm: 0.78 } as const;
 export const TUNNEL_ENTRY_KM = PIT.lengthKm + 0.6;
 
 /** How far below ground level the ramp floor is, this far past the gate. */
@@ -67,19 +67,17 @@ export function rampSlope(distanceKm: number) {
 }
 
 export function taxiPath(along: number, across: number): Point2[] {
-  if (Math.abs(along - CANAL.alongKm) <= CANAL.halfWidthKm && across < -0.7) {
-    return curveThrough<Point2>([[along, across], [CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM]]);
-  }
-  const side = along <= CANAL.alongKm ? -1 : 1;
-  const lead = CANAL.alongKm + side * 2.2;
+  // The gate stands on the end of the runway: straight on from wherever the ship stopped, settling onto the centre line.
+  const inside = fromHarborFrame(CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM);
   const points: Point2[] = [[along, across]];
-  if (side * (along - lead) > 0.6) points.push([lead, 0]);
-  points.push([CANAL.alongKm + side * 0.7, -0.15], [CANAL.alongKm, -1.15], [CANAL.alongKm, -2.3], [CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM]);
+  const settle = Math.min(along + 3.5, HARBOR_ALONG_KM + 1);
+  if (settle > along + 0.5 && Math.abs(across) > 0.02) points.push([settle, 0]);
+  points.push(inside);
   return curveThrough(points);
 }
 
 /** Liquid level of the berth hall, below the tunnel mouth. */
-export const HALL_LEVEL = -0.8;
+export const HALL_LEVEL = -0.25;
 export const BERTH_SPACING_KM = 1.05;
 export const BERTH_PARK_Z = -9.1;
 
@@ -96,8 +94,10 @@ export function dockedShips(own: ShipId) {
 /** From the tunnel mouth down the slope, across the basin and into the berth. */
 export function arrivalPath(ship: ShipId): Point3[] {
   const { x, z } = berthOf(ship);
+  // Almost level all the way: the whole run to the hall drops only a few hundred metres.
+  const fall = (fraction: number) => HALL_LEVEL * fraction;
   return curveThrough<Point3>([
-    [0, 0, 0], [0, -0.05, -1], [0.35, -0.3, -2.3], [0.35, -0.55, -3.5], [0, -0.76, -4.7], [0, HALL_LEVEL, -5.6],
+    [0, 0, 0], [0, fall(0.06), -1], [0.35, fall(0.38), -2.3], [0.35, fall(0.69), -3.5], [0, fall(0.95), -4.7], [0, HALL_LEVEL, -5.6],
     [0, HALL_LEVEL, -6.2], [x * 0.55, HALL_LEVEL, -6.95], [x, HALL_LEVEL, -7.65], [x, HALL_LEVEL, -8.35], [x, HALL_LEVEL, z],
   ]);
 }

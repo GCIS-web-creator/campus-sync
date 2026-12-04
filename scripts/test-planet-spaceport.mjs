@@ -5,7 +5,7 @@ import { FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM as R } from '../lib/planet-free-
 import {
   APPROACH_SPEED_KM_S, ATMOSPHERE_ENTRY_ALTITUDE_KM, RUNWAY_LENGTH_KM, RUNWAY_WIDTH_KM,
   altitudeKm, approachState, enterAtmosphere, makeAirport, runwayCoordinates, stepAtmosphericFlight, terrainHeightKm,
-  CANAL, isAtPortal, isOnWater,
+  CANAL, isAtPortal, isOnWater, toHarborFrame,
 } from '../lib/planet-spaceport.ts';
 import { HALL_LEVEL, arrivalPath, berthOf, dockSpeedKmS, dockedShips, pathLength, taxiPath, walkPath } from '../lib/planet-harbor.ts';
 import { SHIPS } from '../lib/ship-selection.ts';
@@ -98,12 +98,18 @@ test('free flight shows a kilometre-long ship and the landing world', () => {
   assert.match(simulator, /stepAtmosphericFlight\(/);
 });
 
-test('the automatic taxi stays on the liquid from a landing stop to the underground entrance', () => {
-  for (const [along, across] of [[-8, 0.2], [3, -0.6], [12.3, 0.5], [CANAL.alongKm, -1.8]]) {
+test('the automatic taxi runs straight on from the runway end to the underground entrance', () => {
+  for (const [along, across] of [[-8, 0.2], [3, -0.6], [12.3, 0.5], [13.5, 0.1]]) {
     const path = taxiPath(along, across);
-    assert.ok(path.every(([a, c]) => c < CANAL.portalAcrossKm - 0.4 || isOnWater(a, c)), 'left the water from ' + along);
-    const [a, c] = path.at(-1);
-    assert.ok(Math.abs(a - CANAL.alongKm) < 1e-9 && c <= CANAL.portalAcrossKm);
+    const [lane, north] = toHarborFrame(...path.at(-1));
+    assert.ok(Math.abs(lane - CANAL.alongKm) < 1e-9 && north <= CANAL.portalAcrossKm, 'ends inside the tunnel from ' + along);
+    for (const [a, c] of path) {
+      const [l, n] = toHarborFrame(a, c);
+      assert.ok(n < CANAL.portalAcrossKm - 0.4 || isOnWater(a, c), 'left the water from ' + along + ' at ' + a);
+      assert.ok(l === l && n === n);
+    }
+    // Past the runway end it stays between the canal banks.
+    assert.ok(path.filter(([a]) => a > 12.5).every(([, c]) => Math.abs(c) <= CANAL.halfWidthKm));
   }
 });
 
