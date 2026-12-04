@@ -86,6 +86,8 @@ try {
     if (/Imperial explorer GLB could not be loaded/i.test(message.text())) imperialModelErrors.push(message.text());
   });
 
+  // The ST guide switches phase by date; pin the browser clock to the pre-departure week.
+  await page.clock.setFixedTime(new Date('2026-11-30T03:00:00.000Z'));
   await page.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -169,8 +171,8 @@ try {
     return route.abort();
   });
 
-  // The original public portal remains the main /liff landing page until Dec 4.
-  await page.goto(origin + '/liff', { waitUntil: 'domcontentloaded' });
+  // The original public portal is the public portal that /liff shows outside the Dec 4-7 trip days (the route itself is date-independent).
+  await page.goto(origin + '/liff/production', { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: '学校情報ポータル', exact: true }).waitFor({ state: 'visible', timeout: 30000 });
   await page.getByText('ログイン不要', { exact: true }).waitFor({ state: 'visible' });
   for (const label of ['試験範囲', '時間割表', 'イベント', '課題・提出物', '気象パネル', '電車発車案内', '高機能電卓']) {
