@@ -527,10 +527,9 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
     group.add(mesh);
   };
   const doubleSided = (material: THREE.MeshStandardMaterial) => { material.side = THREE.DoubleSide; return material; };
-  const pitFloor = doubleSided(standard('#262d38', 0.55, 0.42, '#070a10'));
   const pitWall = doubleSided(standard('#4a5272', 0.3, 0.65, '#10152a'));
   harbour = true;
-  rampFloor(CANAL.alongKm, PIT.halfWidthKm, LIQUID_LIFT, pitFloor);
+  rampFloor(CANAL.alongKm, PIT.halfWidthKm, LIQUID_LIFT, liquid);
   rampFloor(CANAL.alongKm, 0.035, LIQUID_LIFT + 0.003, archGlow);
   for (const side of [-1, 1]) {
     rampWall(CANAL.alongKm + side * PIT.halfWidthKm, pitWall);

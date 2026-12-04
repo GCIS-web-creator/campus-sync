@@ -28,7 +28,6 @@ export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
   // Small guns fire from the real front turrets; the great shell leaves the central bore.
   const NOSE_Z = STELLA_BORE[2] - 0.002;
   const noseY = STELLA_BORE[1];
-  const rowGap = STELLA_TURRET_RADIUS * 2.6;
   const root = new THREE.Group();
   root.visible = false;
   root.renderOrder = 50;
@@ -41,7 +40,7 @@ export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
   // Muzzle flashes at the 21 ports.
   const ports: THREE.Vector3[] = [];
   const delay: number[] = [];
-  STELLA_FRONT_TURRETS.forEach(([x, y, z], index) => {
+  STELLA_FRONT_TURRETS.forEach(([x, y, z]) => {
     ports.push(new THREE.Vector3(x, y, z - 0.013));
     delay.push(Math.round((0.024 - y) / 0.01) * 0.045 + random(-0.01, 0.01));
   });
