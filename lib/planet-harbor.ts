@@ -1,7 +1,7 @@
 // The way from the waterway down to the underground berths, and back out.
 // Surface legs are in runway coordinates, the underground in kilometres of the dock.
 import { SHIPS, type ShipId } from './ship-selection.ts';
-import { CANAL } from './planet-spaceport.ts';
+import { CANAL, HARBOR_ALONG_KM, fromHarborFrame } from './planet-spaceport.ts';
 
 export type Point2 = [number, number];
 export type Point3 = [number, number, number];
@@ -67,15 +67,12 @@ export function rampSlope(distanceKm: number) {
 }
 
 export function taxiPath(along: number, across: number): Point2[] {
-  if (Math.abs(along - CANAL.alongKm) <= CANAL.halfWidthKm && across < -0.7) {
-    return curveThrough<Point2>([[along, across], [CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM]]);
-  }
-  const side = along <= CANAL.alongKm ? -1 : 1;
-  // The turn onto the canal axis is the only bend; from there it runs dead straight into the tunnel.
-  const lead = CANAL.alongKm + side * 2.6;
+  // The gate stands on the end of the runway: straight on from wherever the ship stopped, settling onto the centre line.
+  const inside = fromHarborFrame(CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM);
   const points: Point2[] = [[along, across]];
-  if (side * (along - lead) > 0.6) points.push([lead, 0]);
-  points.push([CANAL.alongKm + side * 0.9, -0.12], [CANAL.alongKm, -1.2], [CANAL.alongKm, -2.6], [CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM]);
+  const settle = Math.min(along + 3.5, HARBOR_ALONG_KM + 1);
+  if (settle > along + 0.5 && Math.abs(across) > 0.02) points.push([settle, 0]);
+  points.push(inside);
   return curveThrough(points);
 }
 

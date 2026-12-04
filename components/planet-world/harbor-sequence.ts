@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { makeDockWorld } from '@/components/planet-world/dock-world';
 import type { makeSurfaceWorld } from '@/components/planet-world/surface-world';
 import { TUNNEL_ENTRY_KM, rampDrop, rampSlope, arrivalPath, berthOf, curveThrough, dockSpeedKmS, pathLength, taxiPath, walkPath, type Point2 } from '@/lib/planet-harbor';
-import { CANAL, mooredState, runwayCoordinates, type Airport, type FlightState } from '@/lib/planet-spaceport';
+import { CANAL, fromHarborFrame, toHarborFrame, mooredState, runwayCoordinates, type Airport, type FlightState } from '@/lib/planet-spaceport';
 import { SHIPS, readSelectedShip, writeSelectedShip, type ShipId } from '@/lib/ship-selection';
 import { floatClearance } from '@/components/planet-world/flotation';
 import { makeVessel } from '@/components/planet-world/vessel-factory';
@@ -88,7 +88,7 @@ export function makeHarbor(options: {
     travelled = 0;
     phase = 'taxi';
     const { along, across } = runwayCoordinates(airport, state.position);
-    path = atPortal ? [[along, across], [CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM]] : taxiPath(along, across);
+    path = atPortal ? [[along, across], fromHarborFrame(CANAL.alongKm, CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM)] : taxiPath(along, across);
     length = pathLength(path);
     heading.copy(craft.quaternion);
   };
@@ -97,8 +97,8 @@ export function makeHarbor(options: {
   const comeOutside = () => {
     const inside = CANAL.portalAcrossKm - 0.4 - TUNNEL_ENTRY_KM;
     exitPath = curveThrough<Point2>([
-      [CANAL.alongKm, inside], [CANAL.alongKm, -3], [CANAL.alongKm, 0], [CANAL.alongKm, 9],
-    ]);
+      fromHarborFrame(CANAL.alongKm, inside), fromHarborFrame(CANAL.alongKm, -3), fromHarborFrame(CANAL.alongKm, 0), fromHarborFrame(CANAL.alongKm, 0.001), fromHarborFrame(CANAL.alongKm, 5), fromHarborFrame(CANAL.alongKm, 15),
+    ].filter((point, index, list) => index === 0 || Math.hypot(point[0] - list[index - 1][0], point[1] - list[index - 1][1]) > 0.01) as Point2[]);
     path = exitPath;
     length = pathLength(path);
     travelled = 0;
@@ -157,17 +157,17 @@ export function makeHarbor(options: {
     if ((phase === 'taxi' || phase === 'exit') && surface) {
       const remaining = length - travelled;
       const speed = phase === 'exit'
-        ? Math.min(0.42 + clock * 0.45, 1.8)
-        : Math.min(0.03 + clock * 0.25, 1.4, walkPath(path, travelled).position[1] > -1.4 ? 0.3 : 9, 0.42 + Math.max(0, remaining - 1) * 0.5);
+        ? Math.min(0.42 + clock * 0.9, 3.2)
+        : Math.min(0.03 + clock * 0.25, 1.4, 9, 0.42 + Math.max(0, remaining - 1) * 0.5);
       travelled = Math.min(length, travelled + speed * dt);
       const here = walkPath(path, travelled);
       const [along, across] = here.position;
       const state = mooredState(airport, along, across, here.direction[0], here.direction[1], clearance);
       const up = toVector(state.position).normalize();
       // Past the gate the ship runs down the ramp: lower it and tip the nose.
-      const depth = Math.max(0, (CANAL.portalAcrossKm - 0.4) - across);
+      const depth = Math.max(0, (CANAL.portalAcrossKm - 0.4) - toHarborFrame(along, across)[1]);
       const nose = toVector(state.heading);
-      const climb = phase === 'exit' ? THREE.MathUtils.smoothstep(travelled, length - 7.5, length) : 0;
+      const climb = phase === 'exit' ? THREE.MathUtils.smoothstep(travelled, length - 9, length) : 0;
       const slope = (depth > 0 ? rampSlope(depth) * (phase === 'exit' ? -1 : 1) : 0) - climb * 0.55;
       nose.addScaledVector(up, -slope).normalize();
       const lowered = rampDrop(depth) - climb * climb * 1.6;

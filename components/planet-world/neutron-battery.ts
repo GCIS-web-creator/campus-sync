@@ -11,11 +11,9 @@ const COLUMNS = 3;
 const ROWS = 7;
 const COUNT = COLUMNS * ROWS;
 const CYCLE = 0.55;
-const ROW_GAP = 0.018;
 const CHARGE_SECONDS = 2.4;
 const COOLDOWN_SECONDS = 3.5;
 const BEAM_SECONDS = 1.8;
-const NOSE_Z = -0.5;
 const BEAM_REACH = 16;
 
 const smooth = (t: number, a: number, b: number) => {
@@ -28,6 +26,14 @@ export type BatteryInput = { small: boolean; big: boolean };
 export type BatteryHud = { charge: number; state: 'ready' | 'charging' | 'full' | 'firing' | 'cooling'; cooldown: number };
 
 export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
+  // The guns sit on the real foremost point of the hull, sized to its height.
+  ship.updateWorldMatrix(true, true);
+  const hullBox = new THREE.Box3().setFromObject(ship).applyMatrix4(new THREE.Matrix4().copy(ship.matrixWorld).invert());
+  const unit = VOYAGE_SCALE.spacecraftLength;
+  const NOSE_Z = hullBox.min.z / unit;
+  const noseY = (hullBox.min.y + hullBox.max.y) / 2 / unit;
+  const hullHeight = (hullBox.max.y - hullBox.min.y) / unit;
+  const rowGap = Math.min(0.018, Math.max(0.006, hullHeight * 0.11));
   const root = new THREE.Group();
   root.visible = false;
   root.renderOrder = 50;
@@ -42,11 +48,11 @@ export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
   const delay: number[] = [];
   for (let row = 0; row < ROWS; row += 1) {
     for (let column = 0; column < COLUMNS; column += 1) {
-      ports.push(new THREE.Vector3((column - 1) * 0.026, 0.054 - row * ROW_GAP, NOSE_Z - 0.004));
+      ports.push(new THREE.Vector3((column - 1) * rowGap * 1.4, noseY + (3 - row) * rowGap, NOSE_Z - 0.002));
       delay.push(row * 0.045 + random(-0.01, 0.01));
     }
   }
-  const flashGeometry = keep(new THREE.CircleGeometry(0.011, 16));
+  const flashGeometry = keep(new THREE.CircleGeometry(Math.max(0.004, rowGap * 0.6), 16));
   const flashes = new THREE.InstancedMesh(flashGeometry, keep(new THREE.MeshBasicMaterial({ ...additive, color: 0xffffff })), COUNT);
   flashes.frustumCulled = false;
   const matrix = new THREE.Matrix4();
@@ -61,7 +67,7 @@ export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
   ports.forEach((port, index) => {
     origins.set([port.x, port.y, port.z], index * 3);
     timing.set([CYCLE, ((-delay[index] / CYCLE) % 1 + 1) % 1, random(22, 27), random(0.43, 0.57)], index * 4);
-    shape.set([0.0098, 1, 6.5], index * 3);
+    shape.set([rowGap * 0.55, 1, 6.5], index * 3);
     shine[index] = random(0.85, 1.15);
   });
   const quad = new THREE.PlaneGeometry(1, 1);
@@ -92,36 +98,52 @@ export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
   root.add(shells);
 
   // The great shell: a thick beam that stretches out in an instant, then thins as its tail flies off.
-  const beamUniforms = { uA: { value: 0 }, uX0: { value: 0 }, uX1: { value: 0 }, uTh: { value: 0.2 }, uTf: { value: 0 }, uCam: { value: new THREE.Vector3() } };
+  const beamUniforms = { uA: { value: 0 }, uX0: { value: 0 }, uX1: { value: 0 }, uTh: { value: 0.03 }, uTf: { value: 0 }, uT: { value: 0 }, uCam: { value: new THREE.Vector3() } };
   const beam = new THREE.Mesh(keep(new THREE.PlaneGeometry(1, 1)), keep(new THREE.ShaderMaterial({
     ...additive, uniforms: beamUniforms,
-    vertexShader: `uniform float uX0,uX1,uTh;uniform vec3 uCam;varying vec2 vUv;
-    void main(){vUv=uv;float x=mix(uX0,uX1,uv.x);vec3 c=vec3(0.,-.002,-x);vec3 perp=normalize(cross(vec3(0.,0.,-1.),normalize(uCam-c)));
+    vertexShader: `uniform float uX0,uX1,uTh;uniform vec3 uCam;varying vec2 vUv;varying float vX;
+    void main(){vUv=uv;float x=mix(uX0,uX1,uv.x);vX=x;vec3 c=vec3(0.,${noseY.toFixed(5)},-x);vec3 perp=normalize(cross(vec3(0.,0.,-1.),normalize(uCam-c)));
     gl_Position=projectionMatrix*modelViewMatrix*vec4(c+perp*(uv.y-.5)*uTh*2.,1.);}`,
-    fragmentShader: `varying vec2 vUv;uniform float uA,uTf;
-    void main(){float e=exp(-pow((vUv.y-.5)*2.5,2.));float t=smoothstep(1.,.9,vUv.x)*mix(1.,smoothstep(0.,.15,vUv.x),uTf);
-    vec3 c=vec3(.55,.12,1.)*e*1.6+vec3(.8,.55,1.)*pow(e,3.)*1.6+vec3(1.)*pow(e,9.)*2.2;
-    gl_FragColor=vec4(c*t*uA,1.);}`,
+    fragmentShader: `varying vec2 vUv;varying float vX;uniform float uA,uTf,uT;
+    float h(float n){return fract(sin(n*91.3)*437.5);}
+    void main(){
+      float y=(vUv.y-.5)*2.;
+      float t=smoothstep(1.,.9,vUv.x)*mix(1.,smoothstep(0.,.15,vUv.x),uTf);
+      // Hot white core inside a violet sheath, with a faint outer corona.
+      float core=exp(-pow(y*4.2,2.));
+      float sheath=exp(-pow(y*1.7,2.));
+      float corona=exp(-pow(y*.85,2.))*.35;
+      // Energy flowing out along the beam: bright knots and thin rings travelling forward.
+      float flow=.62+.38*sin(vX*38.-uT*55.+sin(y*7.+uT*9.)*1.3);
+      float knots=pow(.5+.5*sin(vX*11.-uT*34.),6.)*.9;
+      float rings=pow(abs(sin(vX*60.-uT*80.)),30.)*exp(-pow(y*1.4,2.))*.7;
+      float grain=h(floor(vX*140.)+floor((y+1.)*6.)+floor(uT*30.))*.25;
+      vec3 c=vec3(.42,.08,1.)*sheath*(flow+grain)+vec3(.6,.35,1.)*corona
+        +vec3(.85,.7,1.)*core*(1.2+knots)+vec3(1.)*pow(core,3.)*1.8+vec3(.7,.4,1.)*rings;
+      gl_FragColor=vec4(c*t*uA,1.);
+    }`,
   })));
   beam.frustumCulled = false;
   beam.visible = false;
   root.add(beam);
 
   const glowUniforms = { uO: { value: 0 } };
-  const glow = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.65, 0.65)), keep(new THREE.ShaderMaterial({
+  const glow = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.2, 0.2)), keep(new THREE.ShaderMaterial({
     ...additive, uniforms: glowUniforms,
     vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: 'varying vec2 vUv;uniform float uO;void main(){float r=length(vUv-.5)*2.;float e=exp(-r*r*6.),c=exp(-r*r*40.);gl_FragColor=vec4(mix(vec3(.55,.15,1.),vec3(1.,.95,1.),c)*e*2.4,e*uO);}',
   })));
-  glow.position.set(0, 0, NOSE_Z - 0.01);
+  glow.position.set(0, noseY, NOSE_Z - 0.004);
   glow.visible = false;
   root.add(glow);
 
   const ring = new THREE.Mesh(keep(new THREE.RingGeometry(0.92, 1, 96)), keep(new THREE.MeshBasicMaterial({ ...additive, color: new THREE.Color(0.7, 0.3, 1).multiplyScalar(2) })));
-  ring.position.set(0, -0.002, NOSE_Z - 0.01);
+  ring.position.set(0, noseY, NOSE_Z - 0.004);
   ring.visible = false;
   root.add(ring);
 
+  // The great shell is as wide as the cannon it leaves: a few port-widths, not a wall of light.
+  const beamWidth = Math.max(0.016, rowGap * 2.2);
   // State of the great shell.
   let state: BatteryHud['state'] = 'ready';
   let charge = 0;
@@ -184,18 +206,19 @@ export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
     const level = Math.min(1, gather + afterFlash);
     glow.visible = level > 0.01;
     glowUniforms.uO.value = level;
-    glow.scale.setScalar(0.5 + level * 1.6 + (sum > 0 ? 0.1 : 0));
+    glow.scale.setScalar(0.4 + level * 1.2);
     glow.lookAt(camera.position);
     const alpha = tg < 0 || tg > BEAM_SECONDS ? 0 : 1 - smooth(tg, 1.4, 1.8);
     beam.visible = alpha > 0.01;
     beamUniforms.uA.value = alpha;
     beamUniforms.uTf.value = smooth(tg, 1.2, 1.5);
-    beamUniforms.uX0.value = 0.5 + BEAM_REACH * smooth(tg, 1.2, 1.8);
-    beamUniforms.uX1.value = 0.5 + BEAM_REACH * Math.min(1, Math.max(0, tg) / 0.12);
-    beamUniforms.uTh.value = 0.42 * Math.exp(-Math.max(0, tg) * 2.2) + 0.085 * Math.exp(-Math.max(0, tg) * 0.9);
+    beamUniforms.uT.value = seconds;
+    beamUniforms.uX0.value = NOSE_Z * -1 + BEAM_REACH * smooth(tg, 1.2, 1.8);
+    beamUniforms.uX1.value = -NOSE_Z + BEAM_REACH * Math.min(1, Math.max(0, tg) / 0.12);
+    beamUniforms.uTh.value = beamWidth * (1.6 * Math.exp(-Math.max(0, tg) * 3) + 1 * Math.exp(-Math.max(0, tg) * 0.6));
     const wave = tg >= 0 ? smooth(tg, 0, 0.9) : 0;
     ring.visible = tg >= 0 && wave < 1;
-    ring.scale.setScalar(0.02 + wave * 1.6);
+    ring.scale.setScalar(0.01 + wave * 0.5);
     (ring.material as THREE.MeshBasicMaterial).opacity = 1 - wave;
     ring.lookAt(camera.position);
     ring.rotation.set(0, 0, 0);

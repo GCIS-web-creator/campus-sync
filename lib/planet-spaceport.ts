@@ -106,17 +106,27 @@ export function terrainHeightKm(airport: Airport, direction: Vector3Km) {
 
 /** The side canal that leaves the waterway and runs under the hill to the berths. */
 export const CANAL = { alongKm: 11.2, halfWidthKm: 0.7, portalAcrossKm: -3.4 } as const;
+/**
+ * The harbour is drawn and laid out in its own frame (the canal runs toward -across at alongKm). It is
+ * stood on the end of the runway so the water simply carries straight on from the strip into the gate:
+ * harbour (along, across) = (alongKm + runway across, HARBOR_ALONG_KM - runway along).
+ */
+export const HARBOR_ALONG_KM = 11.5;
+export const toHarborFrame = (along: number, across: number): [number, number] => [CANAL.alongKm + across, HARBOR_ALONG_KM - along];
+export const fromHarborFrame = (along: number, across: number): [number, number] => [HARBOR_ALONG_KM - across, along - CANAL.alongKm];
 
 /** Whether a ship floating here has liquid under it. */
 export function isOnWater(along: number, across: number) {
+  const [lane, north] = toHarborFrame(along, across);
   return isOverRunway(along, across)
-    || (Math.abs(along - CANAL.alongKm) <= CANAL.halfWidthKm && across <= 0 && across >= CANAL.portalAcrossKm - 0.4);
+    || (Math.abs(lane - CANAL.alongKm) <= CANAL.halfWidthKm && north <= 0 && north >= CANAL.portalAcrossKm - 0.4);
 }
 
 /** True once a floating ship has reached the mouth of the underground passage. */
 export function isAtPortal(airport: Airport, state: FlightState) {
   const { along, across } = runwayCoordinates(airport, state.position);
-  return state.grounded && !state.failure && Math.abs(along - CANAL.alongKm) <= CANAL.halfWidthKm && across <= CANAL.portalAcrossKm;
+  const [lane, north] = toHarborFrame(along, across);
+  return state.grounded && !state.failure && Math.abs(lane - CANAL.alongKm) <= CANAL.halfWidthKm && north <= CANAL.portalAcrossKm;
 }
 
 export type FlightState = {
