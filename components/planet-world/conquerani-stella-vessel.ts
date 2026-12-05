@@ -57,6 +57,10 @@ export const STELLA_FRONT_TURRETS: ReadonlyArray<readonly [number, number, numbe
   ...[0.058, 0.048].flatMap((y) => [-0.02, 0, 0.02].map((x) => [x, y, -0.492] as const)),
   ...[-0.053, -0.063].flatMap((y) => [-0.029, -0.023, 0.023, 0.029].map((x) => [x, y, -0.492] as const)),
 ];
+// The four heavy prow muzzles [x, y, z, radius], in ship lengths.
+export const STELLA_MUZZLES: ReadonlyArray<readonly [number, number, number, number]> = [
+  [-0.036, -0.004, -0.49, 0.015], [0.036, -0.004, -0.49, 0.015], [0, -0.062, -0.5, 0.0125], [0, 0.028, -0.495, 0.007],
+];
 // The great cannon's bore, centre of the prow.
 export const STELLA_BORE = [0, 0.008, -0.489] as const;
 
@@ -204,10 +208,7 @@ export function makeConqueraniStella(renderer: THREE.WebGLRenderer, resources: R
     }
   }
   // Muzzles between and below the jaws.
-  muzzle(-0.036, -0.004, -0.49, 0.015);
-  muzzle(0.036, -0.004, -0.49, 0.015);
-  muzzle(0, -0.062, -0.5, 0.0125);
-  muzzle(0, 0.028, -0.495, 0.007);
+  for (const [x, y, z, radius] of STELLA_MUZZLES) muzzle(x, y, z, radius);
   tube(0.012, 0.014, 0.05, black, [0, 0.008, -0.462]);
   for (const x of [-0.011, 0, 0.011]) box(0.005, 0.005, 0.003, lamp, [x, 0.008, -0.489]);
 

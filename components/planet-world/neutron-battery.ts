@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
-import { STELLA_BORE, STELLA_FRONT_TURRETS, STELLA_TURRET_RADIUS } from './conquerani-stella-vessel';
+import { STELLA_BORE, STELLA_FRONT_TURRETS, STELLA_MUZZLES, STELLA_TURRET_RADIUS } from './conquerani-stella-vessel';
 
 // コンカラニステラの中性子砲。小口径は艦首に埋め込んだ36門（左右の側面に横3×縦6ずつ）の連射、
 // 主砲は長押しでチャージし、満たしてから離すと発射する特大の中性子砲弾。
@@ -8,8 +8,9 @@ import { STELLA_BORE, STELLA_FRONT_TURRETS, STELLA_TURRET_RADIUS } from './conqu
 
 type Resources = Array<{ dispose: () => void }>;
 
-const COUNT = STELLA_FRONT_TURRETS.length;
-const CYCLE = 0.55;
+const SMALL_COUNT = STELLA_FRONT_TURRETS.length;
+const COUNT = SMALL_COUNT + STELLA_MUZZLES.length;
+const CYCLE = 0.4;
 const CHARGE_SECONDS = 2.4;
 const COOLDOWN_SECONDS = 3.5;
 const BEAM_SECONDS = 1.8;
@@ -44,11 +45,17 @@ export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
     ports.push(new THREE.Vector3(x, y, z - 0.013));
     delay.push(Math.round((0.024 - y) / 0.01) * 0.045 + random(-0.01, 0.01));
   });
-  const flashGeometry = keep(new THREE.CircleGeometry(STELLA_TURRET_RADIUS * 1.3, 16));
+  // The four heavy prow muzzles join the volley with fat, long shells.
+  STELLA_MUZZLES.forEach(([x, y, z]) => {
+    ports.push(new THREE.Vector3(x, y, z - 0.02));
+    delay.push(0.06 + (ports.length - SMALL_COUNT) * 0.07);
+  });
+  const portRadius = (index: number) => index < SMALL_COUNT ? STELLA_TURRET_RADIUS * 1.6 : STELLA_MUZZLES[index - SMALL_COUNT][3] * 1.5;
+  const flashGeometry = keep(new THREE.CircleGeometry(1, 16));
   const flashes = new THREE.InstancedMesh(flashGeometry, keep(new THREE.MeshBasicMaterial({ ...additive, color: 0xffffff })), COUNT);
   flashes.frustumCulled = false;
   const matrix = new THREE.Matrix4();
-  ports.forEach((port, index) => { matrix.makeTranslation(port.x, port.y, port.z); flashes.setMatrixAt(index, matrix); flashes.setColorAt(index, new THREE.Color(0, 0, 0)); });
+  ports.forEach((port, index) => { matrix.compose(port, new THREE.Quaternion(), new THREE.Vector3().setScalar(portRadius(index))); flashes.setMatrixAt(index, matrix); flashes.setColorAt(index, new THREE.Color(0, 0, 0)); });
   root.add(flashes);
 
   // Purple shells, flying forward from every port in a staggered volley.
@@ -57,9 +64,10 @@ export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
   const shape = new Float32Array(COUNT * 3);
   const shine = new Float32Array(COUNT);
   ports.forEach((port, index) => {
+    const heavy = index >= SMALL_COUNT;
     origins.set([port.x, port.y, port.z], index * 3);
-    timing.set([CYCLE, ((-delay[index] / CYCLE) % 1 + 1) % 1, random(22, 27), random(0.43, 0.57)], index * 4);
-    shape.set([STELLA_TURRET_RADIUS * 1.1, 1, 6.5], index * 3);
+    timing.set([CYCLE, ((-delay[index] / CYCLE) % 1 + 1) % 1, random(heavy ? 26 : 22, heavy ? 30 : 27), heavy ? 1.1 : random(0.7, 0.95)], index * 4);
+    shape.set([heavy ? STELLA_MUZZLES[index - SMALL_COUNT][3] * 0.7 : STELLA_TURRET_RADIUS * 1.7, heavy ? 2.2 : 1, heavy ? 11 : 8.5], index * 3);
     shine[index] = random(0.85, 1.15);
   });
   const quad = new THREE.PlaneGeometry(1, 1);
@@ -83,7 +91,7 @@ export function makeNeutronBattery(ship: THREE.Object3D, resources: Resources) {
     vUv=uv;vM=aK.y;vB=aC*(.6+.4*sin(s*3.14159));gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform float uLevel;varying vec2 vUv;varying float vB,vM;
     void main(){float e=exp(-pow((vUv.y-.5)*3.4,2.));float x=vUv.x;float body=pow(x,1.6),core=pow(e,5.)*pow(x,2.5);
-    vec3 c=mix(vec3(.35,.05,.9),vec3(.75,.35,1.),body)*e*body*1.8+vec3(.95,.85,1.)*core*(1.+vM*1.5);
+    vec3 c=mix(vec3(.35,.05,.9),vec3(.75,.35,1.),body)*e*body*2.8+vec3(.95,.85,1.)*core*(1.+vM*1.5);
     gl_FragColor=vec4(c*vB*(1.+vM*.6)*uLevel,1.);}`,
   })));
   shells.frustumCulled = false;
