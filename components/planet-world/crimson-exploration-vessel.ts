@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BatteryLayout } from '@/components/planet-world/weapon-layout';
 import { addSpaceBackdrop } from '@/components/planet-world/space-reflection';
 import { applyShipSelfLight, makeGlowFactory, type ShipSelfLight } from '@/components/planet-world/ship-self-lighting';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
@@ -8,6 +9,16 @@ type Point = [x: number, z: number];
 // Original CampusSync design: slender forked bow, black dorsal spine, swept
 // wings, five bell-nozzle drives, forward neutron cannons and missile racks. The nose points to local -Z. All dimensions below are
 // fractions of the ship length, so nose-to-nozzle stays exactly 1 km.
+// Guns in ship lengths: the six-cell missile pods fire the small barrage, the twin side cannons are the medium guns, the spinal cannon is the great gun.
+export const CRIMSON_LAYOUT: BatteryLayout = {
+  small: [-1, 1].flatMap((side) => [-1, 0, 1].flatMap((column) => [-1, 1].map((row) => [side * 0.096 + column * 0.0155, 0.05 + row * 0.0095, -0.094] as const))),
+  smallRadius: 0.004,
+  heavy: [],
+  medium: [-1, 1].flatMap((side) => [-0.011, 0.015].map((y) => [side * 0.09, y, -0.384, 0.0045] as const)),
+  bore: [0, 0, -0.463],
+  boreRadius: 0.0085,
+};
+
 // Hull widths are multiplied by this to keep the silhouette long and slender.
 const SLIM = 0.66;
 

@@ -2,6 +2,9 @@ import type * as THREE from 'three';
 import { makeCerberusOgrea } from '@/components/planet-world/cerberus-ogrea-vessel';
 import { makeExplorationVessel } from '@/components/planet-world/crimson-exploration-vessel';
 import { makeChrysoLevir } from '@/components/planet-world/chryso-levir-vessel';
+import { CRIMSON_LAYOUT } from '@/components/planet-world/crimson-exploration-vessel';
+import { STELLA_LAYOUT } from '@/components/planet-world/conquerani-stella-vessel';
+import type { BatteryLayout } from '@/components/planet-world/weapon-layout';
 import { makeConqueraniStella } from '@/components/planet-world/conquerani-stella-vessel';
 import { makeImperialExplorationVessel } from '@/components/planet-world/imperial-exploration-vessel';
 import { applyShipRealism } from '@/components/planet-world/ship-realism';
@@ -16,4 +19,9 @@ export function makeVessel(renderer: THREE.WebGLRenderer, resources: Array<{ dis
   if (ship === 'imperial') return makeImperialExplorationVessel(renderer, resources);
   // Ships seen only from a distance can be measured more coarsely to save video memory.
   return applyShipRealism(renderer, BUILDERS[ship](renderer, resources), ship, resources, occlusionTile);
+}
+
+/** The ships that carry neutron guns, and where. */
+export function weaponLayoutOf(ship: ShipId): BatteryLayout | null {
+  return ship === 'stella' ? STELLA_LAYOUT : ship === 'crimson' ? CRIMSON_LAYOUT : null;
 }

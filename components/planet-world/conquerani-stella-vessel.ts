@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BatteryLayout } from '@/components/planet-world/weapon-layout';
 import { makeReflectionMap, type Resources } from '@/components/planet-world/cerberus-ogrea-vessel';
 import { applyShipSelfLight, makeGlowFactory, type ShipSelfLight } from '@/components/planet-world/ship-self-lighting';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
@@ -61,8 +62,15 @@ export const STELLA_FRONT_TURRETS: ReadonlyArray<readonly [number, number, numbe
 export const STELLA_MUZZLES: ReadonlyArray<readonly [number, number, number, number]> = [
   [-0.036, -0.004, -0.49, 0.015], [0.036, -0.004, -0.49, 0.015], [0, -0.062, -0.5, 0.0125], [0, 0.028, -0.495, 0.007],
 ];
+// Medium guns on the two pods.
+export const STELLA_POD_MUZZLES: ReadonlyArray<readonly [number, number, number, number]> = [-0.083, 0.083].map((x) => [x, 0.122, 0.17, 0.009] as const);
 // The great cannon's bore, centre of the prow.
 export const STELLA_BORE = [0, 0.008, -0.489] as const;
+
+export const STELLA_LAYOUT: BatteryLayout = {
+  small: STELLA_FRONT_TURRETS, smallRadius: STELLA_TURRET_RADIUS, heavy: STELLA_MUZZLES, medium: STELLA_POD_MUZZLES,
+  bore: STELLA_BORE, boreRadius: 0.012,
+};
 
 export function makeConqueraniStella(renderer: THREE.WebGLRenderer, resources: Resources) {
   const ship = new THREE.Group();
@@ -276,7 +284,7 @@ export function makeConqueraniStella(renderer: THREE.WebGLRenderer, resources: R
     slot(side * 0.1395, 0.158, 0.27, 0.07, 0.007);
     // Pylon of machinery under each pod.
     part([[0.2, facets(side * 0.07, 0.115, 0.017, 0.024)], [0.34, facets(side * 0.074, 0.112, 0.022, 0.026)]], black);
-    muzzle(x, 0.122, 0.17, 0.009);
+    muzzle(x, STELLA_POD_MUZZLES[0][1], STELLA_POD_MUZZLES[0][2], STELLA_POD_MUZZLES[0][3]);
   }
 
   // ---- the heavy stern -------------------------------------------------------

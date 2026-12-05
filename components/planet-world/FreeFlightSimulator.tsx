@@ -6,8 +6,8 @@ import { applyCityLights, makeCityLightsTexture } from '@/components/planet-worl
 import { getPlanetCivilizationMap } from '@/lib/planet-cities';
 import { getPlanetSurfaceTextureUrl } from '@/lib/planet-world/planet-catalog-v50';
 import { applyMoonSurfaceDetail, applyPlanetSurfaceDetail } from '@/components/planet-world/celestial-surface-detail';
-import { makeVessel } from '@/components/planet-world/vessel-factory';
-import { makeNeutronBattery } from '@/components/planet-world/neutron-battery';
+import { makeVessel, weaponLayoutOf } from '@/components/planet-world/vessel-factory';
+import { COOLDOWN_SECONDS, makeNeutronBattery, type WeaponHud } from '@/components/planet-world/neutron-battery';
 import { readSelectedShip } from '@/lib/ship-selection';
 import { makeDeepSky, makeStarCorona, makeStarSurfaceMaterial } from '@/components/planet-world/space-effects';
 import type { PlanetSystemSpec, StarClass } from '@/lib/planet-system-catalog';
@@ -386,6 +386,8 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
   const [armed, setArmed] = useState(false);
   const chargeBarRef = useRef<HTMLDivElement>(null);
   const chargeLabelRef = useRef<HTMLSpanElement>(null);
+  const mediumBarRef = useRef<HTMLDivElement>(null);
+  const mediumLabelRef = useRef<HTMLSpanElement>(null);
   const walkRef = useRef(false);
   const boardRef = useRef<ShipId | 'own' | null>(null);
   const cameraModeRef = useRef<CameraMode>('chase');
@@ -594,18 +596,24 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     const craft = makeVessel(renderer, resources);
     craft.scale.setScalar(metersToSceneUnits(CRAFT_LENGTH_METERS) / VOYAGE_SCALE.spacecraftLength);
     scene.add(craft);
-    // Only コンカラニステラ carries the neutron guns.
-    const battery = readSelectedShip() === 'stella' ? makeNeutronBattery(craft, resources) : null;
+    // コンカラニステラ and the red explorer carry neutron guns.
+    const layout = weaponLayoutOf(readSelectedShip());
+    const battery = layout ? makeNeutronBattery(craft, resources, layout) : null;
     setArmed(Boolean(battery));
+    const showGun = (hud: WeaponHud, cooldownSeconds: number, bar: HTMLDivElement | null, label: HTMLSpanElement | null, name: string) => {
+      const { charge, state, cooldown } = hud;
+      if (bar) bar.style.width = (state === 'cooling' ? (1 - cooldown / cooldownSeconds) * 100 : state === 'firing' ? 0 : charge * 100).toFixed(1) + '%';
+      if (label) {
+        const text = state === 'full' ? name + '：キーを離して発射' : state === 'charging' ? name + ' チャージ中…' : state === 'firing' ? name + ' 発射！' : state === 'cooling' ? name + ' 冷却中' : name + ' 待機';
+        if (label.textContent !== text) label.textContent = text;
+      }
+    };
     const fireWeapons = (dt: number, seconds: number, cam: THREE.Camera, keys: Set<string>) => {
       if (!battery) return;
-      battery.update(dt, seconds, cam, { small: keys.has('j'), big: keys.has('k') });
-      const { charge, state, cooldown } = battery.hud();
-      if (chargeBarRef.current) chargeBarRef.current.style.width = (state === 'cooling' ? (1 - cooldown / 3.5) * 100 : state === 'firing' ? 0 : charge * 100).toFixed(1) + '%';
-      if (chargeLabelRef.current) {
-        const label = state === 'full' ? '発射可能：キーを離す' : state === 'charging' ? 'チャージ中…' : state === 'firing' ? '発射！' : state === 'cooling' ? '冷却中' : '主砲 待機';
-        if (chargeLabelRef.current.textContent !== label) chargeLabelRef.current.textContent = label;
-      }
+      battery.update(dt, seconds, cam, { small: keys.has('j'), medium: keys.has('m'), big: keys.has('k') });
+      const { medium, big } = battery.hud();
+      showGun(medium, COOLDOWN_SECONDS.medium, mediumBarRef.current, mediumLabelRef.current, '中砲');
+      showGun(big, COOLDOWN_SECONDS.big, chargeBarRef.current, chargeLabelRef.current, '特大砲');
     };
 
     const capital = civilization.cities[0];
@@ -1325,11 +1333,14 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           <ControlButton label="SPACE ブレーキ" keyName=" " keysRef={keysRef} />
           {armed && <div data-testid="neutron-battery" className="flex flex-col items-end gap-1 rounded-lg border border-violet-300/40 bg-violet-950/60 p-1.5">
             <div className="flex gap-1">
-              <ControlButton label="J 中性子砲（連射）" keyName="j" keysRef={keysRef} />
-              <ControlButton label="K 主砲（長押しでチャージ）" keyName="k" keysRef={keysRef} />
+              <ControlButton label="J 主砲（連射）" keyName="j" keysRef={keysRef} />
+              <ControlButton label="M 中砲（長押し）" keyName="m" keysRef={keysRef} />
+              <ControlButton label="K 特大砲（長押し）" keyName="k" keysRef={keysRef} />
             </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10"><div ref={mediumBarRef} className="h-full w-0 rounded-full bg-fuchsia-300" /></div>
+            <span ref={mediumLabelRef} className="text-[8px] font-bold text-fuchsia-100">中砲 待機</span>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10"><div ref={chargeBarRef} className="h-full w-0 rounded-full bg-violet-300" /></div>
-            <span ref={chargeLabelRef} className="text-[8px] font-bold text-violet-100">主砲 待機</span>
+            <span ref={chargeLabelRef} className="text-[8px] font-bold text-violet-100">特大砲 待機</span>
           </div>}
           <p className="rounded-lg bg-slate-950/70 px-2 py-1 text-[8px] text-slate-400">PC：キーボード / タッチ：ボタン長押し</p>
         </div>
