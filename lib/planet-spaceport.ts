@@ -142,7 +142,7 @@ export type FlightState = {
   failure: string | null;
 };
 
-export type FlightInput = { dtSeconds: number; pitch: number; turn: number; throttle: number; brake: boolean };
+export type FlightInput = { dtSeconds: number; pitch: number; turn: number; throttle: number; brake: boolean; /** Handling multiplier for turn and pitch (1 = standard). */ agility?: number };
 export type FlightEvent = 'none' | 'touchdown' | 'takeoff' | 'failure' | 'exit';
 
 export const altitudeKm = (position: Vector3Km) => length(position) - R;
@@ -236,7 +236,8 @@ export function stepAtmosphericFlight(state: FlightState, input: FlightInput, ai
   const dt = clamp(input.dtSeconds, 0, 0.1);
   const up = unit(state.position);
   let { speed, pitch, grounded } = state;
-  const turnRate = grounded ? 0.16 * Math.min(1, speed / 0.01) : 0.3 / (1 + speed * 0.5);
+  const agility = input.agility ?? 1;
+  const turnRate = (grounded ? 0.16 * Math.min(1, speed / 0.01) : 0.3 / (1 + speed * 0.5)) * (grounded ? Math.min(agility, 1.5) : agility);
   // Positive turn swings the nose left.
   const angle = clamp(input.turn, -1, 1) * turnRate * dt;
   const left = cross(up, state.heading);
@@ -252,7 +253,7 @@ export function stepAtmosphericFlight(state: FlightState, input: FlightInput, ai
     const limit = speedLimitKmS(airport, state.position);
     if (speed > limit) speed = Math.max(limit, speed - (speed - limit) * 1.2 * dt - 0.02 * dt);
     speed = Math.max(0.1, speed);
-    pitch = clamp(pitch + clamp(input.pitch, -1, 1) * 0.38 * dt, -0.7, 0.7);
+    pitch = clamp(pitch + clamp(input.pitch, -1, 1) * 0.38 * agility * dt, -0.7, 0.7);
   }
 
   const lift = clamp(speed / STALL_SPEED_KM_S, 0, 1);

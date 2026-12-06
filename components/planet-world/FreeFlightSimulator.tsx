@@ -8,7 +8,7 @@ import { getPlanetSurfaceTextureUrl } from '@/lib/planet-world/planet-catalog-v5
 import { applyMoonSurfaceDetail, applyPlanetSurfaceDetail } from '@/components/planet-world/celestial-surface-detail';
 import { makeVessel, weaponLayoutOf } from '@/components/planet-world/vessel-factory';
 import { COOLDOWN_SECONDS, makeNeutronBattery, type WeaponHud } from '@/components/planet-world/neutron-battery';
-import { readSelectedShip } from '@/lib/ship-selection';
+import { readSelectedShip, shipAgility } from '@/lib/ship-selection';
 import { makeDeepSky, makeStarCorona, makeStarSurfaceMaterial } from '@/components/planet-world/space-effects';
 import type { PlanetSystemSpec, StarClass } from '@/lib/planet-system-catalog';
 import { STAR_PROFILES } from '@/lib/planet-system-catalog';
@@ -597,6 +597,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     craft.scale.setScalar(metersToSceneUnits(CRAFT_LENGTH_METERS) / VOYAGE_SCALE.spacecraftLength);
     scene.add(craft);
     // コンカラニステラ and the red explorer carry neutron guns.
+    const agility = shipAgility(readSelectedShip());
     const layout = weaponLayoutOf(readSelectedShip());
     const battery = layout ? makeNeutronBattery(craft, resources, layout) : null;
     setArmed(Boolean(battery));
@@ -810,6 +811,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         turn,
         throttle: atmoThrottle,
         brake: keys.has(' ') || notchState.notch <= -2,
+        agility,
       }, airport, landing.clearance);
       flight = stepped.state;
       if (stepped.event === 'exit') { leaveFlight(stepped.state); return; }
@@ -981,7 +983,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       if (pitchInput || yawInput || rollInput) {
         const axis = new THREE.Vector3(pitchInput, yawInput, rollInput).normalize();
         const amount = Math.hypot(pitchInput, yawInput, rollInput) > 1 ? 1 : Math.hypot(pitchInput, yawInput, rollInput);
-        craft.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis, amount * 0.82 * dt));
+        craft.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis, amount * 0.82 * agility * dt));
         craft.quaternion.normalize();
       }
 
