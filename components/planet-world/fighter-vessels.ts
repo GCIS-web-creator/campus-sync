@@ -61,7 +61,7 @@ const SPECS: Record<FighterId, FighterSpec> = {
     ],
     facet: 0.62,
     canopy: { z: -0.29, y: 0.024, half: [0.02, 0.014, 0.07] },
-    wing: [[0.04, -0.12], [0.27, 0.12], [0.27, 0.2], [0.045, 0.3]], wingY: -0.004, wingThickness: 0.006,
+    wing: [[0.04, -0.12], [0.39, 0.15], [0.39, 0.23], [0.045, 0.3]], wingY: -0.004, wingThickness: 0.006,
     stabiliser: [[0.05, 0.3], [0.16, 0.37], [0.16, 0.43], [0.05, 0.43]],
     tail: { points: [[0.24, 0], [0.42, 0], [0.4, 0.1], [0.33, 0.1]], x: 0.05, y: 0.02, cant: 0.5, thickness: 0.004 },
     intakes: { x: 0.058, y: -0.004, z: -0.12, size: [0.03, 0.034, 0.1] },
@@ -76,7 +76,7 @@ const SPECS: Record<FighterId, FighterSpec> = {
     ],
     facet: 0.7,
     canopy: { z: -0.26, y: 0.032, half: [0.026, 0.018, 0.085] },
-    wing: [[0.055, -0.06], [0.27, 0.14], [0.27, 0.22], [0.06, 0.3]], wingY: -0.004, wingThickness: 0.007,
+    wing: [[0.055, -0.06], [0.4, 0.16], [0.4, 0.24], [0.06, 0.3]], wingY: -0.004, wingThickness: 0.007,
     stabiliser: [[0.06, 0.32], [0.16, 0.37], [0.16, 0.43], [0.06, 0.44]],
     tail: { points: [[0.24, 0], [0.42, 0], [0.41, 0.09], [0.34, 0.09]], x: 0.06, y: 0.026, cant: 0.45, thickness: 0.004 },
     intakes: { x: 0.066, y: -0.004, z: -0.15, size: [0.028, 0.034, 0.08] },
@@ -92,7 +92,7 @@ const SPECS: Record<FighterId, FighterSpec> = {
     ],
     facet: 0.55,
     canopy: { z: -0.3, y: 0.022, half: [0.021, 0.014, 0.075] },
-    wing: [[0.075, -0.05], [0.265, 0.13], [0.265, 0.21], [0.085, 0.31]], wingY: -0.004, wingThickness: 0.006,
+    wing: [[0.075, -0.05], [0.39, 0.15], [0.39, 0.23], [0.085, 0.31]], wingY: -0.004, wingThickness: 0.006,
     stabiliser: [[0.1, 0.3], [0.2, 0.38], [0.2, 0.45], [0.1, 0.45]],
     tail: { points: [[0.22, 0], [0.43, 0], [0.42, 0.11], [0.34, 0.12]], x: 0.105, y: 0.018, cant: 0.38, thickness: 0.004 },
     intakes: { x: 0.074, y: -0.01, z: -0.1, size: [0.034, 0.03, 0.12] },
@@ -338,6 +338,7 @@ function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: 
   // Engines: bell nozzles with a hot plume that follows the throttle.
   const glow = makeGlowFactory(resources);
   const halos: Array<{ material: THREE.SpriteMaterial; opacity: number }> = [];
+  const haloSprites: THREE.Sprite[] = [];
   const plumes: THREE.Mesh[] = [];
   const plumeMaterial = keep(new THREE.MeshBasicMaterial({ color: spec.accent, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   const r = spec.nozzleRadius;
@@ -352,13 +353,25 @@ function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: 
     sprite.position.set(x, y, 0.505);
     hull.add(sprite);
     halos.push({ material: sprite.material, opacity: 0.9 });
+    haloSprites.push(sprite);
   }
 
-  // 1 is full thrust (the default); lower values dim the plumes and halos.
+  // 1 is full thrust (the default); above 1 is the afterburner: long white-hot plumes and big halos. Lower values dim.
+  const cool = new THREE.Color(spec.accent);
+  const hot = new THREE.Color('#fff4d6');
   ship.userData.setThrust = (intensity: number) => {
-    plumes.forEach((plume) => { plume.scale.z = 0.25 + 0.75 * intensity; plume.visible = intensity > 0.02; });
-    plumeMaterial.opacity = 0.25 + 0.6 * intensity;
-    halos.forEach(({ material, opacity }) => { material.opacity = opacity * (0.35 + 0.65 * intensity); });
+    const burn = Math.max(0, Math.min(1, (intensity - 1) / 0.7));
+    const base = Math.min(1, intensity);
+    plumes.forEach((plume) => {
+      plume.scale.set(1 + burn * 0.35, 1 + burn * 0.35, 0.25 + 0.75 * base + burn * 1.9);
+      plume.visible = intensity > 0.02;
+    });
+    plumeMaterial.color.copy(cool).lerp(hot, burn * 0.8);
+    plumeMaterial.opacity = 0.25 + 0.6 * base + burn * 0.15;
+    halos.forEach(({ material, opacity }, index) => {
+      material.opacity = opacity * (0.35 + 0.65 * base);
+      haloSprites[index].scale.setScalar(r * 7 * (1 + burn * 1.1));
+    });
   };
 
   return ship;

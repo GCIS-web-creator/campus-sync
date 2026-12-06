@@ -13,7 +13,7 @@ export const SHIPS = [
 ] as const;
 
 /** How quickly each ship turns, pitches and rolls compared with the others. */
-export const SHIP_AGILITY: Record<string, number> = { zephyros: 2.8, kazekiri: 2.3, boreas: 3 };
+export const SHIP_AGILITY: Record<string, number> = { zephyros: 3.6, kazekiri: 3.2, boreas: 3.8 };
 export const shipAgility = (id: string) => SHIP_AGILITY[id] ?? 1;
 
 export type ShipId = (typeof SHIPS)[number]['id'];

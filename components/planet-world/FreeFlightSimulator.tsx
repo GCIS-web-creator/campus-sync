@@ -77,6 +77,9 @@ type HudState = {
 const KM_PER_SCENE_UNIT = 1_000;
 const metersToSceneUnits = (meters: number) => meters / (KM_PER_SCENE_UNIT * 1_000);
 const CRAFT_LENGTH_METERS = 1_000; // Nose to nozzle.
+/** Fighters are drawn at their real length (about 19 m) against the 1 km spacecraft. */
+const FIGHTER_LENGTH_METERS = 19;
+const FIGHTER_IDS: readonly string[] = ['zephyros', 'kazekiri', 'boreas'];
 // Landing is being tried out on this world first.
 const hasSpaceport = (planetId: string, stage: number) => planetId === 'planet-006' && stage >= 4;
 
@@ -594,7 +597,10 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
 
     // The same vessel as the star voyage, scaled down for piloting.
     const craft = makeVessel(renderer, resources);
-    craft.scale.setScalar(metersToSceneUnits(CRAFT_LENGTH_METERS) / VOYAGE_SCALE.spacecraftLength);
+    const sizeRatio = FIGHTER_IDS.includes(readSelectedShip()) ? FIGHTER_LENGTH_METERS / CRAFT_LENGTH_METERS : 1;
+    // Cameras stay close enough to see a small craft.
+    const camK = sizeRatio < 1 ? 0.06 : 1;
+    craft.scale.setScalar(metersToSceneUnits(CRAFT_LENGTH_METERS) * sizeRatio / VOYAGE_SCALE.spacecraftLength);
     scene.add(craft);
     // コンカラニステラ and the red explorer carry neutron guns.
     const agility = shipAgility(readSelectedShip());
@@ -619,7 +625,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
 
     const capital = civilization.cities[0];
     const airport = hasSpaceport(system.id, stage) && capital ? makeAirport(capital.id, capital.name + '空港', capital.lat, capital.lon) : null;
-    const landing = airport ? { clearance: floatClearance(craft) } : null;
+    const landing = airport ? { clearance: floatClearance(craft) * sizeRatio } : null;
     const surfaceCamera = new THREE.PerspectiveCamera(72, width / height, 0.002, 12_000);
     let world: ReturnType<typeof makeSurfaceWorld> | null = null;
     let flight: FlightState | null = null;
@@ -648,7 +654,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       flight = state;
       bank = 0;
       flightOrientation.copy(orientationOf(state));
-      craft.scale.setScalar(1 / VOYAGE_SCALE.spacecraftLength);
+      craft.scale.setScalar(sizeRatio / VOYAGE_SCALE.spacecraftLength);
       world.scene.add(craft);
     };
     const leaveFlight = (state: FlightState) => {
@@ -658,7 +664,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       craft.quaternion.copy(orientationOf(state));
       chaseOrientation.copy(craft.quaternion);
       if (fadeRef.current) fadeRef.current.style.opacity = '0.85';
-      craft.scale.setScalar(metersToSceneUnits(CRAFT_LENGTH_METERS) / VOYAGE_SCALE.spacecraftLength);
+      craft.scale.setScalar(metersToSceneUnits(CRAFT_LENGTH_METERS) * sizeRatio / VOYAGE_SCALE.spacecraftLength);
       scene.add(craft);
       cruising = true;
       flight = null;
@@ -812,6 +818,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         throttle: atmoThrottle,
         brake: keys.has(' ') || notchState.notch <= -2,
         agility,
+        afterburner: keys.has('b'),
       }, airport, landing.clearance);
       flight = stepped.state;
       if (stepped.event === 'exit') { leaveFlight(stepped.state); return; }
@@ -828,20 +835,20 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(flightOrientation);
       const target = new THREE.Vector3();
       if (mode === 'cockpit') {
-        eye.copy(ship).add(new THREE.Vector3(0, 0.14, -0.52).applyQuaternion(craft.quaternion));
+        eye.copy(ship).add(new THREE.Vector3(0, 0.14 * camK, -0.52 * camK).applyQuaternion(craft.quaternion));
       } else if (mode === 'inspection') {
         const angles = inspectionRef.current;
         const horizontal = Math.cos(angles.pitch);
-        const distance = angles.distance * KM_PER_SCENE_UNIT;
+        const distance = angles.distance * KM_PER_SCENE_UNIT * camK;
         eye.set(Math.sin(angles.yaw) * horizontal, Math.sin(angles.pitch), Math.cos(angles.yaw) * horizontal)
           .multiplyScalar(distance).applyQuaternion(attitude).add(ship);
         target.copy(ship);
       } else {
-        eye.copy(ship).addScaledVector(up, 0.65).addScaledVector(ahead, -1.8);
-        target.copy(ship).addScaledVector(ahead, 1.6).addScaledVector(up, -0.2);
+        eye.copy(ship).addScaledVector(up, 0.65 * camK).addScaledVector(ahead, -1.8 * camK);
+        target.copy(ship).addScaledVector(ahead, 1.6 * camK).addScaledVector(up, -0.2 * camK);
       }
       // The camera never goes under the ground.
-      const low = 0.03 - (heightAboveGroundKm(airport, eye));
+      const low = 0.03 * camK - (heightAboveGroundKm(airport, eye));
       if (low > 0) eye.addScaledVector(eye.clone().normalize(), low);
       surfaceCamera.position.set(0, 0, 0);
       if (mode === 'cockpit') surfaceCamera.quaternion.copy(craft.quaternion);
@@ -851,7 +858,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       }
       craft.visible = mode !== 'cockpit';
       craft.position.copy(ship).sub(eye);
-      craft.userData.setThrust(flight.failure ? 0.04 : keys.has('o') ? 1 : 0.28);
+      craft.userData.setThrust(flight.failure ? 0.04 : keys.has('b') && atmoThrottle > 0 ? 1.7 : keys.has('o') ? 1 : 0.28);
       fireWeapons(dt, elapsed, surfaceCamera, keys);
       const afloat = runwayCoordinates(airport, flight.position);
       world.update({
@@ -1101,7 +1108,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       const selectedCamera = cameraModeRef.current;
       craft.visible = selectedCamera !== 'cockpit';
       if (selectedCamera === 'cockpit') {
-        camera.position.copy(shipPosition).add(new THREE.Vector3(0, metersToSceneUnits(70), 0).applyQuaternion(craft.quaternion));
+        camera.position.copy(shipPosition).add(new THREE.Vector3(0, metersToSceneUnits(70) * camK, 0).applyQuaternion(craft.quaternion));
         camera.quaternion.copy(craft.quaternion);
       } else if (selectedCamera === 'inspection') {
         const angles = inspectionRef.current;
@@ -1110,7 +1117,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           Math.sin(angles.yaw) * horizontal,
           Math.sin(angles.pitch),
           Math.cos(angles.yaw) * horizontal,
-        ).multiplyScalar(angles.distance).applyQuaternion(craft.quaternion);
+        ).multiplyScalar(angles.distance * camK).applyQuaternion(craft.quaternion);
         camera.position.copy(shipPosition).add(cameraOffset);
         camera.up.set(0, 1, 0).applyQuaternion(craft.quaternion);
         camera.lookAt(shipPosition);
@@ -1118,9 +1125,9 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         // Follow slightly behind the ship's attitude so each turn is visible.
         chaseUp.set(0, 1, 0).applyQuaternion(chaseOrientation);
         chaseForward.set(0, 0, -1).applyQuaternion(chaseOrientation);
-        cameraOffset.copy(chaseUp).multiplyScalar(metersToSceneUnits(750)).addScaledVector(chaseForward, metersToSceneUnits(-1_700));
+        cameraOffset.copy(chaseUp).multiplyScalar(metersToSceneUnits(750) * camK).addScaledVector(chaseForward, metersToSceneUnits(-1_700) * camK);
         camera.position.copy(shipPosition).add(cameraOffset);
-        cameraTarget.copy(shipPosition).addScaledVector(chaseForward, metersToSceneUnits(1_300)).addScaledVector(chaseUp, metersToSceneUnits(-350));
+        cameraTarget.copy(shipPosition).addScaledVector(chaseForward, metersToSceneUnits(1_300) * camK).addScaledVector(chaseUp, metersToSceneUnits(-350) * camK);
         camera.up.copy(chaseUp);
         camera.lookAt(cameraTarget);
       }
@@ -1333,6 +1340,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
             <ControlButton label="O ▲ノッチ" keyName="o" keysRef={keysRef} />
           </div>
           <ControlButton label="SPACE ブレーキ" keyName=" " keysRef={keysRef} />
+          <ControlButton label="B アフターバーナー" keyName="b" keysRef={keysRef} />
           {armed && <div data-testid="neutron-battery" className="flex flex-col items-end gap-1 rounded-lg border border-violet-300/40 bg-violet-950/60 p-1.5">
             <div className="flex gap-1">
               <ControlButton label="J 主砲（連射）" keyName="j" keysRef={keysRef} />
