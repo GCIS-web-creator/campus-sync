@@ -57,10 +57,10 @@ test('too fast, too steep, crooked or off-runway touchdowns fail', () => {
     return fly(state, {}, 400, 'touchdown');
   };
   assert.equal(low(() => ({ speed: 1.3 })).event, 'failure');
-  assert.match(low(() => ({ pitch: -0.5 })).state.failure, /水路の外|急すぎ/);
+  assert.match(low(() => ({ pitch: -0.5 })).state.failure, /水路の外|滑走路の外|急すぎ/);
   const diving = fly({ ...approachState(airport, CLEARANCE), position: fly(approachState(airport, CLEARANCE), {}, 112, 'failure').state.position, pitch: -0.3 }, {}, 60, 'touchdown');
   assert.equal(diving.event, 'failure');
-  assert.match(low(() => ({ speed: APPROACH_SPEED_KM_S, pitch: -0.2 })).state.failure, /水路の外/);
+  assert.match(low(() => ({ speed: APPROACH_SPEED_KM_S, pitch: -0.2 })).state.failure, /水路の外|滑走路の外/);
   const turned = fly(approachState(airport, CLEARANCE), { turn: 1 }, 400, 'touchdown');
   assert.equal(turned.event, 'failure');
 });

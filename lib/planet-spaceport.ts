@@ -63,6 +63,11 @@ export function runwayCoordinates(airport: Airport, position: Vector3Km) {
 export const isOverRunway = (along: number, across: number) =>
   Math.abs(along) <= RUNWAY_LENGTH_KM / 2 && Math.abs(across) <= RUNWAY_WIDTH_KM / 2;
 
+/** The land strip for fighters, beside the spacecraft's waterway and at real size: 3 km by 60 m. */
+export const LAND_RUNWAY = { alongKm: 0, acrossKm: 3, lengthKm: 3, widthKm: 0.06 } as const;
+export const isOverLandRunway = (along: number, across: number) =>
+  Math.abs(along - LAND_RUNWAY.alongKm) <= LAND_RUNWAY.lengthKm / 2 && Math.abs(across - LAND_RUNWAY.acrossKm) <= LAND_RUNWAY.widthKm / 2;
+
 /**
  * Land waves as [x, y, z, phase], in radians per kilometre: short ones make the
  * near hills, long ones the far ranges. The terrain shader is generated from
@@ -142,7 +147,7 @@ export type FlightState = {
   failure: string | null;
 };
 
-export type FlightInput = { dtSeconds: number; pitch: number; turn: number; throttle: number; brake: boolean };
+export type FlightInput = { dtSeconds: number; pitch: number; turn: number; throttle: number; brake: boolean; /** Handling multiplier for turn and pitch (1 = standard). */ agility?: number; /** Afterburner: much more thrust and a higher speed ceiling. */ afterburner?: boolean };
 export type FlightEvent = 'none' | 'touchdown' | 'takeoff' | 'failure' | 'exit';
 
 export const altitudeKm = (position: Vector3Km) => length(position) - R;
@@ -223,7 +228,7 @@ export function runwayHeadingError(airport: Airport, heading: Vector3Km) {
 /** Why a touchdown fails, or null for a good landing. */
 export function judgeTouchdown(airport: Airport, state: FlightState): string | null {
   const { along, across } = runwayCoordinates(airport, state.position);
-  if (!isOverRunway(along, across)) return '着水路の外に降りました';
+  if (!isOverRunway(along, across) && !isOverLandRunway(along, across)) return '滑走路の外に降りました';
   if (state.speed > LANDING_MAX_SPEED_KM_S) return '速度が速すぎました';
   if (state.sink > LANDING_MAX_SINK_KM_S) return '降下が急すぎました';
   if (state.pitch > 0.25) return '機首を上げすぎました';
@@ -236,23 +241,30 @@ export function stepAtmosphericFlight(state: FlightState, input: FlightInput, ai
   const dt = clamp(input.dtSeconds, 0, 0.1);
   const up = unit(state.position);
   let { speed, pitch, grounded } = state;
-  const turnRate = grounded ? 0.16 * Math.min(1, speed / 0.01) : 0.3 / (1 + speed * 0.5);
+  const agility = input.agility ?? 1;
+  const turnRate = (grounded ? 0.16 * Math.min(1, speed / 0.01) : 0.3 / (1 + speed * 0.5)) * (grounded ? Math.min(agility, 1.5) : agility);
   // Positive turn swings the nose left.
   const angle = clamp(input.turn, -1, 1) * turnRate * dt;
   const left = cross(up, state.heading);
   let heading = unit(add(scale(state.heading, Math.cos(angle)), scale(left, Math.sin(angle))));
 
   if (grounded) {
-    const drive = input.throttle > 0 ? 0.03 : input.throttle < 0 ? -0.02 : -0.002;
-    speed = clamp(speed + (drive - (input.brake ? 0.04 : 0)) * dt, 0, CITY_SPEED_LIMIT_KM_S);
+    // The land strip is short: wheel brakes and rolling drag stop a fighter inside it.
+    const { along: gAlong, across: gAcross } = runwayCoordinates(airport, state.position);
+    const onLand = isOverLandRunway(gAlong, gAcross);
+    const drive = input.throttle > 0 ? (onLand ? 0.12 : 0.03) : input.throttle < 0 ? -0.02 : onLand ? -0.012 : -0.002;
+    speed = clamp(speed + (drive - (input.brake ? (onLand ? 0.16 : 0.04) : 0)) * dt, 0, CITY_SPEED_LIMIT_KM_S);
     pitch = 0;
   } else {
-    const rate = 0.045 + speed * 0.55;
+    const burning = Boolean(input.afterburner) && input.throttle > 0;
+    const rate = (0.045 + speed * 0.55) * (burning ? 2.4 : 1);
     speed += (input.throttle * rate - (input.brake ? 0.06 + speed * 1.1 : 0) - 0.006 * Math.sin(pitch)) * dt;
-    const limit = speedLimitKmS(airport, state.position);
+    const limit = speedLimitKmS(airport, state.position) * (burning ? 1.35 : 1);
     if (speed > limit) speed = Math.max(limit, speed - (speed - limit) * 1.2 * dt - 0.02 * dt);
     speed = Math.max(0.1, speed);
-    pitch = clamp(pitch + clamp(input.pitch, -1, 1) * 0.38 * dt, -0.7, 0.7);
+    // Agile ships level themselves when the stick is released, so they are easy to hold steady.
+    const levelling = agility > 1 && input.pitch === 0 ? -pitch * Math.min(1, 1.2 * dt) : 0;
+    pitch = clamp(pitch + clamp(input.pitch, -1, 1) * 0.38 * agility * dt + levelling, -0.7, 0.7);
   }
 
   const lift = clamp(speed / STALL_SPEED_KM_S, 0, 1);
@@ -267,7 +279,7 @@ export function stepAtmosphericFlight(state: FlightState, input: FlightInput, ai
   if (grounded) {
     next.position = rest;
     const { along, across } = runwayCoordinates(airport, rest);
-    if (!isOnWater(along, across)) {
+    if (!isOnWater(along, across) && !isOverLandRunway(along, across)) {
       // At a crawl the quay simply stops the ship; at speed it is wrecked.
       return speed > 0.03
         ? { state: { ...next, speed: 0, failure: '着水路から外れました' }, event: 'failure' }

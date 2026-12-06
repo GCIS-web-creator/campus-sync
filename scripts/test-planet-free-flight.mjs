@@ -105,7 +105,7 @@ test('the piloted explorer is a kilometre-long ship at true scale', () => {
   assert.match(simulator, /PerspectiveCamera\(72, width \/ height, 0\.000000001, 340_000\)/);
   assert.match(simulator, /const metersToSceneUnits = \(meters: number\) => meters \/ \(KM_PER_SCENE_UNIT \* 1_000\)/);
   assert.match(simulator, /Math\.max\(metersToSceneUnits\(1_100\), Math\.min\(metersToSceneUnits\(25_000\)/);
-  assert.match(simulator, /multiplyScalar\(metersToSceneUnits\(750\)\)\.addScaledVector\(chaseForward, metersToSceneUnits\(-1_700\)\)/);
+  assert.match(simulator, /multiplyScalar\(metersToSceneUnits\(750\) \* camK\)\.addScaledVector\(chaseForward, metersToSceneUnits\(-1_700\) \* camK\)/);
   assert.match(simulator, /inspectionRef = useRef\(\{ yaw: 0\.6, pitch: 0\.35, distance: metersToSceneUnits\(2_100\) \}\)/);
   assert.match(simulator, /'arrowup'/);
   assert.match(simulator, /keyName: 'w'/);

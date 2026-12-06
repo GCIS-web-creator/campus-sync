@@ -7,7 +7,7 @@ import { HALL_LEVEL, PIT, rampDrop } from '@/lib/planet-harbor';
 import { buildCityLayout, type CityShape } from '@/lib/planet-city';
 import { FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM, type Vector3Km } from '@/lib/planet-free-flight-physics';
 import {
-  AIM_POINT_KM, CANAL, GLIDE_ANGLE, HARBOR_ALONG_KM, toHarborFrame, HILL_WAVES, MOUNTAIN_WAVES, RUNWAY_LENGTH_KM, RUNWAY_WIDTH_KM, TERRAIN_SHAPE,
+  AIM_POINT_KM, CANAL, LAND_RUNWAY, GLIDE_ANGLE, HARBOR_ALONG_KM, toHarborFrame, HILL_WAVES, MOUNTAIN_WAVES, RUNWAY_LENGTH_KM, RUNWAY_WIDTH_KM, TERRAIN_SHAPE,
   terrainHeightKm, type Airport,
 } from '@/lib/planet-spaceport';
 
@@ -457,6 +457,17 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
   slab(-(half + 0.08), 0, 0.16, RUNWAY_WIDTH_KM, 0.016, quay);
   // The east end of the strip is open: only the corners beside the canal mouth are walled.
   for (const side of [-1, 1]) slab(half + 0.08, side * (CANAL.halfWidthKm + 0.15 + (edgeAcross - CANAL.halfWidthKm) / 2), 0.16, edgeAcross - CANAL.halfWidthKm - 0.14, 0.016, quay);
+  // The fighters' land runway: 3 km by 60 m at real size, parallel to the waterway on its north side.
+  const strip = LAND_RUNWAY;
+  const asphalt = standard('#2c2f34', 0.1, 0.9);
+  slab(strip.alongKm, strip.acrossKm, strip.lengthKm, strip.widthKm, 0.005, asphalt);
+  slab(strip.alongKm, strip.acrossKm + strip.widthKm / 2 + 0.008, strip.lengthKm, 0.012, 0.0055, standard('#8a8f96', 0.2, 0.8));
+  slab(strip.alongKm, strip.acrossKm - strip.widthKm / 2 - 0.008, strip.lengthKm, 0.012, 0.0055, standard('#8a8f96', 0.2, 0.8));
+  const marking = keep(new THREE.MeshBasicMaterial({ color: '#e8e8e0' }));
+  for (let along = -strip.lengthKm / 2 + 0.2; along < strip.lengthKm / 2 - 0.1; along += 0.1) slab(strip.alongKm + along, strip.acrossKm, 0.05, 0.002, 0.006, marking);
+  for (const end of [-1, 1]) for (let bar = -4; bar <= 4; bar += 1) slab(strip.alongKm + end * (strip.lengthKm / 2 - 0.035), strip.acrossKm + bar * 0.0055, 0.04, 0.0025, 0.006, marking);
+  // The taxiway links the strip to the waterside.
+  slab(strip.alongKm - strip.lengthKm / 2 - 0.08, (strip.acrossKm + edgeAcross) / 2, 0.03, strip.acrossKm - edgeAcross, 0.0052, asphalt);
   slab(0, -3.7, 12, 2.4, 0.004, standard('#43474d', 0.1, 0.85));
   const paint = keep(new THREE.MeshBasicMaterial({ color: '#d8a92a' }));
   for (let east = -5; east <= 5; east += 2) slab(east, -3.7, 0.02, 2.2, 0.0065, paint);
