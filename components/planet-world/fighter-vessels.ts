@@ -26,6 +26,10 @@ type FighterSpec = {
   nozzles: Array<[x: number, y: number]>;
   nozzleRadius: number;
   liftFan?: { y: number; z: number; radius: number };
+  /** Leading-edge root extensions that blend the wing into the nose. */
+  lerx?: Point[];
+  /** Separate engine bodies with a flat tunnel between them. */
+  nacelles?: { x: number; sections: Section[] };
 };
 
 /** A flat plate in the horizontal plane (x, z), centred on y. */
@@ -46,7 +50,8 @@ function fin(points: Point[], thickness: number) {
   return geometry;
 }
 
-const SPECS: Record<'zephyros' | 'kazekiri', FighterSpec> = {
+export type FighterId = 'zephyros' | 'kazekiri' | 'boreas';
+const SPECS: Record<FighterId, FighterSpec> = {
   zephyros: {
     name: 'CampusSync Zephyros',
     paint: '#566474', shade: '#2b333d', accent: '#5fd8ff', glass: '#0b2a3a', reflection: ['#7fd0ff', '#cfe6ff'],
@@ -77,6 +82,23 @@ const SPECS: Record<'zephyros' | 'kazekiri', FighterSpec> = {
     intakes: { x: 0.066, y: -0.004, z: -0.15, size: [0.028, 0.034, 0.08] },
     nozzles: [[0, 0]], nozzleRadius: 0.03,
     liftFan: { y: 0.037, z: -0.06, radius: 0.02 },
+  },
+  boreas: {
+    name: 'CampusSync Boreas',
+    paint: '#4a5a52', shade: '#232b27', accent: '#ff5a3c', glass: '#1a0c08', reflection: ['#ff8a66', '#e8f0e8'],
+    fuselage: [
+      [-0.5, 0, 0, 0.0015, 0.0015], [-0.45, 0, 0.002, 0.013, 0.011], [-0.36, 0, 0.004, 0.03, 0.02], [-0.22, 0, 0.004, 0.058, 0.025],
+      [-0.02, 0, 0, 0.078, 0.027], [0.16, 0, 0, 0.074, 0.025], [0.3, 0, 0, 0.05, 0.02], [0.46, 0, 0, 0.018, 0.012],
+    ],
+    facet: 0.55,
+    canopy: { z: -0.3, y: 0.022, half: [0.021, 0.014, 0.075] },
+    wing: [[0.075, -0.05], [0.265, 0.13], [0.265, 0.21], [0.085, 0.31]], wingY: -0.004, wingThickness: 0.006,
+    stabiliser: [[0.1, 0.3], [0.2, 0.38], [0.2, 0.45], [0.1, 0.45]],
+    tail: { points: [[0.22, 0], [0.43, 0], [0.42, 0.11], [0.34, 0.12]], x: 0.105, y: 0.018, cant: 0.38, thickness: 0.004 },
+    intakes: { x: 0.074, y: -0.01, z: -0.1, size: [0.034, 0.03, 0.12] },
+    nozzles: [[-0.056, 0], [0.056, 0]], nozzleRadius: 0.021,
+    lerx: [[0.02, -0.4], [0.105, -0.05], [0.075, -0.05]],
+    nacelles: { x: 0.056, sections: [[0.0, 0, 0, 0.031, 0.026], [0.2, 0, 0, 0.031, 0.026], [0.36, 0, 0, 0.029, 0.024], [0.49, 0, 0, 0.024, 0.02]] },
   },
 };
 
@@ -118,7 +140,7 @@ function layoutFor(spec: FighterSpec, loadout: Loadout = DEFAULT_LOADOUT): Batte
     boreRadius: 0.005,
   };
 }
-export const fighterLayout = (id: 'zephyros' | 'kazekiri', loadout: Loadout) => layoutFor(SPECS[id], loadout);
+export const fighterLayout = (id: FighterId, loadout: Loadout) => layoutFor(SPECS[id], loadout);
 
 function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: FighterSpec, loadout: Loadout) {
   const ship = new THREE.Group();
@@ -171,6 +193,15 @@ function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: 
     const [, tip] = spec.wing;
     const lampMesh = add(new THREE.SphereGeometry(0.0035, 8, 6), lamp, [side * tip[0], spec.wingY, tip[1] - 0.002]);
     lampMesh.name = 'wingtip';
+  }
+  if (spec.lerx) {
+    for (const side of [-1, 1]) add(plate(spec.lerx.map(([x, z]) => [side * x, z] as Point), spec.wingThickness * 0.9), paint, [0, spec.wingY + 0.002, 0]);
+  }
+  if (spec.nacelles) {
+    for (const side of [-1, 1]) {
+      const sections = spec.nacelles.sections.map(([z, , y, hw, hh]) => [z, side * spec.nacelles!.x, y, hw, hh] as Section);
+      add(skin(sections, 0.7, 0.0, 0.49, 0, Math.PI * 2, 20, 12), paint);
+    }
   }
   if (spec.liftFan) {
     const hatch = add(new THREE.TorusGeometry(spec.liftFan.radius, 0.0025, 6, 28), shade, [0, spec.liftFan.y, spec.liftFan.z]);
@@ -334,4 +365,5 @@ function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: 
 }
 
 export const makeZephyros = (renderer: THREE.WebGLRenderer, resources: Resources) => makeFighter(renderer, resources, SPECS.zephyros, readLoadout('zephyros'));
+export const makeBoreas = (renderer: THREE.WebGLRenderer, resources: Resources) => makeFighter(renderer, resources, SPECS.boreas, readLoadout('boreas'));
 export const makeKazekiri = (renderer: THREE.WebGLRenderer, resources: Resources) => makeFighter(renderer, resources, SPECS.kazekiri, readLoadout('kazekiri'));

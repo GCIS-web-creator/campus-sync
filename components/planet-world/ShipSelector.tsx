@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { LOADOUT_ITEMS, LOADOUT_STATIONS, parseLoadout, readLoadoutRaw, subscribeLoadout, writeLoadout, type LoadoutItemId } from '@/lib/ship-loadout';
 import { DEFAULT_SHIP_ID, SHIPS, readSelectedShip, subscribeSelectedShip, writeSelectedShip } from '@/lib/ship-selection';
 
-const FIGHTERS: readonly string[] = ['zephyros', 'kazekiri'];
+const FIGHTERS: readonly string[] = ['zephyros', 'kazekiri', 'boreas'];
 
 function LoadoutPicker({ ship }: { ship: string }) {
   const raw = useSyncExternalStore(subscribeLoadout, () => readLoadoutRaw(ship), () => '');

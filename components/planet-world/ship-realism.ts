@@ -18,7 +18,7 @@ type Style = { armour: string; steel: string; lens: string; window: string; turr
 
 // Mounts are in ship lengths. A side mount's first number is its height (y).
 const pairs = (x: number, z: number, face: Face, size: number): Mount[] => [[x, z, face, size], [-x, z, face, size]];
-type StyledShipId = Exclude<ShipId, 'imperial' | 'zephyros' | 'kazekiri'>;
+type StyledShipId = Exclude<ShipId, 'imperial' | 'zephyros' | 'kazekiri' | 'boreas'>;
 const STYLES: Record<StyledShipId, Style> = {
   crimson: {
     armour: '#7a1019', steel: '#4b4f58', lens: '#7fe9ff', window: '#ffd9b0',
