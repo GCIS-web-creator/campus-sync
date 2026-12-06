@@ -6,9 +6,10 @@ import { CRIMSON_LAYOUT } from '@/components/planet-world/crimson-exploration-ve
 import { STELLA_LAYOUT } from '@/components/planet-world/conquerani-stella-vessel';
 import type { BatteryLayout } from '@/components/planet-world/weapon-layout';
 import { makeConqueraniStella } from '@/components/planet-world/conquerani-stella-vessel';
-import { KAZEKIRI_LAYOUT, makeKazekiri, makeZephyros, ZEPHYROS_LAYOUT } from '@/components/planet-world/fighter-vessels';
+import { fighterLayout, makeKazekiri, makeZephyros } from '@/components/planet-world/fighter-vessels';
 import { makeImperialExplorationVessel } from '@/components/planet-world/imperial-exploration-vessel';
 import { applyShipRealism } from '@/components/planet-world/ship-realism';
+import { readLoadout } from '@/lib/ship-loadout';
 import { readSelectedShip, type ShipId } from '@/lib/ship-selection';
 
 const BUILDERS = { crimson: makeExplorationVessel, cerberus: makeCerberusOgrea, stella: makeConqueraniStella, chryso: makeChrysoLevir };
@@ -27,7 +28,6 @@ export function makeVessel(renderer: THREE.WebGLRenderer, resources: Array<{ dis
 
 /** The ships that carry neutron guns, and where. */
 export function weaponLayoutOf(ship: ShipId): BatteryLayout | null {
-  if (ship === 'zephyros') return ZEPHYROS_LAYOUT;
-  if (ship === 'kazekiri') return KAZEKIRI_LAYOUT;
+  if (ship === 'zephyros' || ship === 'kazekiri') return fighterLayout(ship, readLoadout(ship));
   return ship === 'stella' ? STELLA_LAYOUT : ship === 'crimson' ? CRIMSON_LAYOUT : null;
 }
