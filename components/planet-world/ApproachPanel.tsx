@@ -1,10 +1,13 @@
 'use client';
 
+import type { FighterHudData } from '@/components/planet-world/FighterHud';
 import {
   LANDING_MAX_SINK_KM_S, LANDING_MAX_SPEED_KM_S, TAKEOFF_SPEED_KM_S,
 } from '@/lib/planet-spaceport';
 
 export type AirHud = {
+  /** Set for the fighters, which fly with the fly-by-wire model. */
+  fighter?: FighterHudData;
   airportName: string;
   /** km/h */
   speed: number;
