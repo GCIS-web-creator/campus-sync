@@ -34,6 +34,7 @@ import {
 } from '@/lib/planet-free-flight-physics';
 import { getDirectionPointer } from '@/lib/planet-free-flight-pointer';
 import ApproachPanel, { type AirHud } from '@/components/planet-world/ApproachPanel';
+import { buildCityObstacles } from '@/lib/planet-city-obstacles';
 import FighterHud from '@/components/planet-world/FighterHud';
 import { FIGHTER_LIMITS, stallSpeedOf } from '@/lib/fighter-flight';
 import HarborPanel from '@/components/planet-world/HarborPanel';
@@ -45,7 +46,7 @@ import { makeSurfaceWorld } from '@/components/planet-world/surface-world';
 import { approachGuidance } from '@/lib/planet-approach-guidance';
 import {
   ATMOSPHERE_ENTRY_ALTITUDE_KM,
-  approachState, landApproachState,
+  approachState, canyonStartState, landApproachState,
   enterAtmosphere,
   heightAboveGroundKm,
   isAtPortal,
@@ -399,6 +400,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
   const inspectionRef = useRef({ yaw: 0.6, pitch: 0.35, distance: metersToSceneUnits(2_100) });
   const [air, setAir] = useState<AirHud | null>(null);
   const approachRef = useRef(false);
+  const canyonRef = useRef(false);
   const dockRef = useRef(false);
   const departRef = useRef(false);
   const fadeRef = useRef<HTMLDivElement>(null);
@@ -651,6 +653,8 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     // Set while the ship is being taken to, kept in, or brought out of the berths.
     let harbor: ReturnType<typeof makeHarbor> | null = null;
     let berthing = false;
+    // The city's buildings as solids, built from the same layout the ground view draws.
+    let cityBuildings: ReturnType<typeof buildCityObstacles> | null = null;
     const toVector = (v: { x: number; y: number; z: number }) => new THREE.Vector3(v.x, v.y, v.z);
     const orientationOf = (state: FlightState) => {
       const nose = toVector(noseDirection(state));
@@ -666,6 +670,8 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         airport, surfaceUrl: getPlanetSurfaceTextureUrl(system.id), atmosphereColor: system.atmosphereColor,
         planetNumber: numericPlanetId, stage, compact: mount.clientWidth < 700, relief: reliefSource.texture, resources,
       });
+      const compactCity = mount.clientWidth < 700;
+      cityBuildings ??= buildCityObstacles(airport, numericPlanetId, stage, compactCity ? 3 : 5, compactCity ? 3_500 : 9_000);
       // The orbit view and the surface view are two renderings of one descent: dip through black between them.
       if (fadeRef.current) fadeRef.current.style.opacity = '0.85';
       flight = state;
@@ -881,6 +887,10 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         fighter: fighterInput,
       }, airport, landing.clearance);
       flight = stepped.state;
+      // Flying into a building ends the flight where it happened.
+      if (!flight.failure && !flight.grounded && cityBuildings?.hits(flight.position, isFighter ? 6 : 60)) {
+        flight = { ...flight, speed: 0, failure: '建物に衝突しました' };
+      }
       if (stepped.event === 'exit') { leaveFlight(stepped.state); return; }
 
       if (isFighter) bank = -(flight.roll ?? 0);
@@ -993,10 +1003,12 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         fadeRef.current.style.opacity = Math.max(0, Number(fadeRef.current.style.opacity) - dt / 0.9).toFixed(3);
       }
 
-      if (approachRef.current) {
+      if (approachRef.current || canyonRef.current) {
+        const toCanyon = canyonRef.current && isFighter;
         approachRef.current = false;
+        canyonRef.current = false;
         if (airport && landing) {
-          const start = isFighter ? landApproachState(airport, landing.clearance) : approachState(airport, landing.clearance);
+          const start = toCanyon ? canyonStartState(airport) : isFighter ? landApproachState(airport, landing.clearance) : approachState(airport, landing.clearance);
           cruising = false;
           if (berthing && world) {
             berthing = false;
@@ -1005,8 +1017,8 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           }
           if (flight) { flight = start; flightOrientation.copy(orientationOf(start)); bank = 0; }
           else beginFlight(start);
-          pilot.gearDown = isFighter;
-          pilot.flapsTarget = isFighter ? 1 : 0;
+          pilot.gearDown = isFighter && !toCanyon;
+          pilot.flapsTarget = isFighter && !toCanyon ? 1 : 0;
           lastHudTime = 0;
         }
       }
@@ -1332,6 +1344,11 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           {landable && (
             <button type="button" onClick={() => { approachRef.current = true; }} className="rounded-lg border border-emerald-200/40 bg-emerald-950/85 px-3 py-2 text-[10px] font-black text-emerald-100 hover:bg-emerald-900">
               {air?.failure ? 'やり直す（進入開始位置へ）' : '空港の進入開始位置へ'}
+            </button>
+          )}
+          {air?.fighter && (
+            <button type="button" onClick={() => { canyonRef.current = true; }} className="rounded-lg border border-amber-200/40 bg-amber-950/85 px-3 py-2 text-[10px] font-black text-amber-100 hover:bg-amber-900">
+              峡谷コースへ（スリル）
             </button>
           )}
           {(air || harborHud?.phase === 'taxi') && (

@@ -67,7 +67,7 @@ export const isOverRunway = (along: number, across: number) =>
   Math.abs(along) <= RUNWAY_LENGTH_KM / 2 && Math.abs(across) <= RUNWAY_WIDTH_KM / 2;
 
 /** The land strip for fighters, beside the spacecraft's waterway and at real size: 3 km by 60 m. */
-export const LAND_RUNWAY = { alongKm: 0, acrossKm: 3, lengthKm: 3, widthKm: 0.06 } as const;
+export const LAND_RUNWAY = { alongKm: 0, acrossKm: 1.9, lengthKm: 3, widthKm: 0.06 } as const;
 export const isOverLandRunway = (along: number, across: number) =>
   Math.abs(along - LAND_RUNWAY.alongKm) <= LAND_RUNWAY.lengthKm / 2 && Math.abs(across - LAND_RUNWAY.acrossKm) <= LAND_RUNWAY.widthKm / 2;
 
@@ -91,6 +91,29 @@ export const TERRAIN_SHAPE = {
   hillKm: 1.9, mountainHeightKm: 5.5,
 } as const;
 
+/**
+ * Flying ground for the fighters: a high plateau south-west of the airport, cut by a winding gorge.
+ * The gorge floor is open to the sky and its walls climb 1 km, so it has to be flown, not crossed.
+ */
+export const CANYON = {
+  /** Plateau edges (km, east then north), each given as [outer, inner] so they blend in. */
+  eastKm: [-100, -92, -24, -16], northKm: [-46, -38, -17, -11],
+  plateauKm: 1.15, floorKm: 0.1, halfFloorKm: 0.42, wallKm: 0.7,
+  /** The gorge's centre line: north = baseKm + sum of A * sin(k * (east + 16)). */
+  baseKm: -27, bends: [[3.2, 0.33], [1.0, 0.9]],
+} as const;
+export const canyonCentre = (east: number) => CANYON.baseKm + CANYON.bends.reduce((sum, [amplitude, rate]) => sum + amplitude * Math.sin(rate * (east + 16)), 0);
+/** 1 inside the canyon plateau, fading to 0 across its edges. */
+export const canyonMask = (east: number, north: number) =>
+  smooth(CANYON.eastKm[0], CANYON.eastKm[1], east) * (1 - smooth(CANYON.eastKm[2], CANYON.eastKm[3], east))
+  * smooth(CANYON.northKm[0], CANYON.northKm[1], north) * (1 - smooth(CANYON.northKm[2], CANYON.northKm[3], north));
+export function canyonHeightKm(east: number, north: number) {
+  const walls = smooth(CANYON.halfFloorKm, CANYON.halfFloorKm + CANYON.wallKm, Math.abs(north - canyonCentre(east)));
+  // The plateau top is a little uneven so the rim is not a ruler line.
+  const top = CANYON.plateauKm * (0.92 + 0.08 * Math.sin(east * 0.9) * Math.sin(north * 0.7 + 1));
+  return CANYON.floorKm + (top - CANYON.floorKm) * walls;
+}
+
 export function terrainHeightKm(airport: Airport, direction: Vector3Km) {
   const offset = add(direction, scale(airport.up, -1));
   const distance = R * length(offset);
@@ -100,7 +123,8 @@ export function terrainHeightKm(airport: Airport, direction: Vector3Km) {
   const corridor = (1 - smooth(...shape.corridorKm, Math.abs(north))) * (1 - smooth(...shape.corridorEndKm, Math.abs(east)));
   const basin = 1 - smooth(...shape.cityFlatKm, Math.hypot(east, north - shape.cityNorthKm));
   const reach = (1 - corridor) * (1 - basin) * (1 - smooth(...shape.fadeKm, distance));
-  if (reach <= 0) return 0;
+  const gorge = canyonMask(east, north);
+  if (reach <= 0 && gorge <= 0) return 0;
   const point = scale(direction, R);
   const wave = (list: readonly (readonly [number, number, number, number])[]) =>
     list.reduce((sum, [x, y, z, phase]) => sum + Math.sin(point.x * x + point.y * y + point.z * z + phase), 0) / list.length;
@@ -109,7 +133,8 @@ export function terrainHeightKm(airport: Airport, direction: Vector3Km) {
   const hills = Math.max(0, wave(HILL_WAVES) + 0.22) ** 1.6 * shape.hillKm * (0.3 + relief * 0.28);
   const grain = 0.55 + 0.9 * Math.max(0, wave(MOUNTAIN_WAVES) + 0.5);
   const mountains = relief * grain * smooth(...shape.mountainKm, distance);
-  return (hills + mountains) * reach;
+  const land = (hills + mountains) * reach;
+  return gorge > 0 ? land * (1 - gorge) + canyonHeightKm(east, north) * gorge : land;
 }
 
 /** The side canal that leaves the waterway and runs under the hill to the berths. */
@@ -246,6 +271,17 @@ export function landApproachState(airport: Airport, clearanceKm: number): Flight
   };
 }
 
+/** A fighter at the mouth of the canyon, heading west, level at 550 m with the gear up, at 1,600 km/h (the wings need speed to bank hard). */
+export function canyonStartState(airport: Airport): FlightState {
+  const east = CANYON.eastKm[3] - 1;
+  const north = canyonCentre(east);
+  const direction = unit(add(add(airport.up, scale(airport.east, east / R)), scale(airport.north, north / R)));
+  return {
+    position: scale(direction, R + 0.55), heading: level(scale(airport.east, -1), direction, airport.north), pitch: 0, speed: 0.45,
+    grounded: false, sink: 0, failure: null, ...FRESH_FIGHTER,
+  };
+}
+
 /** Angle between the heading and the runway, counting both landing directions. */
 export function runwayHeadingError(airport: Airport, heading: Vector3Km) {
   return Math.acos(clamp(Math.abs(dot(heading, level(airport.east, airport.up, airport.north))), 0, 1));
@@ -255,6 +291,8 @@ export function runwayHeadingError(airport: Airport, heading: Vector3Km) {
 export function judgeTouchdown(airport: Airport, state: FlightState): string | null {
   const { along, across } = runwayCoordinates(airport, state.position);
   // Fighters have wheels, not floats: they land on the land strip.
+  // A fighter that meets anything but its strip (a canyon wall, a hillside, the waterway) has crashed.
+  if (state.gear !== undefined && !isOverLandRunway(along, across)) return '地形に衝突しました（滑走路の外）';
   if (state.gear !== undefined && state.gear < 0.9) return '車輪を出さずに降りました';
   if (state.gear !== undefined ? !isOverLandRunway(along, across) : !isOverRunway(along, across)) return '滑走路の外に降りました';
   if (state.speed > LANDING_MAX_SPEED_KM_S) return '速度が速すぎました';
