@@ -996,8 +996,6 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       if (approachRef.current) {
         approachRef.current = false;
         if (airport && landing) {
-          pilot.gearDown = isFighter;
-          pilot.flapsTarget = isFighter ? 1 : 0;
           const start = isFighter ? landApproachState(airport, landing.clearance) : approachState(airport, landing.clearance);
           cruising = false;
           if (berthing && world) {
@@ -1007,6 +1005,8 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           }
           if (flight) { flight = start; flightOrientation.copy(orientationOf(start)); bank = 0; }
           else beginFlight(start);
+          pilot.gearDown = isFighter;
+          pilot.flapsTarget = isFighter ? 1 : 0;
           lastHudTime = 0;
         }
       }
