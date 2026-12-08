@@ -197,6 +197,7 @@ export default function PlanetVisit({ isDarkMode, myPlanetAssetId, myPlanetStage
 
       <div data-testid="planet-visit-planet-panel">
         <Planet3DPanel
+          gameMode
           stage={viewingDestination?.stage ?? myPlanetStage}
           planetAssetId={viewingDestination?.planetAssetId ?? myPlanetAssetId}
           mpBalance={mpBalance}
