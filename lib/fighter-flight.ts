@@ -101,7 +101,10 @@ export function stepFighter(
   const positiveCap = Math.min(L.gMax, aero * (controls.override ? 1.35 : 1));
   const negativeCap = -Math.min(-L.gMin, aero * 0.5);
   const nz = clamp(commanded, Math.min(negativeCap, 0), Math.max(positiveCap, 0));
-  const aoa = clamp(L.aoaLimit * nz / Math.max(aero, 0.02), -12 * Math.PI / 180, L.aoaLimit);
+  const aoaTarget = clamp(L.aoaLimit * nz / Math.max(aero, 0.02), -12 * Math.PI / 180, L.aoaLimit);
+  // Pulling raises the nose quickly; speeding up lowers it only slowly, so more throttle never looks like a dive.
+  const aoaRate = Math.abs(aoaTarget) > Math.abs(state.aoa) ? 6 : 0.7;
+  const aoa = state.aoa + (aoaTarget - state.aoa) * Math.min(1, aoaRate * dt);
   const stalled = commanded > positiveCap + 0.05 && speed < vs * 1.05;
 
   // Post-stall nose authority: the nose rides up past the limit while the override is held.
