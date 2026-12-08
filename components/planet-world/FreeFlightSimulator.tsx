@@ -34,6 +34,9 @@ import {
 } from '@/lib/planet-free-flight-physics';
 import { getDirectionPointer } from '@/lib/planet-free-flight-pointer';
 import ApproachPanel, { type AirHud } from '@/components/planet-world/ApproachPanel';
+import { buildCityObstacles } from '@/lib/planet-city-obstacles';
+import FighterHud from '@/components/planet-world/FighterHud';
+import { FIGHTER_LIMITS, stallSpeedOf } from '@/lib/fighter-flight';
 import HarborPanel from '@/components/planet-world/HarborPanel';
 import { makeReliefSource } from '@/components/planet-world/relief-texture';
 import { loadEarthlikeTexture } from '@/components/planet-world/earthlike-surface';
@@ -43,7 +46,7 @@ import { makeSurfaceWorld } from '@/components/planet-world/surface-world';
 import { approachGuidance } from '@/lib/planet-approach-guidance';
 import {
   ATMOSPHERE_ENTRY_ALTITUDE_KM,
-  approachState,
+  approachState, canyonStartState, landApproachState,
   enterAtmosphere,
   heightAboveGroundKm,
   isAtPortal,
@@ -397,6 +400,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
   const inspectionRef = useRef({ yaw: 0.6, pitch: 0.35, distance: metersToSceneUnits(2_100) });
   const [air, setAir] = useState<AirHud | null>(null);
   const approachRef = useRef(false);
+  const canyonRef = useRef(false);
   const dockRef = useRef(false);
   const departRef = useRef(false);
   const fadeRef = useRef<HTMLDivElement>(null);
@@ -600,6 +604,21 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     const sizeRatio = FIGHTER_IDS.includes(readSelectedShip()) ? FIGHTER_LENGTH_METERS / CRAFT_LENGTH_METERS : 1;
     // Cameras stay close enough to see a small craft.
     const camK = sizeRatio < 1 ? 0.06 : 1;
+    const isFighter = sizeRatio < 1;
+    // Fly-by-wire pilot state: smoothed stick, gear and flap selection, edge detection for the toggle keys.
+    const pilot = { pitch: 0, roll: 0, yaw: 0, gearDown: false, flapsTarget: 0, wasG: false, wasF: false, padHeld: new Set<string>() };
+    const PAD_KEYS: Record<number, string> = { 0: 'g', 1: 'f', 2: 'b', 3: 'v', 4: 'k', 5: 'm', 6: ' ', 7: 'j', 12: 'o', 13: 'l' };
+    const readPad = () => {
+      const pad = typeof navigator !== 'undefined' && navigator.getGamepads ? Array.from(navigator.getGamepads()).find((item) => item && item.connected) : null;
+      const curve = (value: number) => { const m = Math.abs(value); return m < 0.12 ? 0 : Math.sign(value) * ((m - 0.12) / 0.88) ** 1.5; };
+      const keys = keysRef.current;
+      if (!pad) { pilot.padHeld.forEach((key) => keys.delete(key)); pilot.padHeld.clear(); return { pitch: 0, roll: 0, yaw: 0, active: false }; }
+      Object.entries(PAD_KEYS).forEach(([index, key]) => {
+        const down = Boolean(pad.buttons[Number(index)]?.pressed);
+        if (down) { keys.add(key); pilot.padHeld.add(key); } else if (pilot.padHeld.has(key)) { keys.delete(key); pilot.padHeld.delete(key); }
+      });
+      return { pitch: -curve(pad.axes[1] ?? 0), roll: curve(pad.axes[0] ?? 0), yaw: -curve(pad.axes[2] ?? 0), active: true };
+    };
     craft.scale.setScalar(metersToSceneUnits(CRAFT_LENGTH_METERS) * sizeRatio / VOYAGE_SCALE.spacecraftLength);
     scene.add(craft);
     // コンカラニステラ and the red explorer carry neutron guns.
@@ -634,6 +653,8 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     // Set while the ship is being taken to, kept in, or brought out of the berths.
     let harbor: ReturnType<typeof makeHarbor> | null = null;
     let berthing = false;
+    // The city's buildings as solids, built from the same layout the ground view draws.
+    let cityBuildings: ReturnType<typeof buildCityObstacles> | null = null;
     const toVector = (v: { x: number; y: number; z: number }) => new THREE.Vector3(v.x, v.y, v.z);
     const orientationOf = (state: FlightState) => {
       const nose = toVector(noseDirection(state));
@@ -649,9 +670,13 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         airport, surfaceUrl: getPlanetSurfaceTextureUrl(system.id), atmosphereColor: system.atmosphereColor,
         planetNumber: numericPlanetId, stage, compact: mount.clientWidth < 700, relief: reliefSource.texture, resources,
       });
+      const compactCity = mount.clientWidth < 700;
+      cityBuildings ??= buildCityObstacles(airport, numericPlanetId, stage, compactCity ? 3 : 5, compactCity ? 3_500 : 9_000);
       // The orbit view and the surface view are two renderings of one descent: dip through black between them.
       if (fadeRef.current) fadeRef.current.style.opacity = '0.85';
       flight = state;
+      pilot.gearDown = false;
+      pilot.flapsTarget = 0;
       bank = 0;
       flightOrientation.copy(orientationOf(state));
       craft.scale.setScalar(sizeRatio / VOYAGE_SCALE.spacecraftLength);
@@ -802,28 +827,74 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(mount);
 
+    const fighterHud = (state: FlightState, heightKm: number, keys: Set<string>) => {
+      const east = toVector(state.heading).dot(toVector(airport!.east));
+      const north = toVector(state.heading).dot(toVector(airport!.north));
+      const aoa = (state.aoa ?? 0) + (state.aoaExtra ?? 0);
+      const stall = stallSpeedOf(state.flaps ?? 0);
+      const warnings: string[] = [];
+      if (state.stalled || (!state.grounded && state.speed < stall * 1.1)) warnings.push('STALL');
+      if (!state.grounded && heightKm < 0.15 && state.pitch < -0.05 && state.speed * Math.sin(-state.pitch) > 0.03) warnings.push('PULL UP');
+      if (!state.grounded && heightKm < 0.5 && state.speed < 0.45 && (state.gear ?? 0) < 0.95) warnings.push('GEAR');
+      if (!state.grounded && (state.gear ?? 0) > 0.05 && state.speed > FIGHTER_LIMITS.gearSpeed) warnings.push('GEAR OVERSPEED');
+      return {
+        attitude: (state.pitch + aoa) * 180 / Math.PI, roll: (state.roll ?? 0) * 180 / Math.PI, heading: Math.atan2(east, north) * 180 / Math.PI,
+        speed: state.speed * 3_600, mach: state.speed / 0.34, altitude: Math.max(0, heightKm * 1_000), verticalSpeed: state.speed * Math.sin(state.pitch) * 1_000,
+        aoa: aoa * 180 / Math.PI, g: state.g ?? 1, gear: state.gear ?? 0, flaps: state.flaps ?? 0,
+        afterburner: keys.has('b') && !state.grounded, override: (state.aoaExtra ?? 0) > 0.05, stalled: Boolean(state.stalled), warnings,
+      };
+    };
     const flyInAtmosphere = (dt: number, now: number) => {
       if (!flight || !airport || !landing || !world) return;
       const keys = keysRef.current;
+      const pad = isFighter ? readPad() : { pitch: 0, roll: 0, yaw: 0, active: false };
       const turn = (keys.has('arrowleft') ? 1 : 0) - (keys.has('arrowright') ? 1 : 0);
       const notch = stepNotchInput(notchState, (keys.has('o') ? 1 : 0) - (keys.has('l') ? 1 : 0), dt);
       publishNotch(notch);
       const atmoThrottle = flight.grounded
         ? (notch > 0 ? 1 : notch < 0 ? -1 : 0)
         : notchCommand(notch, flight.speed, speedLimitKmS(airport, flight.position));
+      let fighterInput: { roll: number; yaw: number; gearDown: boolean; flapsTarget: number; override: boolean } | undefined;
+      let pitchInput = (keys.has('arrowup') ? 1 : 0) - (keys.has('arrowdown') ? 1 : 0);
+      if (isFighter) {
+        // The keyboard stick eases in and out like a real one; the gamepad stick is read as it is.
+        const ease = (current: number, target: number) => current + (target - current) * Math.min(1, dt * (Math.abs(target) > Math.abs(current) ? 5 : 9));
+        pilot.pitch = pad.active && pad.pitch !== 0 ? pad.pitch : ease(pilot.pitch, pitchInput);
+        pilot.roll = pad.active && pad.roll !== 0 ? pad.roll : ease(pilot.roll, (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0));
+        pilot.yaw = pad.active && pad.yaw !== 0 ? pad.yaw : ease(pilot.yaw, (keys.has('q') ? 1 : 0) - (keys.has('e') ? 1 : 0));
+        pitchInput = pilot.pitch;
+        const gKey = keys.has('g');
+        if (gKey && !pilot.wasG && !flight.grounded) {
+          if (pilot.gearDown) pilot.gearDown = false; else if (flight.speed <= FIGHTER_LIMITS.gearSpeed) pilot.gearDown = true;
+        }
+        pilot.wasG = gKey;
+        const fKey = keys.has('f');
+        if (fKey && !pilot.wasF) pilot.flapsTarget = pilot.flapsTarget >= 1 ? 0 : pilot.flapsTarget + 0.5;
+        pilot.wasF = fKey;
+        // The flight computer retracts flaps and refuses gear above their speed limits.
+        if (flight.speed > 0.5) pilot.flapsTarget = 0;
+        if (flight.grounded) pilot.gearDown = true;
+        fighterInput = { roll: pilot.roll, yaw: pilot.yaw, gearDown: pilot.gearDown, flapsTarget: pilot.flapsTarget, override: keys.has('v') };
+      }
       const stepped = stepAtmosphericFlight(flight, {
         dtSeconds: dt,
-        pitch: (keys.has('arrowup') ? 1 : 0) - (keys.has('arrowdown') ? 1 : 0),
-        turn,
+        pitch: pitchInput,
+        turn: isFighter ? 0 : turn,
         throttle: atmoThrottle,
         brake: keys.has(' ') || notchState.notch <= -2,
         agility,
         afterburner: keys.has('b'),
+        fighter: fighterInput,
       }, airport, landing.clearance);
       flight = stepped.state;
+      // Flying into a building ends the flight where it happened.
+      if (!flight.failure && !flight.grounded && cityBuildings?.hits(flight.position, isFighter ? 6 : 60)) {
+        flight = { ...flight, speed: 0, failure: '建物に衝突しました' };
+      }
       if (stepped.event === 'exit') { leaveFlight(stepped.state); return; }
 
-      bank += ((flight.grounded || flight.failure ? 0 : turn * 0.42) - bank) * (1 - Math.exp(-dt * 3));
+      if (isFighter) bank = -(flight.roll ?? 0);
+      else bank += ((flight.grounded || flight.failure ? 0 : turn * 0.42) - bank) * (1 - Math.exp(-dt * 3));
       const attitude = orientationOf(flight);
       flightOrientation.slerp(attitude, 1 - Math.exp(-dt * 6));
       const ship = toVector(flight.position);
@@ -884,6 +955,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           guidance: approachGuidance(airport, flight, landing.clearance),
           grounded: flight.grounded,
           failure: flight.failure,
+          fighter: isFighter ? fighterHud(flight, above, keys) : undefined,
         });
         setHud(current => ({ ...current, status: flight?.failure ? '着陸失敗' : flight?.grounded ? '水上航行' : '大気圏飛行' }));
         lastHudTime = now;
@@ -931,10 +1003,12 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         fadeRef.current.style.opacity = Math.max(0, Number(fadeRef.current.style.opacity) - dt / 0.9).toFixed(3);
       }
 
-      if (approachRef.current) {
+      if (approachRef.current || canyonRef.current) {
+        const toCanyon = canyonRef.current && isFighter;
         approachRef.current = false;
+        canyonRef.current = false;
         if (airport && landing) {
-          const start = approachState(airport, landing.clearance);
+          const start = toCanyon ? canyonStartState(airport) : isFighter ? landApproachState(airport, landing.clearance) : approachState(airport, landing.clearance);
           cruising = false;
           if (berthing && world) {
             berthing = false;
@@ -943,6 +1017,8 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           }
           if (flight) { flight = start; flightOrientation.copy(orientationOf(start)); bank = 0; }
           else beginFlight(start);
+          pilot.gearDown = isFighter && !toCanyon;
+          pilot.flapsTarget = isFighter && !toCanyon ? 1 : 0;
           lastHudTime = 0;
         }
       }
@@ -1217,6 +1293,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
 
       <div ref={fadeRef} aria-hidden="true" className="pointer-events-none absolute inset-0 z-[15] bg-black" style={{ opacity: 0 }} />
 
+      {air?.fighter && <FighterHud data={air.fighter} />}
       {air && <ApproachPanel air={air} />}
       {harborHud && <HarborPanel hud={harborHud} keysRef={keysRef} onDepart={() => { departRef.current = true; }} onWalk={() => { walkRef.current = true; }} onBoard={(id) => { boardRef.current = id; }} />}
       {air && air.grounded && !air.failure && (
@@ -1269,6 +1346,11 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
               {air?.failure ? 'やり直す（進入開始位置へ）' : '空港の進入開始位置へ'}
             </button>
           )}
+          {air?.fighter && (
+            <button type="button" onClick={() => { canyonRef.current = true; }} className="rounded-lg border border-amber-200/40 bg-amber-950/85 px-3 py-2 text-[10px] font-black text-amber-100 hover:bg-amber-900">
+              峡谷コースへ（スリル）
+            </button>
+          )}
           {(air || harborHud?.phase === 'taxi') && (
             <button type="button" aria-pressed={!daytime} onClick={() => { daytimeRef.current = !daytimeRef.current; setDaytime(daytimeRef.current); }} className="rounded-lg border border-white/15 bg-slate-950/80 px-3 py-2 text-[10px] font-bold text-slate-100">
               {daytime ? '夜にする' : '昼にする'}
@@ -1317,9 +1399,18 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
             {keyMap.filter((control) => !air || control.keyName.startsWith('arrow')).map((control) => (
               <ControlButton key={control.keyName} label={control.label} keyName={control.keyName} keysRef={keysRef} />
             ))}
+            {air?.fighter && <>
+              <ControlButton label="G 車輪" keyName="g" keysRef={keysRef} />
+              <ControlButton label="F フラップ" keyName="f" keysRef={keysRef} />
+              <ControlButton label="V 高迎角" keyName="v" keysRef={keysRef} />
+              <ControlButton label="Q 左ラダー" keyName="q" keysRef={keysRef} />
+              <ControlButton label="E 右ラダー" keyName="e" keysRef={keysRef} />
+            </>}
           </div>
           <p className="mt-1.5 text-[8px] leading-4 text-slate-400">{air
-              ? '↑↓：機首の上げ下げ · ←→：旋回（地上では向き変え） · O：ノッチ上げ / L：ノッチ下げ（N=惰行・B=ブレーキ）· Space：非常ブレーキ · 上昇して高度1,300kmを超えると宇宙へ'
+              ? air.fighter
+                ? '↑↓：ピッチ（引くほどG） · ←→：ロール（傾けて引くと旋回） · Q/E：ラダー · O/L：ノッチ · B：アフターバーナー · G：車輪 · F：フラップ · V：高迎角（押しながら↑でコブラ）· Space：エアブレーキ（地上はホイールブレーキ）· ゲームパッド：左スティック=ピッチ/ロール、右スティック横=ラダー、A=車輪、B=フラップ、X=AB、Y=高迎角、RT=主砲、十字上下=ノッチ'
+                : '↑↓：機首の上げ下げ · ←→：旋回（地上では向き変え） · O：ノッチ上げ / L：ノッチ下げ（N=惰行・B=ブレーキ）· Space：非常ブレーキ · 上昇して高度1,300kmを超えると宇宙へ'
               : '矢印：機首の向き · O：ノッチ上げ / L：ノッチ下げ（P16で最大0.9c・Nで惰行・B1〜3でブレーキ）· Space：非常ブレーキ · W/A/S/D/R/Fで慣性飛行に戻る · 360°観察中はドラッグで回転・ホイールでズーム'}</p>
         </div>
         <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1">

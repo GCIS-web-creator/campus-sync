@@ -5,10 +5,11 @@ import { loadEarthlikeTexture } from '@/components/planet-world/earthlike-surfac
 import { makeGlowFactory } from '@/components/planet-world/ship-self-lighting';
 import { HALL_LEVEL, PIT, rampDrop } from '@/lib/planet-harbor';
 import { buildCityLayout, type CityShape } from '@/lib/planet-city';
+import { BLOCK_KM, outskirts } from '@/lib/planet-city-obstacles';
 import { FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM, type Vector3Km } from '@/lib/planet-free-flight-physics';
 import {
   AIM_POINT_KM, CANAL, LAND_RUNWAY, GLIDE_ANGLE, HARBOR_ALONG_KM, toHarborFrame, HILL_WAVES, MOUNTAIN_WAVES, RUNWAY_LENGTH_KM, RUNWAY_WIDTH_KM, TERRAIN_SHAPE,
-  terrainHeightKm, type Airport,
+  terrainHeightKm, CANYON, type Airport,
 } from '@/lib/planet-spaceport';
 
 // Everything seen below the top of the atmosphere, drawn in kilometres around the
@@ -18,8 +19,6 @@ type Resources = Array<{ dispose: () => void }>;
 const R = FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM;
 /** Centre of the city, this far north of the waterway. */
 const CITY_NORTH_KM = TERRAIN_SHAPE.cityNorthKm;
-/** Size of the street blocks, shared by the ground paint and the outer buildings. */
-const BLOCK_KM = 0.32;
 /** The liquid surface stands this far above the ground. */
 const LIQUID_LIFT = 0.006;
 
@@ -66,6 +65,18 @@ function terrainChunk() {
     ${waves('hillWave', HILL_WAVES)}
     ${waves('mountainWave', MOUNTAIN_WAVES)}
     // spacing_ is the mesh spacing in km: detail finer than the mesh can show is faded out so the relief stays put.
+    float canyonCentre(float east) {
+      return ${number(CANYON.baseKm)}${CANYON.bends.map(([amplitude, rate]) => ` + ${number(amplitude)} * sin(${number(rate)} * (east + 16.0))`).join('')};
+    }
+    float canyonMask(float east, float north) {
+      return smoothstep(${number(CANYON.eastKm[0])}, ${number(CANYON.eastKm[1])}, east) * (1.0 - smoothstep(${number(CANYON.eastKm[2])}, ${number(CANYON.eastKm[3])}, east))
+        * smoothstep(${number(CANYON.northKm[0])}, ${number(CANYON.northKm[1])}, north) * (1.0 - smoothstep(${number(CANYON.northKm[2])}, ${number(CANYON.northKm[3])}, north));
+    }
+    float canyonHeight(float east, float north) {
+      float walls = smoothstep(${number(CANYON.halfFloorKm)}, ${number(CANYON.halfFloorKm + CANYON.wallKm)}, abs(north - canyonCentre(east)));
+      float top = ${number(CANYON.plateauKm)} * (0.92 + 0.08 * sin(east * 0.9) * sin(north * 0.7 + 1.0));
+      return ${number(CANYON.floorKm)} + (top - ${number(CANYON.floorKm)}) * walls;
+    }
     float terrain(vec3 direction, float spacing_) {
       vec3 offset = direction - uAirportUp;
       float distance_ = ${number(R)} * length(offset);
@@ -74,14 +85,16 @@ function terrainChunk() {
       float corridor = (1.0 - smoothstep(${pair(shape.corridorKm)}, abs(north))) * (1.0 - smoothstep(${pair(shape.corridorEndKm)}, abs(east)));
       float basin = 1.0 - smoothstep(${pair(shape.cityFlatKm)}, length(vec2(east, north - ${number(shape.cityNorthKm)})));
       float reach = (1.0 - corridor) * (1.0 - basin) * (1.0 - smoothstep(${pair(shape.fadeKm)}, distance_));
-      if (reach <= 0.0) return 0.0;
+      float gorge = canyonMask(east, north);
+      if (reach <= 0.0 && gorge <= 0.0) return 0.0;
       vec3 point = direction * ${number(R)};
       vec2 mapUv = vec2(fract(atan(direction.z, -direction.x) / 6.2831853), 0.5 + asin(clamp(direction.y, -1.0, 1.0)) / 3.14159265);
       float relief = textureLod(uRelief, mapUv, 0.0).r;
       float hills = pow(max(hillWave(point) + 0.22, 0.0), 1.6) * ${number(shape.hillKm)} * (0.3 + relief * 0.28) * (1.0 - smoothstep(0.35, 1.1, spacing_));
       float grain = mix(0.55 + 0.9 * max(mountainWave(point) + 0.5, 0.0), 1.0, smoothstep(1.2, 4.0, spacing_));
       float mountains = relief * grain * smoothstep(${pair(shape.mountainKm)}, distance_);
-      return (hills + mountains) * reach;
+      float land = (hills + mountains) * reach;
+      return gorge > 0.0 ? mix(land, canyonHeight(east, north), gorge) : land;
     }`;
 }
 
@@ -687,49 +700,6 @@ function makeAirportModel(resources: Resources, liquid: THREE.Material) {
     return { east, side, lamps };
   });
   return { group, glidePaths, chevrons, pulse, gate: { ...gothic, north: mouthNorth, east: CANAL.alongKm } };
-}
-
-/**
- * Buildings around the central districts, thinning and getting lower with
- * distance, so that the city fades into the country. Metres in the city frame.
- */
-function outskirts(airport: Airport, frameNorthKm: number, tiles: number, count: number) {
-  let seed = 20_261_201;
-  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const coreEast = tiles * 0.825;
-  const coreNorth = [frameNorthKm - 0.4, frameNorthKm + (tiles - 1) * 1.6 + 1.2];
-  const list: Array<{ x: number; y: number; z: number; width: number; height: number; depth: number; seed: number; style: number; tier: number }> = [];
-  for (let attempt = 0; attempt < count * 12 && list.length < count; attempt += 1) {
-    const angle = random() * Math.PI * 2;
-    const reach = 1.5 + random() ** 0.85 * 20;
-    // Snapped inside a street block, clear of the roads painted on the ground.
-    const east = (Math.floor(Math.cos(angle) * reach / 0.75 / BLOCK_KM) + 0.28 + random() * 0.44) * BLOCK_KM;
-    const north = (Math.floor((CITY_NORTH_KM + Math.sin(angle) * reach) / BLOCK_KM) + 0.28 + random() * 0.44) * BLOCK_KM;
-    if (Math.abs(east) < coreEast && north > coreNorth[0] && north < coreNorth[1]) continue;
-    if (north < 3 && north > -7 && Math.abs(east) < 15) continue;
-    const away = Math.hypot(east * 0.75, north - CITY_NORTH_KM);
-    const dense = Math.max(0, 1 - away / 21);
-    // Clumps, like districts grown round their own centres.
-    const clump = 0.5 + 0.5 * Math.sin(east * 1.35 + Math.sin(north * 0.8) * 2) * Math.sin(north * 1.1 + 1.7);
-    if (random() > dense ** 1.3 * (0.35 + clump)) continue;
-    const direction = { x: airport.up.x + (airport.east.x * east + airport.north.x * north) / R,
-      y: airport.up.y + (airport.east.y * east + airport.north.y * north) / R,
-      z: airport.up.z + (airport.east.z * east + airport.north.z * north) / R };
-    const size = Math.hypot(direction.x, direction.y, direction.z);
-    const ground = terrainHeightKm(airport, { x: direction.x / size, y: direction.y / size, z: direction.z / size });
-    if (ground > 0.3) continue;
-    const tower = random() < dense * dense * 0.16;
-    const height = tower ? 140 + random() * 320 * dense : 16 + random() ** 2 * 150 * (0.25 + dense);
-    const width = tower ? 55 + random() * 50 : 34 + random() * 62;
-    const south = frameNorthKm - north;
-    list.push({
-      x: east * 1_000,
-      y: (ground - (east * east + south * south) / (2 * R)) * 1_000 - 4,
-      z: south * 1_000,
-      width, height, depth: 34 + random() * 62, seed: random(), style: Math.floor(random() * 4), tier: tower ? 2 : height > 55 ? 1 : 0,
-    });
-  }
-  return list;
 }
 
 function makeCity(planetNumber: number, stage: number, uniforms: CityUniforms, viewer: THREE.IUniform<THREE.Vector3>, tiles: number, around: ReturnType<typeof outskirts>, resources: Resources) {
