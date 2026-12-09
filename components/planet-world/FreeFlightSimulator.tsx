@@ -434,7 +434,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
   const [notch, setNotch] = useState(0);
   const [armed, setArmed] = useState(false);
   const [missileBay, setMissileBay] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches);
+  const [panelOpen, setPanelOpen] = useState(false);
   const missileLabelRef = useRef<HTMLSpanElement>(null);
   const stickRef = useRef({ x: 0, y: 0, active: false });
   const chargeBarRef = useRef<HTMLDivElement>(null);
@@ -1382,10 +1382,10 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-3 sm:p-5">
         <div className="pointer-events-auto rounded-xl border border-cyan-200/20 bg-slate-950/75 px-3 py-2 backdrop-blur-md">
-          <p className="text-[8px] font-black tracking-[.22em] text-cyan-200">CAMPUSSYNC · FREE FLIGHT</p>
-          <p className="mt-1 text-xs font-black">{system.name} · 宇宙船（全長1km）</p>
-          <p className="mt-1 text-[9px] text-slate-400">NON-COMBAT EXPLORATION SIMULATOR</p>
-          <div className="mt-2 flex flex-wrap gap-1">
+          <p className="text-[8px] font-black tracking-[.22em] text-cyan-200 [@media(max-height:500px)]:hidden">CAMPUSSYNC · FREE FLIGHT</p>
+          <p className="mt-1 text-xs font-black [@media(max-height:500px)]:hidden">{system.name} · 宇宙船（全長1km）</p>
+          <p className="mt-1 text-[9px] text-slate-400 [@media(max-height:500px)]:hidden">NON-COMBAT EXPLORATION SIMULATOR</p>
+          <div className="mt-2 flex flex-wrap gap-1 [@media(max-height:500px)]:mt-0">
             {([
               ['cockpit', '操縦席'],
               ['chase', '追跡視点'],
@@ -1403,11 +1403,15 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
             ))}
           </div>
         </div>
-        <div className="pointer-events-auto flex flex-col items-end gap-2">
-          <div className="rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-right backdrop-blur-md">
+        <div className="pointer-events-auto flex flex-col items-end gap-2 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:flex-wrap [@media(max-height:500px)]:justify-end [@media(max-height:500px)]:gap-1">
+          <div className="rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-right backdrop-blur-md [@media(max-height:500px)]:hidden">
             <p className="text-[8px] font-bold tracking-[.14em] text-cyan-200">FLIGHT STATUS</p>
             <p className="mt-1 text-[10px] font-black">{hud.status}</p>
           </div>
+          {typeof document !== 'undefined' && document.fullscreenEnabled && <button type="button" onClick={() => {
+            if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+            else void mountRef.current?.closest('section')?.requestFullscreen().catch(() => {});
+          }} className="rounded-lg border border-white/15 bg-slate-950/80 px-3 py-2 text-[10px] font-bold text-cyan-100 hover:bg-white/10">⛶ 全画面切替</button>}
           <button type="button" onClick={onExit} className="rounded-lg border border-white/15 bg-slate-950/80 px-3 py-2 text-[10px] font-bold text-slate-100 hover:bg-white/10">
             惑星視点へ戻る
           </button>
@@ -1467,7 +1471,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           <button type="button" aria-pressed={panelOpen} onClick={() => setPanelOpen((open) => !open)} className="pointer-events-auto rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1.5 text-[10px] font-black text-cyan-100">{panelOpen ? '操作ボタンを隠す' : '操作ボタン・説明'}</button>
           <VirtualStick stickRef={stickRef} />
         </div>}
-        {(!air?.fighter || panelOpen) && <div className={'pointer-events-auto rounded-xl border border-white/10 bg-slate-950/78 p-2.5 backdrop-blur-md sm:p-3 ' + (air?.fighter ? 'max-h-[44vh] min-w-0 max-w-[min(42vw,460px)] self-end overflow-y-auto' : 'max-w-[min(68%,540px)]')}>
+        {(!air?.fighter || panelOpen) && <div className={'pointer-events-auto rounded-xl border border-white/10 bg-slate-950/78 p-2.5 backdrop-blur-md sm:p-3 ' + (air?.fighter ? 'absolute bottom-full left-0 mb-2 max-h-[46vh] w-[min(100%,460px)] overflow-y-auto' : 'max-w-[min(68%,540px)]')}>
           <p className="text-[8px] font-black tracking-[.15em] text-cyan-200">{air ? 'ATMOSPHERIC FLIGHT CONTROLS' : '6-DOF FLIGHT CONTROLS'}</p>
           <div className="mt-1.5 grid grid-cols-4 gap-1 sm:grid-cols-6">
             {keyMap.filter((control) => !air || control.keyName.startsWith('arrow')).map((control) => (
@@ -1487,7 +1491,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
                 : '↑↓：機首の上げ下げ · ←→：旋回（地上では向き変え） · O：ノッチ上げ / L：ノッチ下げ（N=惰行・B=ブレーキ）· Space：非常ブレーキ · 上昇して高度1,300kmを超えると宇宙へ'
               : '矢印：機首の向き · O：ノッチ上げ / L：ノッチ下げ（P16で最大0.9c・Nで惰行・B1〜3でブレーキ）· Space：非常ブレーキ · W/A/S/D/R/Fで慣性飛行に戻る · 360°観察中はドラッグで回転・ホイールでズーム'}</p>
         </div>}
-        <div className="pointer-events-auto ml-auto flex shrink-0 flex-col items-end gap-1 sm:mb-12">
+        <div className="pointer-events-auto ml-auto flex shrink-0 flex-col items-end gap-1 sm:mb-12 [@media(max-height:500px)]:!mb-0">
           <div className="flex gap-1">
             <ControlButton label="L ▼ノッチ" keyName="l" keysRef={keysRef} />
             <div
@@ -1504,12 +1508,14 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
             </div>
             <ControlButton label="O ▲ノッチ" keyName="o" keysRef={keysRef} />
           </div>
+          <div className="flex flex-col items-end gap-1 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:items-stretch">
           <ControlButton label="SPACE ブレーキ" keyName=" " keysRef={keysRef} />
           <ControlButton label="B アフターバーナー" keyName="b" keysRef={keysRef} />
           {missileBay && <div data-testid="missile-bay" className="flex items-center gap-2 rounded-lg border border-amber-300/40 bg-amber-950/60 p-1.5">
             <ControlButton label="J ミサイル発射" keyName="j" keysRef={keysRef} />
             <span ref={missileLabelRef} className="text-[9px] font-bold text-amber-100">残弾 8/8</span>
           </div>}
+          </div>
           {armed && <div data-testid="neutron-battery" className="flex flex-col items-end gap-1 rounded-lg border border-violet-300/40 bg-violet-950/60 p-1.5">
             <div className="flex gap-1">
               <ControlButton label="J 主砲（連射）" keyName="j" keysRef={keysRef} />
@@ -1521,13 +1527,13 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10"><div ref={chargeBarRef} className="h-full w-0 rounded-full bg-violet-300" /></div>
             <span ref={chargeLabelRef} className="text-[8px] font-bold text-violet-100">特大砲 待機</span>
           </div>}
-          <p className="rounded-lg bg-slate-950/70 px-2 py-1 text-[8px] text-slate-400">PC：キーボード / タッチ：ボタン長押し</p>
+          <p className="rounded-lg bg-slate-950/70 px-2 py-1 text-[8px] text-slate-400 [@media(max-height:500px)]:hidden">PC：キーボード / タッチ：ボタン長押し</p>
         </div>
       </div>}
 
-      <div className="pointer-events-none absolute right-3 top-[34%] z-20 hidden rounded-lg border border-white/10 bg-slate-950/55 px-2 py-1.5 text-[8px] text-slate-400 sm:block">
+      {!air && <div className="pointer-events-none absolute right-3 top-[34%] z-20 hidden rounded-lg border border-white/10 bg-slate-950/55 px-2 py-1.5 text-[8px] text-slate-400 sm:block [@media(max-height:500px)]:!hidden">
         1 scene unit = 1,000 km · 速度/距離は実単位
-      </div>
+      </div>}
     </div>
   );
 }

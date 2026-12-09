@@ -203,6 +203,18 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
   const [viewMode, setViewMode] = useState<ViewMode>('orbit');
   const viewModeRef = useRef<ViewMode>('orbit');
   useEffect(() => { viewModeRef.current = viewMode; }, [viewMode]);
+  // Flying uses the whole screen: inside the page column the controls have no room and overlap.
+  const sectionRef = useRef<HTMLElement>(null);
+  const bigScreen = gameMode && (viewMode === 'free-flight' || viewMode === 'voyage' || viewMode === 'returning');
+  useEffect(() => {
+    if (!bigScreen) return;
+    const before = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = before;
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    };
+  }, [bigScreen]);
   // A warp always arrives in front of the planet, whichever view was open at departure.
   const [shownVisit, setShownVisit] = useState(visitKey);
   if (shownVisit !== visitKey) {
@@ -663,7 +675,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
   const starSummary = spec.rogue ? '自由浮遊惑星 · 近傍恒星なし' : spec.starClasses.map((starClass) => STAR_PROFILES[starClass].label).join(' ＋ ');
 
   return (
-    <section className={'relative '+(viewMode==='orbit'||viewMode==='voyage'?'h-[min(74vh,760px)] min-h-[520px] ':'h-[min(82vh,900px)] min-h-[560px] ')+'overflow-hidden rounded-[26px] border border-slate-700/80 bg-[#050914] text-white shadow-[0_18px_60px_rgba(2,6,23,0.26)]'}>
+    <section ref={sectionRef} data-testid="planet-3d-section" className={(bigScreen?'fixed inset-0 z-[200] h-[100dvh] ':'relative rounded-[26px] border border-slate-700/80 shadow-[0_18px_60px_rgba(2,6,23,0.26)] '+(viewMode==='orbit'||viewMode==='voyage'?'h-[min(74vh,760px)] min-h-[520px] ':'h-[min(82vh,900px)] min-h-[560px] '))+'overflow-hidden bg-[#050914] text-white'}>
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4">
         <div className="rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2 backdrop-blur-md">
           <p className="text-[9px] font-black tracking-[.2em] text-cyan-300">STELLAR SYSTEM</p>
