@@ -41,7 +41,7 @@ type PdfPage = {
 type PdfDocument = { numPages: number; getPage: (pageNumber: number) => Promise<PdfPage> };
 type PdfJsApi = {
   GlobalWorkerOptions: { workerSrc: string };
-  getDocument: (options: { data: Uint8Array }) => { promise: Promise<PdfDocument> };
+  getDocument: (options: { data: Uint8Array; cMapUrl?: string; cMapPacked?: boolean }) => { promise: Promise<PdfDocument> };
 };
 type TesseractApi = {
   createWorker: (
@@ -65,6 +65,8 @@ const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tess
 const TESSERACT_WORKER_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js';
 const TESSERACT_CORE_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1';
 const JAPANESE_DATA_URL = 'https://tessdata.projectnaptha.com/4.0.0_best';
+// Japanese PDFs that use predefined CID encodings give no readable text without these maps.
+const PDFJS_CMAP_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/';
 
 function loadScript(id: string, source: string, ready: () => boolean): Promise<void> {
   if (ready()) return Promise.resolve();
@@ -132,7 +134,7 @@ async function createImageCanvas(file: File): Promise<HTMLCanvasElement> {
 
 async function createPdfCanvases(file: File): Promise<HTMLCanvasElement[]> {
   if (!window.pdfjsLib) throw new Error('PDF読み取り機能を初期化できません。');
-  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: PDFJS_CMAP_URL, cMapPacked: true }).promise;
   if (pdf.numPages > 5) throw new Error('PDFは5ページ以内のファイルを選択してください。');
   const canvases: HTMLCanvasElement[] = [];
   for (let number = 1; number <= pdf.numPages; number += 1) {
@@ -807,7 +809,7 @@ async function extractPdfTextRows(
   onProgress: (message: string) => void,
 ): Promise<{ rows: CafeteriaMenuImportRow[]; detectedMonths: number[]; hasTableText: boolean }> {
   if (!window.pdfjsLib) throw new Error('PDF読み取り機能を初期化できません。');
-  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: PDFJS_CMAP_URL, cMapPacked: true }).promise;
   if (pdf.numPages > 5) throw new Error('PDFは5ページ以内のファイルを選択してください。');
 
   const targetYear = Number(selectedMonth.slice(0, 4));

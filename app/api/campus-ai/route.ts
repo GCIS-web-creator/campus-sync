@@ -689,7 +689,7 @@ export async function POST(req: Request) {
         (() => { const value = String(daily[item.allergy] || '').trim(); return !value || /^例(?:[：:]|$)|^(?:サンプル|入力例)$/u.test(value) ? '未登録' : value; })(),
       ]);
     if (!dailyRows.length) {
-      return NextResponse.json({ answer: requestedMealDayLabel + '（' + requestedMealDateKey + '）の献立レコードはありますが、メニュー名がまだ入力されていません。Adminの月間献立表を確認してください。' + (String(daily.note || '').trim() ? ' 備考：' + String(daily.note).trim() : '') });
+      return NextResponse.json({ answer: requestedMealDayLabel + '（' + requestedMealDateKey + '）の献立はまだ登録されていません。' + (String(daily.note || '').trim() ? ' 備考：' + String(daily.note).trim() : '') });
     }
     return NextResponse.json({
       answer: requestedMealDayLabel + '（' + requestedMealDateKey + '）のAdmin月間献立表に登録されている実際のメニューです。',
