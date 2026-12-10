@@ -971,11 +971,11 @@ export default function CampusSyncAdmin() {
       if (!imported) return row;
       const next: DailyMenuRow = {
         ...row,
-        soka_lunch: imported.is_closed ? '' : imported.soka_lunch,
-        healthy_lunch: imported.is_closed ? '' : imported.healthy_lunch,
-        snack_lunch: imported.is_closed ? '' : imported.snack_lunch,
-        curry: imported.is_closed ? '' : imported.curry,
-        noodles: imported.is_closed ? '' : imported.noodles,
+        soka_lunch: imported.is_closed ? '' : imported.soka_lunch || row.soka_lunch,
+        healthy_lunch: imported.is_closed ? '' : imported.healthy_lunch || row.healthy_lunch,
+        snack_lunch: imported.is_closed ? '' : imported.snack_lunch || row.snack_lunch,
+        curry: imported.is_closed ? '' : imported.curry || row.curry,
+        noodles: imported.is_closed ? '' : imported.noodles || row.noodles,
         is_closed: imported.is_closed,
       };
       if (imported.is_closed) {
