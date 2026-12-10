@@ -262,7 +262,7 @@ try {
     localStorage.setItem('campus-sync-display-mode-v2', 'light');
   });
 
-  const returnResponse = await page.goto(origin + '/#planet', { waitUntil: 'domcontentloaded' });
+  const returnResponse = await page.goto(origin + '/game', { waitUntil: 'domcontentloaded' });
   try {
     await page.getByRole('heading', { name: '惑星・文明', exact: true }).waitFor({ state: 'visible', timeout: 60000 });
   } catch (error) {
@@ -400,7 +400,7 @@ try {
   await page.mouse.down();
   await page.mouse.move(voyageDragStart.x + 40, voyageDragStart.y + 20, { steps: 3 });
   await page.mouse.up();
-  assert.match(page.url(), /#planet$/, '3D ship drag must stay within the planet route and not click the side navigation');
+  assert.match(page.url(), /\/game$/, '3D ship drag must stay within the game route and not click the side navigation');
   assert.ok(travelPurchasePayload?.action === 'purchase-star-system-travel', 'Voyage start should use the dedicated MP purchase API action');
   assert.match(travelPurchasePayload?.travel_id || '', /^[0-9a-f-]{36}$/i, 'Voyage purchase should send an idempotency UUID');
 
@@ -448,6 +448,15 @@ try {
     Math.max(mobileWidth.document, mobileWidth.body) <= mobileWidth.viewport + 2,
     'Planet screen should not introduce horizontal overflow on a 390px viewport: ' + JSON.stringify(mobileWidth),
   );
+  // The school-facing planet tab is overview + 3D only: no game features.
+  await page.goto(origin + '/#planet', { waitUntil: 'domcontentloaded' });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByRole('heading', { name: '惑星・文明', exact: true }).waitFor({ state: 'visible', timeout: 60000 });
+  await page.locator('[aria-label="太陽光源・自然衛星・人工衛星を含む3D惑星表示"]').waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: '星系ビュー', exact: true }).waitFor({ state: 'visible' });
+  for (const gameLabel of [/自由航行/, /星系旅行/, /惑星を訪問/, /技術ツリー/, /所持.*MP/, /インペリアル級探査艦/]) {
+    assert.equal(await page.getByText(gameLabel).count(), 0, 'Planet tab must not show game feature: ' + gameLabel);
+  }
   await page.goto(origin + '/#study', { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: '学習・テスト対策', exact: true }).waitFor({ state: 'visible', timeout: 60000 });
   await page.getByRole('button', { name: '集中', exact: true }).click();

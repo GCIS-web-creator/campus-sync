@@ -33,6 +33,8 @@ type Props = {
   arrival?: { onReveal: () => void; onDone: () => void };
   /** Changes whenever the panel shows another planet of a visit, even one that looks the same. */
   visitKey?: string;
+  /** Full game version (/game): free flight, vessels, voyages and MP. Off = planet overview and 3D only. */
+  gameMode?: boolean;
 };
 
 function seeded(seed: number) {
@@ -190,7 +192,7 @@ function addOrbitAndMoon(scene: THREE.Scene, index: number, seed: number, moonCo
 
 type ViewMode = 'orbit' | 'ground' | 'voyage' | 'free-flight' | 'satellites' | 'returning';
 
-export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpBalance, onStartStarTravel, visiting = false, visitKey = '', arrival }: Props) {
+export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpBalance, onStartStarTravel, visiting = false, visitKey = '', arrival, gameMode = false }: Props) {
   // Read once on the first render of the orbit view: the planet rushes in after a warp.
   const arrivalRef = useRef(arrival);
   // The same planet panel is reused for a visit; accept arrival callbacks when
@@ -201,6 +203,18 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
   const [viewMode, setViewMode] = useState<ViewMode>('orbit');
   const viewModeRef = useRef<ViewMode>('orbit');
   useEffect(() => { viewModeRef.current = viewMode; }, [viewMode]);
+  // Flying uses the whole screen: inside the page column the controls have no room and overlap.
+  const sectionRef = useRef<HTMLElement>(null);
+  const bigScreen = gameMode && (viewMode === 'free-flight' || viewMode === 'voyage' || viewMode === 'returning');
+  useEffect(() => {
+    if (!bigScreen) return;
+    const before = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = before;
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    };
+  }, [bigScreen]);
   // A warp always arrives in front of the planet, whichever view was open at departure.
   const [shownVisit, setShownVisit] = useState(visitKey);
   if (shownVisit !== visitKey) {
@@ -661,7 +675,7 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
   const starSummary = spec.rogue ? '自由浮遊惑星 · 近傍恒星なし' : spec.starClasses.map((starClass) => STAR_PROFILES[starClass].label).join(' ＋ ');
 
   return (
-    <section className={'relative '+(viewMode==='orbit'||viewMode==='voyage'?'h-[min(74vh,760px)] min-h-[520px] ':'h-[min(82vh,900px)] min-h-[560px] ')+'overflow-hidden rounded-[26px] border border-slate-700/80 bg-[#050914] text-white shadow-[0_18px_60px_rgba(2,6,23,0.26)]'}>
+    <section ref={sectionRef} data-testid="planet-3d-section" className={(bigScreen?'fixed inset-0 z-[200] h-[100dvh] ':'relative rounded-[26px] border border-slate-700/80 shadow-[0_18px_60px_rgba(2,6,23,0.26)] '+(viewMode==='orbit'||viewMode==='voyage'?'h-[min(74vh,760px)] min-h-[520px] ':'h-[min(82vh,900px)] min-h-[560px] '))+'overflow-hidden bg-[#050914] text-white'}>
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4">
         <div className="rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2 backdrop-blur-md">
           <p className="text-[9px] font-black tracking-[.2em] text-cyan-300">STELLAR SYSTEM</p>
@@ -671,11 +685,11 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
             <button type="button" onClick={()=>{setViewMode('ground');}} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='ground'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>地上視点</button>
             <button type="button" onClick={()=>openSatellites(0)} className={'rounded-lg px-2 py-1 text-[10px] font-bold '+(viewMode==='satellites'?'bg-cyan-500 text-slate-950':'bg-white/10 text-white')}>人工衛星</button>
             <button type="button" onClick={()=>openInfo({ kind: 'planet' })} className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-white">概要・都市</button>
-            <button type="button" onClick={()=>{setSelectedCelestial(null);setViewMode('free-flight');}} className={'rounded-lg px-2 py-1 text-[10px] font-black '+(viewMode==='free-flight'?'bg-emerald-300 text-slate-950':'bg-emerald-300/15 text-emerald-100')}>自由航行 · 無料</button>
-            {!visiting && <button type="button" onClick={()=>{setSelectedCelestial(null);setViewMode('voyage');}} className={'rounded-lg px-2 py-1 text-[10px] font-black '+(viewMode==='voyage'?'bg-cyan-300 text-slate-950':'bg-cyan-300/15 text-cyan-100')}>星系旅行 · 30MP</button>}
-            {!visiting && <span className="rounded-lg border border-white/10 bg-slate-950/50 px-2 py-1 text-[9px] font-bold text-cyan-100">所持 {mpBalance.toLocaleString('ja-JP')} MP</span>}
+            {gameMode && <button type="button" onClick={()=>{setSelectedCelestial(null);setViewMode('free-flight');}} className={'rounded-lg px-2 py-1 text-[10px] font-black '+(viewMode==='free-flight'?'bg-emerald-300 text-slate-950':'bg-emerald-300/15 text-emerald-100')}>自由航行 · 無料</button>}
+            {gameMode && !visiting && <button type="button" onClick={()=>{setSelectedCelestial(null);setViewMode('voyage');}} className={'rounded-lg px-2 py-1 text-[10px] font-black '+(viewMode==='voyage'?'bg-cyan-300 text-slate-950':'bg-cyan-300/15 text-cyan-100')}>星系旅行 · 30MP</button>}
+            {gameMode && !visiting && <span className="rounded-lg border border-white/10 bg-slate-950/50 px-2 py-1 text-[9px] font-bold text-cyan-100">所持 {mpBalance.toLocaleString('ja-JP')} MP</span>}
           </div>
-          {viewMode==='orbit' && <ShipSelector />}
+          {gameMode && viewMode==='orbit' && <ShipSelector />}
         </div>
         <div className="rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2 text-right backdrop-blur-md">
           <p className="text-[10px] font-bold text-amber-200">{starSummary}</p>
@@ -685,9 +699,9 @@ export default function Planet3DPanel({ stage, planetAssetId = 'planet-001', mpB
       </div>
       <div ref={mountRef} className="absolute inset-0" aria-label="太陽光源・自然衛星・人工衛星を含む3D惑星表示" />
       {viewMode==='ground' && <StageGroundView planetId={spec.id} planetName={spec.name} atmosphereColor={spec.atmosphereColor} stage={stage} onBack={()=>setViewMode('orbit')}/>}
-      {viewMode==='voyage' && onStartStarTravel && <StarSystemVoyage system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} mpBalance={mpBalance} onPurchase={onStartStarTravel} onExit={()=>setViewMode('returning')}/>}
-      {viewMode==='returning' && <div className="absolute inset-0 z-30"><WarpSequence originAssetId={spec.id} originKind="star" destination={{ planetId: spec.id, planetName: spec.name, ownerName: 'あなた', stage, planetAssetId: spec.id }} onComplete={()=>setViewMode('orbit')} /></div>}
-      {viewMode==='free-flight' && <FreeFlightSimulator system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} onExit={()=>setViewMode('orbit')} />}
+      {gameMode && viewMode==='voyage' && onStartStarTravel && <StarSystemVoyage system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} mpBalance={mpBalance} onPurchase={onStartStarTravel} onExit={()=>setViewMode('returning')}/>}
+      {gameMode && viewMode==='returning' && <div className="absolute inset-0 z-30"><WarpSequence originAssetId={spec.id} originKind="star" destination={{ planetId: spec.id, planetName: spec.name, ownerName: 'あなた', stage, planetAssetId: spec.id }} onComplete={()=>setViewMode('orbit')} /></div>}
+      {gameMode && viewMode==='free-flight' && <FreeFlightSimulator system={spec} starClass={spec.starClasses[0] ?? null} stage={stage} onExit={()=>setViewMode('orbit')} />}
       {viewMode==='satellites' && <SatelliteViewer stage={stage} planetName={spec.name} initialIndex={satelliteIndex} onBack={()=>setViewMode('orbit')} />}
       {viewMode==='orbit' && info && <PlanetInfoCard info={info} planet={spec} stage={stage} map={civilizationMap} onSelect={openInfo} onClose={()=>openInfo(null)} />}
       {rendererFailed && <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-slate-300">この端末では3D表示を初期化できませんでした。ブラウザのWebGL設定を確認してください。</div>}
