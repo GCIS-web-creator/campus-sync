@@ -254,7 +254,7 @@ export function makeHarbor(options: {
         // Only the piers and the rear walkway can be walked on.
         const onPier = (x: number, z: number) => z <= -8.3 && z >= -10.78 && SHIPS.some((_, index) => Math.abs(x - (index + 1 - SHIPS.length / 2) * BERTH_SPACING_KM) < 0.068);
         const onWalkway = (z: number) => z <= -10.36 && z >= -10.78;
-        const walkable = (x: number, z: number) => Math.abs(x) < 2.95 && (onPier(x, z) || onWalkway(z));
+        const walkable = (x: number, z: number) => Math.abs(x) < SHIPS.length * BERTH_SPACING_KM / 2 + 0.15 && (onPier(x, z) || onWalkway(z));
         if (!walkable(nextX, nextZ)) {
           if (walkable(nextX, walker.z)) nextZ = walker.z;
           else if (walkable(walker.x, nextZ)) nextX = walker.x;
@@ -281,7 +281,8 @@ export function makeHarbor(options: {
         camera.quaternion.copy(craft.quaternion);
       } else if (view.mode === 'inspection') {
         orbit(view, new THREE.Quaternion());
-        eye.x = Math.max(-2.9, Math.min(2.9, eye.x));
+        const side = SHIPS.length * BERTH_SPACING_KM / 2 + 0.1;
+        eye.x = Math.max(-side, Math.min(side, eye.x));
         eye.y = Math.max(y + 0.08, Math.min(y + (z < -5.7 ? 1.7 : 0.72), eye.y));
         if (z >= -5.7) eye.x = Math.max(x - 0.6, Math.min(x + 0.6, eye.x));
         camera.position.copy(eye);

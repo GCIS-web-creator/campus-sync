@@ -9,6 +9,7 @@ import { applyMoonSurfaceDetail, applyPlanetSurfaceDetail } from '@/components/p
 import { makeVessel, weaponLayoutOf } from '@/components/planet-world/vessel-factory';
 import { makeMissileSystem, MISSILE_MAGAZINE } from '@/components/planet-world/fighter-missiles';
 import { COOLDOWN_SECONDS, makeNeutronBattery, type WeaponHud } from '@/components/planet-world/neutron-battery';
+import { findFighter } from '@/lib/fighters';
 import { readSelectedShip, shipAgility } from '@/lib/ship-selection';
 import { makeDeepSky, makeStarCorona, makeStarSurfaceMaterial } from '@/components/planet-world/space-effects';
 import type { PlanetSystemSpec, StarClass } from '@/lib/planet-system-catalog';
@@ -82,8 +83,6 @@ const KM_PER_SCENE_UNIT = 1_000;
 const metersToSceneUnits = (meters: number) => meters / (KM_PER_SCENE_UNIT * 1_000);
 const CRAFT_LENGTH_METERS = 1_000; // Nose to nozzle.
 /** Fighters are drawn at their real length (about 19 m) against the 1 km spacecraft. */
-const FIGHTER_LENGTH_METERS = 19;
-const FIGHTER_IDS: readonly string[] = ['zephyros', 'kazekiri', 'boreas'];
 // Landing is being tried out on this world first.
 const hasSpaceport = (planetId: string, stage: number) => planetId === 'planet-006' && stage >= 4;
 
@@ -434,6 +433,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
   const [notch, setNotch] = useState(0);
   const [armed, setArmed] = useState(false);
   const [missileBay, setMissileBay] = useState(false);
+  const [hasBurner, setHasBurner] = useState(true);
   const [panelOpen, setPanelOpen] = useState(false);
   const missileLabelRef = useRef<HTMLSpanElement>(null);
   const stickRef = useRef({ x: 0, y: 0, active: false });
@@ -648,7 +648,9 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
 
     // The same vessel as the star voyage, scaled down for piloting.
     const craft = makeVessel(renderer, resources);
-    const sizeRatio = FIGHTER_IDS.includes(readSelectedShip()) ? FIGHTER_LENGTH_METERS / CRAFT_LENGTH_METERS : 1;
+    const fighter = findFighter(readSelectedShip());
+    const sizeRatio = fighter ? fighter.length / CRAFT_LENGTH_METERS : 1;
+    const canBurn = fighter?.afterburner ?? true;
     // Cameras stay close enough to see a small craft.
     const camK = sizeRatio < 1 ? 0.06 : 1;
     const isFighter = sizeRatio < 1;
@@ -674,6 +676,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     const battery = layout && !isFighter ? makeNeutronBattery(craft, resources, layout) : null;
     setArmed(Boolean(battery));
     setMissileBay(isFighter);
+    setHasBurner(canBurn);
     let missiles: ReturnType<typeof makeMissileSystem> | null = null;
     let missilesIn: THREE.Object3D | null = null;
     const showGun = (hud: WeaponHud, cooldownSeconds: number, bar: HTMLDivElement | null, label: HTMLSpanElement | null, name: string) => {
@@ -891,7 +894,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         attitude: (state.pitch + aoa) * 180 / Math.PI, roll: (state.roll ?? 0) * 180 / Math.PI, heading: Math.atan2(east, north) * 180 / Math.PI,
         speed: state.speed * 3_600, mach: state.speed / 0.34, altitude: Math.max(0, heightKm * 1_000), verticalSpeed: state.speed * Math.sin(state.pitch) * 1_000,
         aoa: aoa * 180 / Math.PI, g: state.g ?? 1, gear: state.gear ?? 0, flaps: state.flaps ?? 0,
-        afterburner: keys.has('b') && !state.grounded, override: (state.aoaExtra ?? 0) > 0.05, stalled: Boolean(state.stalled), warnings,
+        afterburner: canBurn && keys.has('b') && !state.grounded, override: (state.aoaExtra ?? 0) > 0.05, stalled: Boolean(state.stalled), warnings,
       };
     };
     const flyInAtmosphere = (dt: number, now: number) => {
@@ -935,7 +938,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         throttle: atmoThrottle,
         brake: keys.has(' ') || notchState.notch <= -2,
         agility,
-        afterburner: keys.has('b'),
+        afterburner: canBurn && keys.has('b'),
         fighter: fighterInput,
       }, airport, landing.clearance);
       flight = stepped.state;
@@ -947,6 +950,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
 
       if (isFighter) bank = -(flight.roll ?? 0);
       else bank += ((flight.grounded || flight.failure ? 0 : turn * 0.42) - bank) * (1 - Math.exp(-dt * 3));
+      craft.userData.setSweep?.((flight.speed - 0.3) / 0.4);
       const attitude = orientationOf(flight);
       flightOrientation.slerp(attitude, 1 - Math.exp(-dt * 6));
       const ship = toVector(flight.position);
@@ -1510,7 +1514,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           </div>
           <div className="flex flex-col items-end gap-1 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:items-stretch">
           <ControlButton label="SPACE ブレーキ" keyName=" " keysRef={keysRef} />
-          <ControlButton label="B アフターバーナー" keyName="b" keysRef={keysRef} />
+          {hasBurner && <ControlButton label="B アフターバーナー" keyName="b" keysRef={keysRef} />}
           {missileBay && <div data-testid="missile-bay" className="flex items-center gap-2 rounded-lg border border-amber-300/40 bg-amber-950/60 p-1.5">
             <ControlButton label="J ミサイル発射" keyName="j" keysRef={keysRef} />
             <span ref={missileLabelRef} className="text-[9px] font-bold text-amber-100">残弾 8/8</span>

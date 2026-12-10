@@ -11,7 +11,8 @@ import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
 
 type Resources = Array<{ dispose: () => void }>;
 
-const HALL = { front: -5.7, back: -10.8, half: 3.1, height: 1.9 } as const;
+// Wide enough for every vessel's berth.
+const HALL = { front: -5.7, back: -10.8, half: (SHIPS.length * BERTH_SPACING_KM) / 2 + 0.3, height: 1.9 } as const;
 const TUNNEL_RADIUS = 0.82;
 /** The arch of the passage is centred this far above the liquid. */
 const TUNNEL_LIFT = 0.14;
@@ -143,7 +144,7 @@ function dockLiquid(uniforms: Record<string, THREE.IUniform>) {
         float blur = 0.012 + pixel * 2.0;
         float strips = hall
           ? (1.0 - smoothstep(0.03, 0.03 + blur, abs(fract(above.x / ${BERTH_SPACING_KM.toFixed(3)}) - 0.5) * ${BERTH_SPACING_KM.toFixed(3)}))
-            * step(${(HALL.back + 0.3).toFixed(2)}, above.y) * step(above.y, ${(HALL.front - 0.4).toFixed(2)}) * step(abs(above.x), 2.3)
+            * step(${(HALL.back + 0.3).toFixed(2)}, above.y) * step(above.y, ${(HALL.front - 0.4).toFixed(2)}) * step(abs(above.x), ${(HALL.half - 0.8).toFixed(2)})
           : 1.0 - smoothstep(0.025, 0.025 + blur, abs(fract(above.y / 0.4) - 0.5) * 0.4);
         vec3 surround = mix(vec3(0.018, 0.035, 0.05), vec3(0.07, 0.1, 0.13), smoothstep(0.0, 0.5, rise));
         vec3 reflected = surround + (hall ? vec3(0.8, 0.93, 1.0) : vec3(0.25, 0.85, 1.0)) * strips * 1.1;
@@ -152,7 +153,7 @@ function dockLiquid(uniforms: Record<string, THREE.IUniform>) {
         // Lane lights under the surface.
         float lane = hall ? abs(fract(p.x / ${BERTH_SPACING_KM.toFixed(3)}) - 0.5) * ${BERTH_SPACING_KM.toFixed(3)} : 9.0;
         float guide = (1.0 - smoothstep(0.004, 0.004 + pixel, abs(lane - 0.36))) * step(fract(p.y / 0.18), 0.5)
-          * step(p.y, ${(HALL.front - 1.8).toFixed(2)}) * step(abs(p.x), 2.1);
+          * step(p.y, ${(HALL.front - 1.8).toFixed(2)}) * step(abs(p.x), ${(HALL.half - 1.0).toFixed(2)});
         color += vec3(0.1, 0.7, 0.85) * guide * 0.6;
         color += vec3(0.35, 0.55, 0.62) * clamp((arms + churn) * uWake * (0.4 + noise(p * 55.0 + uTime)), 0.0, 1.0) * 0.55;
         gl_FragColor = vec4(color, 1.0);

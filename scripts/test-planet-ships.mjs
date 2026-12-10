@@ -6,8 +6,8 @@ import { DEFAULT_SHIP_ID, SHIPS, parseShipId, readSelectedShip, subscribeSelecte
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('five vessels are offered and unknown values fall back to the red explorer', () => {
-  assert.deepEqual(SHIPS.map((ship) => ship.id), ['crimson', 'cerberus', 'stella', 'chryso', 'imperial', 'zephyros', 'kazekiri', 'boreas']);
+test('the vessels are offered and unknown values fall back to the red explorer', () => {
+  assert.deepEqual(SHIPS.map((ship) => ship.id), ['crimson', 'cerberus', 'stella', 'chryso', 'imperial', 'zephyros', 'kazekiri', 'boreas', 'aardvark', 'falcon', 'thunderbolt', 'nighthawk', 'tomcat']);
   assert.equal(SHIPS[1].name, 'ケルベロス・オウガレア');
   assert.equal(SHIPS[2].name, 'コンカラニステラ');
   assert.equal(SHIPS[3].name, 'クリソレビル');
