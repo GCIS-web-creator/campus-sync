@@ -41,7 +41,7 @@ type PdfPage = {
 type PdfDocument = { numPages: number; getPage: (pageNumber: number) => Promise<PdfPage> };
 type PdfJsApi = {
   GlobalWorkerOptions: { workerSrc: string };
-  getDocument: (options: { data: Uint8Array; cMapUrl: string; cMapPacked: boolean }) => { promise: Promise<PdfDocument> };
+  getDocument: (options: { data: Uint8Array; cMapUrl?: string; cMapPacked?: boolean }) => { promise: Promise<PdfDocument> };
 };
 type TesseractApi = {
   createWorker: (
