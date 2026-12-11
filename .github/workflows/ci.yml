@@ -32,6 +32,9 @@ jobs:
       - name: Regenerate lockfile for the migration branch
         if: github.ref == 'refs/heads/cloudflare-workers-migration'
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Regenerate npm lockfile for the OSS integration PR
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/oss-pdf-opencv-fuzzy-search'
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - run: npm ci
       - run: npm run check:i18n
         if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[send-st-mode-sample]')
@@ -317,6 +320,24 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 1
+      - name: Commit regenerated OSS lockfile to feature branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/oss-pdf-opencv-fuzzy-search' && success()
+        env:
+          OSS_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "The OSS lockfile is already current."
+            exit 0
+          fi
+          cp package-lock.json "$RUNNER_TEMP/campus-sync-oss-package-lock.json"
+          git fetch origin "$OSS_BRANCH"
+          git checkout -B "$OSS_BRANCH" "origin/$OSS_BRANCH"
+          cp "$RUNNER_TEMP/campus-sync-oss-package-lock.json" package-lock.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "chore: regenerate lockfile for OSS additions"
+          git push origin "HEAD:$OSS_BRANCH"
       - name: Save regenerated lockfile to migration branch
         if: github.ref == 'refs/heads/cloudflare-workers-migration' && success()
         run: |

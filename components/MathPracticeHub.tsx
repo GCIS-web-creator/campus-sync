@@ -6,6 +6,7 @@ import {
   RotateCcw, Shuffle, Target, Timer, Trophy, XCircle,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import MathLiveAnswerInput from '@/components/MathLiveAnswerInput';
 
 type MathCourse = '数学I' | '数学A' | '数学II' | '数学B' | '数学III' | '数学C';
 type Option = { id: string; text: string };
@@ -491,10 +492,12 @@ export default function MathPracticeHub({ userId, isDarkMode = false }: { userId
                       </button>;
                     })}
                   </div>
+                ) : current.question_type === 'written' ? (
+                  <MathLiveAnswerInput value={answer} onChange={setAnswer} disabled={showResult || timedExpired} isDarkMode={dark} />
                 ) : (
                   <label className="mt-6 block"><span className="mb-2 block text-sm font-black">あなたの解答</span>
                     <input type="text" inputMode="decimal" value={answer} onChange={e => setAnswer(e.target.value)} disabled={showResult || timedExpired}
-                      placeholder="答えを入力（整数・小数・分数）"
+                      placeholder="答えを入力（整数・小数）"
                       className={'w-full rounded-2xl px-4 py-3 text-base outline-none focus:border-cyan-500 focus:ring-4 focus:ring-cyan-500/10 ' + field} />
                   </label>
                 )}
@@ -503,7 +506,11 @@ export default function MathPracticeHub({ userId, isDarkMode = false }: { userId
                   <CheckCircle2 size={17} />{saving ? '採点・保存中…' : mockActive ? 'この問題を解答する' : '答え合わせ'}
                 </button> : (
                   <div className="mt-4 flex flex-wrap items-center gap-2">
-                    <span className={'inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-black ' + (lastCorrect ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}>{lastCorrect ? <CheckCircle2 size={16} /> : <XCircle size={16} />}{lastCorrect ? '正解！' : 'もう一歩'}</span>
+                    {gradingResult?.is_graded === false ? (
+                      <span className="inline-flex items-center gap-2 rounded-xl bg-cyan-100 px-3 py-2 text-sm font-black text-cyan-900"><CheckCircle2 size={16}/>回答を保存しました・自己採点</span>
+                    ) : (
+                      <span className={'inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-black ' + (lastCorrect ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}>{lastCorrect ? <CheckCircle2 size={16} /> : <XCircle size={16} />}{lastCorrect ? '正解！' : 'もう一歩'}</span>
+                    )}
                     {!mockActive && <button type="button" onClick={goNext} className={primary}>次の問題 <ArrowRight size={16} /></button>}
                   </div>
                 )}
