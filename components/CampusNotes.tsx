@@ -225,6 +225,7 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
     : '';
   const blockModeUnsupported = /data-file-path|<details\b/i.test(activeHtmlForMode);
   const canUseBlockEditor = Boolean(selected && !blockModeUnsupported);
+  const showBlockEditor = editorMode==='block' && canUseBlockEditor;
   const visible=useMemo(()=>{
     let rows=notes.filter(note=>{
       if(tab==='trash')return Boolean(note.deleted_at);
@@ -828,13 +829,13 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
                       <p className="mt-0.5 text-[9px] text-slate-500">BlockNoteは同じHTML保存・下書き・編集履歴を利用します。</p>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <button type="button" disabled={!canUseBlockEditor||editorMode==='block'} onClick={()=>void enterBlockEditor()} className={'rounded-lg px-3 py-2 text-[10px] font-bold '+(editorMode==='block'?'bg-cyan-700 text-white':'border border-slate-200 bg-white text-slate-600 disabled:opacity-40')}>ブロック編集</button>
-                      <button type="button" disabled={editorMode==='classic'} onClick={()=>setEditorMode('classic')} className={'rounded-lg px-3 py-2 text-[10px] font-bold '+(editorMode==='classic'?'bg-cyan-700 text-white':'border border-slate-200 bg-white text-slate-600')}>従来エディタ</button>
+                      <button type="button" disabled={!canUseBlockEditor||showBlockEditor} onClick={()=>void enterBlockEditor()} className={'rounded-lg px-3 py-2 text-[10px] font-bold '+(showBlockEditor?'bg-cyan-700 text-white':'border border-slate-200 bg-white text-slate-600 disabled:opacity-40')}>ブロック編集</button>
+                      <button type="button" disabled={!showBlockEditor} onClick={()=>setEditorMode('classic')} className={'rounded-lg px-3 py-2 text-[10px] font-bold '+(!showBlockEditor?'bg-cyan-700 text-white':'border border-slate-200 bg-white text-slate-600')}>従来エディタ</button>
                     </div>
                   </div>
-                  {blockModeUnsupported&&<p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] leading-5 text-amber-800">このメモには添付画像・チェック項目・折りたたみ要素が含まれるため、形式を守るため従来エディタを使用してください。</p>}
-                  {editorMode==='block'&&<p className="rounded-lg bg-cyan-50 px-3 py-2 text-[10px] leading-5 text-cyan-800">ブロック編集では見出し・箇条書き・チェックリスト・引用・表などをブロック単位で編集できます。HTML形式への変換時に一部の複雑な装飾は簡略化されます。切り替え前の内容は編集履歴に保存済みです。</p>}
-                  {canEdit&&editorMode==='classic'&&<div className="sticky top-0 z-10 space-y-2 rounded-xl border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur">
+                  {blockModeUnsupported&&<p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] leading-5 text-amber-800">このメモには添付画像または折りたたみ要素が含まれるため、形式を守るため従来エディタを使用してください。</p>}
+                  {showBlockEditor&&<p className="rounded-lg bg-cyan-50 px-3 py-2 text-[10px] leading-5 text-cyan-800">ブロック編集では見出し・箇条書き・チェックリスト・引用・表などをブロック単位で編集できます。HTML形式への変換時に一部の複雑な装飾は簡略化されます。切り替え前の内容は編集履歴に保存済みです。</p>}
+                  {canEdit&&!showBlockEditor&&<div className="sticky top-0 z-10 space-y-2 rounded-xl border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur">
                     <div className="flex flex-wrap items-center gap-1">
                       {toolbar('太字',<Bold size={15}/>,()=>command('bold'))}{toolbar('斜体',<Italic size={15}/>,()=>command('italic'))}
                       {toolbar('下線',<Underline size={15}/>,()=>command('underline'))}{toolbar('取り消し線',<Strikethrough size={15}/>,()=>command('strikeThrough'))}
@@ -860,7 +861,7 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
                     </div>
                   </div>}
 
-                  {editorMode==='block' ? <>
+                  {showBlockEditor ? <>
                     <div ref={editor} className="hidden" aria-hidden="true"/>
                     <CampusNoteBlockEditor
                       key={selected.id+':'+blockEditorResetKey}
