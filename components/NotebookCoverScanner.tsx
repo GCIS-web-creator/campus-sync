@@ -8,6 +8,7 @@ import {
   rectifyDocumentCanvas,
   type DocumentPoint,
 } from '@/lib/document-scanner';
+import { detectDocumentCornersWithOpenCv } from '@/lib/opencv-document-scanner';
 
 type Props = { isDarkMode?: boolean; onClose: () => void; onSelect: (file: File) => void | Promise<void> };
 const MAX_SOURCE_DIMENSION = 2200;
@@ -78,7 +79,15 @@ export default function NotebookCoverScanner({ isDarkMode = false, onClose, onSe
       setSourceCanvas(canvas);
       const context=canvas.getContext('2d',{willReadFrequently:true});
       if(!context)throw new Error('画像を解析できませんでした。');
-      const found=detectDocumentCorners(context.getImageData(0,0,canvas.width,canvas.height));
+      // Load OpenCV only when the scanner is used. Keep the existing lightweight
+      // detector as a dependable fallback when WASM is unavailable or finds no contour.
+      let found: DocumentPoint[] | null = null;
+      try {
+        found = await detectDocumentCornersWithOpenCv(canvas);
+      } catch {
+        found = null;
+      }
+      if (!found) found = detectDocumentCorners(context.getImageData(0,0,canvas.width,canvas.height));
       setCorners(found||makeDefaultDocumentCorners(canvas.width,canvas.height));
       setAutoDetected(Boolean(found));
       setStage('adjust');
@@ -114,12 +123,23 @@ export default function NotebookCoverScanner({ isDarkMode = false, onClose, onSe
     }catch(error){setCameraError(error instanceof Error?error.message:'画像を開けませんでした。');setProcessing(false);}
   };
 
-  const retryDetection=()=>{
+  const retryDetection=async()=>{
     if(!sourceCanvas)return;
     const context=sourceCanvas.getContext('2d',{willReadFrequently:true});if(!context)return;
-    const found=detectDocumentCorners(context.getImageData(0,0,sourceCanvas.width,sourceCanvas.height));
-    setCorners(found||makeDefaultDocumentCorners(sourceCanvas.width,sourceCanvas.height));
-    setAutoDetected(Boolean(found));
+    setProcessing(true);
+    try {
+      let found: DocumentPoint[] | null = null;
+      try {
+        found = await detectDocumentCornersWithOpenCv(sourceCanvas);
+      } catch {
+        found = null;
+      }
+      if (!found) found = detectDocumentCorners(context.getImageData(0,0,sourceCanvas.width,sourceCanvas.height));
+      setCorners(found||makeDefaultDocumentCorners(sourceCanvas.width,sourceCanvas.height));
+      setAutoDetected(Boolean(found));
+    } finally {
+      setProcessing(false);
+    }
   };
 
   const updateCorner=(event:React.PointerEvent<SVGSVGElement>)=>{
@@ -212,7 +232,7 @@ export default function NotebookCoverScanner({ isDarkMode = false, onClose, onSe
               </div>}
             </div>}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <button type="button" className={button} onClick={retryDetection} disabled={processing}><RotateCcw size={14}/>自動検出し直す</button>
+              <button type="button" className={button} onClick={() => void retryDetection()} disabled={processing}><RotateCcw size={14}/>自動検出し直す</button>
               <button type="button" className={button} onClick={()=>{setStage('camera');setSourceCanvas(null);setSourceUrl('');setCorners([]);}} disabled={processing}><Camera size={14}/>撮り直す</button>
             </div>
             <p className={'rounded-xl border p-3 text-[10px] leading-5 '+(dark?'border-slate-700 bg-slate-950 text-slate-400':'border-slate-200 bg-slate-50 text-slate-600')}>枠の内側だけを切り出し、傾きと遠近感を補正します。背景は自動で除外されます。自動検出が難しい表紙は、4つの丸を角に合わせてください。</p>
