@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addTarget, createCombat, cycleWeapon, dropFlares, isLocked, lockCandidates, predictImpact, shoot, stepCombat, stores,
+  addTarget, createCombat, cycleWeapon, dropFlares, isLocked, lockCandidates, lockProblem, predictImpact, shoot, stepCombat, stores,
 } from '../lib/fighter-combat.ts';
 import {
-  cloneParams, exportParams, parseParams,
+  cloneParams, exportParams, importParams, parseParams,
 } from '../lib/fighter-params.ts';
 import { airStartState, startScenario } from '../lib/fighter-scenarios.ts';
-import { DEFAULT_SETUP, SCENARIOS, buildRange, driveRange } from '../lib/parts-range.ts';
+import { BENCH_AMMO, DEFAULT_SETUP, PRESETS, buildRange, driveRange, flatWorld, measure, motionsFor, ownshipOf } from '../lib/parts-range.ts';
 import { allowedItems, defaultLoadout, parseLoadout } from '../lib/ship-loadout.ts';
 import { FIGHTER_CEILING_KM, altitudeKm, makeAirport, stepAtmosphericFlight } from '../lib/planet-spaceport.ts';
 
@@ -137,7 +137,7 @@ test('proportional navigation leads a crossing target', () => {
   const combat = createCombat('zephyros', defaultLoadout('zephyros'));
   combat.selected = 'aam';
   const target = addTarget(combat, 'drone', { x: -0.8, y: R + 1, z: -3 }, { x: 0.26, y: 0, z: 0 });
-  target.turn = 0;
+  target.motion = { type: 'straight', rate: 0 };
   const ship = own();
   run(combat, ship, 1.2);
   shoot(combat, ship, { gun: false, fire: true }, true, world.random);
@@ -159,12 +159,104 @@ test('a parameter file round-trips, and nonsense in it is ignored or clamped', (
   assert.equal(stores('falcon', defaultLoadout('falcon'), { ...params, stations: { ...params.stations, aam: 5 } }).aam, 10);
 });
 
-test('every test-bench situation has something to shoot at or to dodge', () => {
-  for (const scenario of Object.keys(SCENARIOS)) {
-    const setup = { ...DEFAULT_SETUP, scenario };
+test('every test-bench situation can be set up and run without anything going astray', () => {
+  for (const [id, { setup }] of Object.entries(PRESETS)) {
+    assert.ok(setup.kind === 'missile' || motionsFor(setup.kind).includes(setup.motion), id);
     const { combat, pilot } = buildRange(setup, 'tomcat', defaultLoadout('tomcat'), cloneParams());
     const timer = { threat: 0 };
-    driveRange(setup, combat, pilot, 0.02, timer);
-    assert.ok(combat.targets.length > 0 || combat.shots.some((s) => s.hostile), scenario);
+    const flat = flatWorld(() => 0.5);
+    for (let t = 0; t < 8; t += 0.02) { driveRange(setup, combat, pilot, 0.02, timer); stepCombat(combat, ownshipOf(pilot), 0.02, flat); }
+    assert.ok(combat.targets.length > 0 || combat.shots.some((s) => s.hostile), id);
+    for (const target of combat.targets) {
+      const height = flat.height(target.pos);
+      assert.ok(Number.isFinite(height) && height > 0 && height < 12, `${id} ${height}`);
+    }
   }
+});
+
+test('the bench carries every store, whatever the aircraft', () => {
+  const { combat } = buildRange(DEFAULT_SETUP, 'nighthawk', defaultLoadout('nighthawk'), cloneParams());
+  assert.equal(combat.capacity.phoenix, BENCH_AMMO);
+  assert.equal(combat.capacity.gun, undefined);
+});
+
+const launchAt = (change, kind = 'balloon', at = { x: 0, y: R + 1, z: -3 }) => {
+  const params = cloneParams();
+  Object.assign(params.weapons.aam, change);
+  const combat = createCombat('zephyros', defaultLoadout('zephyros'), 'free', params);
+  const target = addTarget(combat, kind, at);
+  const ship = own();
+  stepCombat(combat, ship, 0.02, world);
+  combat.locked = target.id;
+  combat.lockProgress = 1;
+  shoot(combat, ship, { gun: false, fire: true }, true, world.random);
+  return { combat, ship };
+};
+
+test('lofted and low flight paths change the way to the target and still hit', () => {
+  const heights = [0, 1, 2, 3].map((path) => {
+    const { combat, ship } = launchAt({ path, loftHeight: 1.5, terminalRange: 1 }, 'balloon', { x: 0, y: R + 1, z: -5 });
+    let highest = 0;
+    let lowest = 9;
+    for (let t = 0; t < 14; t += 0.02) {
+      stepCombat(combat, ship, 0.02, world);
+      const shot = combat.shots[0];
+      if (!shot) break;
+      highest = Math.max(highest, world.height(shot.pos));
+      lowest = Math.min(lowest, world.height(shot.pos));
+    }
+    assert.equal(combat.targets.length, 0, 'path ' + path);
+    return { highest, lowest };
+  });
+  assert.ok(heights[1].highest > heights[0].highest + 0.4, 'lofted');
+  assert.ok(heights[2].highest > heights[0].highest + 0.8, 'top attack');
+  assert.ok(heights[3].lowest < 0.3, 'skimming');
+});
+
+test('every guidance law reaches a still target, and salvos and clusters multiply', () => {
+  for (const guidance of [0, 1, 2, 3]) {
+    const { combat, ship } = launchAt({ guidance });
+    run(combat, ship, 10);
+    assert.equal(combat.targets.length, 0, 'guidance ' + guidance);
+    assert.equal(combat.reports[0].killed, 1);
+  }
+  assert.equal(launchAt({ salvo: 4, spreadDeg: 30 }).combat.shots.length, 4);
+  const { combat, ship } = launchAt({ cluster: 6 }, 'balloon', { x: 0, y: R + 1, z: -3 });
+  let most = 0;
+  for (let t = 0; t < 6; t += 0.02) { stepCombat(combat, ship, 0.02, world); most = Math.max(most, combat.shots.filter((s) => s.child).length); }
+  assert.equal(most, 6);
+});
+
+test('target flares can fool a heat seeker, and ground defences shoot back', () => {
+  for (const resist of [0, 1]) {
+    const { combat, ship } = launchAt({ flareResist: resist });
+    combat.targets[0].flares = 3;
+    run(combat, ship, 10);
+    assert.equal(combat.targets.length, resist ? 0 : 1);
+  }
+  for (const kind of ['sam', 'aaa']) {
+    const combat = createCombat('zephyros', defaultLoadout('zephyros'));
+    addTarget(combat, kind, { x: 0, y: R + 0.006, z: -1.5 });
+    combat.targets[0].cooldown = 0;
+    stepCombat(combat, own(), 0.02, world);
+    assert.ok(combat.shots.some((s) => s.hostile), kind);
+  }
+});
+
+test('the bench says why there is no lock, and measures hits by distance', () => {
+  const combat = createCombat('zephyros', defaultLoadout('zephyros'));
+  combat.selected = 'aam';
+  assert.match(lockProblem(combat, own()), /目標がありません/);
+  addTarget(combat, 'balloon', { x: 0, y: R + 1, z: -30 });
+  assert.match(lockProblem(combat, own()), /射程外/);
+  const rows = measure(PRESETS.balloon.setup, 'zephyros', defaultLoadout('zephyros'), cloneParams(), 'aam', [2, 24], 3);
+  assert.deepEqual(rows.map((r) => [r.hits, r.outOfReach]), [[3, false], [0, true]]);
+});
+
+test('only an exported file is imported, and old full copies still read', () => {
+  const params = cloneParams();
+  params.weapons.agm.path = 2;
+  assert.deepEqual(importParams(JSON.parse(exportParams(params, new Date(0), { memo: 'x' }))), params);
+  assert.equal(importParams({ name: 'package.json' }), null);
+  assert.deepEqual(parseParams({ params }), params);
 });

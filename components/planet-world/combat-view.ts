@@ -104,6 +104,43 @@ export function makeCombatView(scene: THREE.Object3D, resources: Resources) {
       part(group, box, concrete, [0, 0.008, 0], [0.07, 0.02, 0.05]);
       part(group, ball, dark, [0, 0.018, 0], [0.018, 0.012, 0.018]);
       part(group, box, red, [0.025, 0.035, 0], [0.002, 0.04, 0.002]);
+    } else if (kind === 'fighter') {
+      part(group, cone, dark, [0, 0, -0.004], [0.0045, 0.004, 0.036]);
+      part(group, box, red, [0, 0, 0.004], [0.032, 0.0012, 0.009]);
+      part(group, box, dark, [0, 0, 0.015], [0.016, 0.001, 0.005]);
+      part(group, box, red, [-0.004, 0.005, 0.013], [0.001, 0.009, 0.005]);
+      part(group, box, red, [0.004, 0.005, 0.013], [0.001, 0.009, 0.005]);
+    } else if (kind === 'bomber') {
+      part(group, tube, grey, [0, 0, 0], [0.007, 0.007, 0.09]);
+      part(group, cone, grey, [0, 0, -0.054], [0.007, 0.007, 0.018]);
+      part(group, box, grey, [0, 0, 0], [0.11, 0.0022, 0.018]);
+      part(group, box, grey, [0, 0, 0.04], [0.042, 0.0018, 0.01]);
+      part(group, box, dark, [0, 0.014, 0.04], [0.002, 0.022, 0.012]);
+      for (const x of [-0.032, -0.017, 0.017, 0.032]) part(group, tube, dark, [x, -0.005, -0.006], [0.0028, 0.0028, 0.014]);
+    } else if (kind === 'heli') {
+      part(group, ball, olive, [0, 0, -0.003], [0.007, 0.007, 0.011]);
+      part(group, box, olive, [0, 0.001, 0.016], [0.0025, 0.0025, 0.022]);
+      part(group, box, dark, [0, 0.01, -0.002], [0.044, 0.0006, 0.003]);
+      part(group, box, dark, [0, 0.01, -0.002], [0.003, 0.0006, 0.044]);
+      part(group, box, dark, [0.002, 0.003, 0.027], [0.0006, 0.012, 0.0015]);
+    } else if (kind === 'cruise') {
+      part(group, tube, hot, [0, 0, 0], [0.0016, 0.0016, 0.018]);
+      part(group, box, grey, [0, 0, 0], [0.014, 0.0006, 0.003]);
+      part(group, box, red, [0, 0.002, 0.008], [0.0006, 0.004, 0.002]);
+    } else if (kind === 'ship') {
+      part(group, box, dark, [0, 0, 0.01], [0.026, 0.014, 0.15]);
+      part(group, cone, dark, [0, 0, -0.08], [0.013, 0.007, 0.03]);
+      part(group, box, grey, [0, 0.016, 0.015], [0.018, 0.018, 0.035]);
+      part(group, box, red, [0, 0.036, 0.015], [0.002, 0.024, 0.002]);
+      for (const z of [-0.045, 0.06]) part(group, tube, grey, [0, 0.01, z], [0.006, 0.006, 0.016]);
+    } else if (kind === 'sam') {
+      part(group, box, olive, [0, 0.003, 0], [0.012, 0.005, 0.022]);
+      for (const x of [-0.004, 0.004]) part(group, tube, hot, [x, 0.012, 0], [0.0018, 0.0018, 0.02]).rotation.x = 0.6;
+      part(group, ball, red, [0, 0.008, 0.013], [0.003, 0.003, 0.003]);
+    } else if (kind === 'aaa') {
+      part(group, box, dark, [0, 0.002, 0], [0.012, 0.004, 0.012]);
+      part(group, ball, olive, [0, 0.006, 0], [0.005, 0.004, 0.005]);
+      for (const x of [-0.002, 0.002]) part(group, tube, red, [x, 0.012, -0.007], [0.0006, 0.0006, 0.018]).rotation.x = 0.7;
     } else {
       part(group, cone, grey, [0, 0, 0], [0.004, 0.004, 0.03]);
       part(group, box, dark, [0, 0, 0.003], [0.03, 0.0012, 0.007]);
@@ -185,7 +222,8 @@ export function makeCombatView(scene: THREE.Object3D, resources: Resources) {
         const view = targets.get(target.id) ?? buildTarget(target.kind);
         targets.set(target.id, view);
         place(view.group, target.pos, eye);
-        if (target.kind === 'drone') orient(view.group, target.vel, target.pos);
+        // Whatever is moving faces the way it goes; the rest just stands upright.
+        if (target.kind !== 'balloon' && Math.hypot(target.vel.x, target.vel.y, target.vel.z) > 1e-6) orient(view.group, target.vel, target.pos);
         else view.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(target.pos.x, target.pos.y, target.pos.z).normalize());
         view.group.children.forEach((child) => { if (child instanceof THREE.Mesh) child.material = frame.infrared ? hot : child.userData.paint; });
         view.marker.material.map = target.id !== combat.locked ? maps.target : isLocked(combat) ? maps.locked : maps.tracked;

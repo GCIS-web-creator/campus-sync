@@ -10,6 +10,9 @@ export type Weapon = {
   life: number; interval: number; damage: number; blast: number; proximity: number;
   turnDeg: number; nav: number; seekerFovDeg: number; armTime: number;
   lockRange: number; lockTime: number; lockConeDeg: number; trackConeDeg: number; activeRange: number;
+  /** Behaviour choices; the numbers index the lists in FIELDS. */
+  guidance: number; path: number; loftHeight: number; terminalRange: number; reacquire: number; fuze: number;
+  dropTime: number; sustain: number; sustainTime: number; salvo: number; spreadDeg: number; cluster: number; weaveDeg: number; flareResist: number;
 };
 
 /** Fixed facts about each weapon; these are not tuned. */
@@ -28,6 +31,8 @@ export const WEAPON_KINDS: Record<WeaponId, { name: string; falls: boolean; seek
 const weapon = (values: Partial<Weapon>): Weapon => ({
   muzzle: 0, boost: 0, burn: 0, maxSpeed: 3, drag: 0, minSpeed: 0, life: 10, interval: 1, damage: 0, blast: 0, proximity: 0,
   turnDeg: 0, nav: 0, seekerFovDeg: 0, armTime: 0, lockRange: 0, lockTime: 0, lockConeDeg: 0, trackConeDeg: 0, activeRange: 0,
+  guidance: 2, path: 0, loftHeight: 1.5, terminalRange: 2, reacquire: 0, fuze: 0,
+  dropTime: 0, sustain: 0, sustainTime: 0, salvo: 1, spreadDeg: 0, cluster: 0, weaveDeg: 0, flareResist: 0.5,
   ...values,
 });
 
@@ -79,10 +84,22 @@ export type Section = keyof Params;
 
 export const cloneParams = (params: Params = DEFAULT_PARAMS): Params => JSON.parse(JSON.stringify(params));
 
-type Field = { label: string; min: number; max: number; step: number };
-const f = (label: string, min: number, max: number, step: number): Field => ({ label, min, max, step });
+type Field = { label: string; min: number; max: number; step: number; options?: string[]; help?: string };
+const f = (label: string, min: number, max: number, step: number, help?: string): Field => ({ label, min, max, step, help });
+const choice = (label: string, options: string[], help?: string): Field => ({ label, min: 0, max: options.length - 1, step: 1, options, help });
 
 export const FIELDS: Record<string, Field> = {
+  guidance: choice('誘導方式', ['追尾（今いる位置を追う）', '見越し（未来位置へ先回り）', '比例航法', '拡張比例航法（相手の回避も読む）']),
+  path: choice('飛び方', ['まっすぐ', '打ち上げ（山なりに飛ぶ）', '上から襲う（トップアタック）', '地面すれすれを飛ぶ'], '最後は「終末誘導に移る距離」から誘導方式どおりに飛びます'),
+  loftHeight: f('山なり・上昇の高さ km', 0.2, 8, 0.1, '打ち上げ・トップアタックのときだけ使います'),
+  terminalRange: f('終末誘導に移る距離 km', 0.3, 8, 0.1),
+  reacquire: choice('見失ったとき', ['そのまま直進', '探し直して追う']),
+  fuze: choice('信管', ['近接信管（近くで爆発）', '直撃のみ']),
+  dropTime: f('投下してから点火まで s', 0, 3, 0.05, '0ならレールから直接発射'),
+  sustain: f('第2段の加速 km/s²', 0, 1, 0.01), sustainTime: f('第2段の燃焼時間 s', 0, 30, 0.5),
+  salvo: f('1回で撃つ本数', 1, 8, 1), spreadDeg: f('発射の広がり °', 0, 60, 1),
+  cluster: f('子弾の数（0=分裂しない）', 0, 24, 1, '目標の手前や地面の上で分かれます'),
+  weaveDeg: f('蛇行の強さ °/s', 0, 120, 5), flareResist: f('敵フレアに騙されない率', 0, 1, 0.05, '赤外線誘導だけが影響を受けます'),
   muzzle: f('発射初速 km/s', 0, 3, 0.01), boost: f('加速 km/s²', 0, 2, 0.01), burn: f('燃焼時間 s', 0, 20, 0.1),
   maxSpeed: f('最高速度 km/s', 0.2, 5, 0.05), drag: f('燃焼後の減速', 0, 0.5, 0.005), minSpeed: f('失速して自爆する速度', 0, 1, 0.01),
   life: f('寿命 s', 0.5, 60, 0.5), interval: f('発射間隔 s', 0.02, 5, 0.01), damage: f('威力', 0, 500, 1),
@@ -106,7 +123,8 @@ export const FIELDS: Record<string, Field> = {
   speed: f('速度 km/s', 0.05, 1, 0.01), evadeTurnDeg: f('回避中の旋回 °/s', 5, 180, 1), detectRange: f('こちらに気づく距離 km', 1, 30, 0.5), missileCooldown: f('ミサイル間隔 s', 2, 60, 1), missileRange: f('ミサイル射程 km', 1, 15, 0.5), gunRange: f('機銃射程 km', 0.2, 4, 0.1), hp: f('耐久', 1, 300, 1),
 };
 
-const HOMING: Array<keyof Weapon> = ['muzzle', 'boost', 'burn', 'maxSpeed', 'drag', 'minSpeed', 'life', 'interval', 'damage', 'blast', 'proximity', 'turnDeg', 'nav', 'seekerFovDeg', 'armTime', 'lockRange', 'lockTime', 'lockConeDeg', 'trackConeDeg'];
+const FLIGHT: Array<keyof Weapon> = ['guidance', 'path', 'loftHeight', 'terminalRange', 'reacquire', 'weaveDeg', 'fuze', 'dropTime'];
+const HOMING: Array<keyof Weapon> = [...FLIGHT, 'salvo', 'spreadDeg', 'cluster', 'flareResist', 'muzzle', 'boost', 'burn', 'sustain', 'sustainTime', 'maxSpeed', 'drag', 'minSpeed', 'life', 'interval', 'damage', 'blast', 'proximity', 'turnDeg', 'nav', 'seekerFovDeg', 'armTime', 'lockRange', 'lockTime', 'lockConeDeg', 'trackConeDeg'];
 /** Which numbers matter for each weapon. */
 export const WEAPON_FIELDS: Record<WeaponId, Array<keyof Weapon>> = {
   gun: ['muzzle', 'life', 'blast'],
@@ -114,10 +132,10 @@ export const WEAPON_FIELDS: Record<WeaponId, Array<keyof Weapon>> = {
   lraam: [...HOMING, 'activeRange'],
   phoenix: [...HOMING, 'activeRange'],
   agm: HOMING,
-  rocket: ['muzzle', 'boost', 'burn', 'life', 'interval', 'damage', 'blast'],
-  bomb: ['life', 'interval', 'damage', 'blast'],
-  lgb: ['life', 'interval', 'damage', 'blast', 'turnDeg', 'lockRange', 'lockTime', 'lockConeDeg', 'trackConeDeg'],
-  enemy: ['boost', 'burn', 'maxSpeed', 'drag', 'minSpeed', 'life', 'damage', 'proximity', 'turnDeg', 'nav', 'seekerFovDeg', 'armTime'],
+  rocket: ['salvo', 'spreadDeg', 'cluster', 'muzzle', 'boost', 'burn', 'life', 'interval', 'damage', 'blast'],
+  bomb: ['salvo', 'spreadDeg', 'cluster', 'life', 'interval', 'damage', 'blast'],
+  lgb: ['cluster', 'life', 'interval', 'damage', 'blast', 'turnDeg', 'lockRange', 'lockTime', 'lockConeDeg', 'trackConeDeg'],
+  enemy: [...FLIGHT, 'boost', 'burn', 'sustain', 'sustainTime', 'maxSpeed', 'drag', 'minSpeed', 'life', 'damage', 'proximity', 'turnDeg', 'nav', 'seekerFovDeg', 'armTime'],
 };
 
 export const PARAMS_FORMAT = 'campussync-fighter-params';
@@ -151,4 +169,25 @@ export function changedParams(params: Params): Record<string, [number, number]> 
   return changes;
 }
 
-export const exportParams = (params: Params, now: Date) => JSON.stringify({ format: PARAMS_FORMAT, version: 1, exportedAt: now.toISOString(), changed: changedParams(params), params }, null, 2);
+/** Only the edited values, nested like Params, so that later changes to the defaults still arrive. */
+export function paramsPatch(params: Params): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  for (const [path, [, value]] of Object.entries(changedParams(params))) {
+    const names = path.split('.');
+    let node = patch;
+    for (const name of names.slice(0, -1)) node = (node[name] ??= {}) as Record<string, unknown>;
+    node[names[names.length - 1]] = value;
+  }
+  return patch;
+}
+
+/** The file sent back to be built into the game. `context` carries the notes and test results. */
+export const exportParams = (params: Params, now: Date, context: Record<string, unknown> = {}) =>
+  JSON.stringify({ format: PARAMS_FORMAT, version: 2, exportedAt: now.toISOString(), ...context, changed: changedParams(params), patch: paramsPatch(params), params }, null, 2);
+
+/** Reads an exported file; null if it is something else. */
+export function importParams(value: unknown): Params | null {
+  const file = value as { format?: unknown; patch?: unknown; params?: unknown } | null;
+  if (!file || file.format !== PARAMS_FORMAT) return null;
+  return parseParams(file.patch ?? file.params);
+}
