@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { LOADOUT_ITEMS, LOADOUT_STATIONS, allowedItems, parseLoadout, readLoadoutRaw, subscribeLoadout, writeLoadout, type LoadoutItemId } from '@/lib/ship-loadout';
 import { findFighter, type FighterId } from '@/lib/fighters';
-import { TRAITS } from '@/lib/fighter-combat';
+import { aircraftNote } from '@/lib/fighter-combat';
 import { DEFAULT_SHIP_ID, SHIPS, readSelectedShip, subscribeSelectedShip, writeSelectedShip } from '@/lib/ship-selection';
 
 function LoadoutPicker({ ship }: { ship: string }) {
@@ -22,7 +22,7 @@ function LoadoutPicker({ ship }: { ship: string }) {
           </select>
         </label>
       ))}
-      <span className="text-[9px] text-slate-300">{TRAITS[ship as FighterId].note}</span>
+      <span className="text-[9px] text-slate-300">{aircraftNote(ship as FighterId)}</span>
     </div>
   );
 }

@@ -3,6 +3,8 @@
 // Ranges and speeds are tuned for play, not real figures.
 import type { Loadout } from './ship-loadout.ts';
 import type { FighterId } from './fighters.ts';
+import { DEFAULT_PARAMS, WEAPON_KINDS, type Params, type Weapon, type WeaponId } from './fighter-params.ts';
+export type { WeaponId } from './fighter-params.ts';
 
 export type Vec3 = { x: number; y: number; z: number };
 
@@ -32,75 +34,36 @@ export function turnToward(from: Vec3, to: Vec3, maxAngle: number): Vec3 {
   return unit(add(scale(a, Math.cos(maxAngle)), scale(unit(side), Math.sin(maxAngle))));
 }
 
-export const COMBAT_GRAVITY = 0.025;
+const DEG = Math.PI / 180;
+const ZERO: Vec3 = { x: 0, y: 0, z: 0 };
 
-export type WeaponId = 'gun' | 'aam' | 'lraam' | 'phoenix' | 'agm' | 'rocket' | 'bomb' | 'lgb';
-export type Weapon = {
-  name: string;
-  /** Launch speed added to the aircraft's, motor acceleration and burn time. */
-  muzzle: number; boost: number; burn: number;
-  life: number; interval: number; damage: number;
-  /** Kill radius added to the target's own size, km. */
-  blast: number;
-  falls: boolean;
-  /** What the seeker can track, and how hard it can turn (rad/s). */
-  seeks: 'air' | 'ground' | null; turn: number; lockRange: number;
-};
-export const WEAPONS: Record<WeaponId, Weapon> = {
-  gun: { name: '機関砲', muzzle: 1.2, boost: 0, burn: 0, life: 1.8, interval: 0.07, damage: 6, blast: 0.006, falls: false, seeks: null, turn: 0, lockRange: 0 },
-  aam: { name: '短距離ミサイル', muzzle: 0.08, boost: 0.7, burn: 4, life: 10, interval: 0.6, damage: 100, blast: 0.04, falls: false, seeks: 'air', turn: 2.4, lockRange: 7 },
-  lraam: { name: '長距離ミサイル', muzzle: 0.08, boost: 0.5, burn: 8, life: 26, interval: 1, damage: 100, blast: 0.05, falls: false, seeks: 'air', turn: 1.1, lockRange: 22 },
-  phoenix: { name: 'フェニックス（4目標同時）', muzzle: 0.08, boost: 0.6, burn: 9, life: 30, interval: 3, damage: 120, blast: 0.08, falls: false, seeks: 'air', turn: 1.2, lockRange: 34 },
-  agm: { name: '対地ミサイル', muzzle: 0.06, boost: 0.45, burn: 6, life: 18, interval: 1, damage: 200, blast: 0.09, falls: false, seeks: 'ground', turn: 1.4, lockRange: 10 },
-  rocket: { name: 'ロケット弾', muzzle: 0.7, boost: 0.3, burn: 1, life: 6, interval: 0.12, damage: 45, blast: 0.06, falls: true, seeks: null, turn: 0, lockRange: 0 },
-  bomb: { name: '爆弾', muzzle: 0, boost: 0, burn: 0, life: 40, interval: 0.35, damage: 220, blast: 0.16, falls: true, seeks: null, turn: 0, lockRange: 0 },
-  lgb: { name: '誘導爆弾', muzzle: 0, boost: 0, burn: 0, life: 40, interval: 1, damage: 260, blast: 0.12, falls: true, seeks: 'ground', turn: 0.5, lockRange: 9 },
-};
+export const WEAPON_IDS = Object.keys(WEAPON_KINDS).filter((id) => id !== 'enemy') as WeaponId[];
+/** A weapon's fixed facts together with its tuned numbers. */
+export const weaponOf = (params: Params, id: WeaponId) => ({ ...WEAPON_KINDS[id], ...params.weapons[id] });
 
-export type FighterTrait = {
-  /** Cannon rounds and damage per round; null for aircraft without a gun. */
-  gun: { rounds: number; damage: number; interval: number; name: string } | null;
-  /** Damage taken is multiplied by this. */
-  armor: number;
-  /** How far away drones notice the aircraft, as a multiple of normal. */
-  signature: number;
-  flares: number;
-  radarKm: number;
-  note: string;
+const NOTES: Record<FighterId, string> = {
+  zephyros: '万能型。被探知がやや低い', kazekiri: 'フレア・チャフが多い', boreas: '長距離レーダーと装甲', aardvark: '対地攻撃向き。爆弾を多く積める',
+  falcon: '照準ポッドで対地ロックが遠くまで届く', thunderbolt: '30mm砲と厚い装甲', nighthawk: 'ステルス。機関砲はない', tomcat: 'フェニックスと最長のレーダー',
 };
-const GUN = { rounds: 500, damage: 6, interval: 0.07, name: '20mm機関砲' };
-export const TRAITS: Record<FighterId, FighterTrait> = {
-  zephyros: { gun: GUN, armor: 1, signature: 0.8, flares: 8, radarKm: 24, note: '万能型。被探知がやや低い' },
-  kazekiri: { gun: GUN, armor: 1, signature: 1, flares: 14, radarKm: 24, note: 'フレア・チャフが多い' },
-  boreas: { gun: GUN, armor: 0.8, signature: 1.1, flares: 8, radarKm: 34, note: '長距離レーダーと装甲' },
-  aardvark: { gun: { ...GUN, rounds: 350 }, armor: 0.9, signature: 1, flares: 8, radarKm: 24, note: '対地攻撃向き。爆弾を多く積める' },
-  falcon: { gun: GUN, armor: 1, signature: 0.85, flares: 8, radarKm: 24, note: '照準ポッドで対地ロックが遠くまで届く' },
-  thunderbolt: { gun: { rounds: 800, damage: 18, interval: 0.05, name: '30mmガトリング砲' }, armor: 0.45, signature: 1.1, flares: 12, radarKm: 14, note: '30mm砲と厚い装甲' },
-  nighthawk: { gun: null, armor: 1.1, signature: 0.35, flares: 6, radarKm: 14, note: 'ステルス。機関砲はない' },
-  tomcat: { gun: GUN, armor: 0.9, signature: 1.1, flares: 8, radarKm: 40, note: 'フェニックスと最長のレーダー' },
-};
+export const aircraftNote = (id: FighterId) => NOTES[id];
+export const gunName = (id: FighterId) => id === 'thunderbolt' ? '30mmガトリング砲' : '20mm機関砲';
 
-/** Rounds each hardpoint item holds on one station. */
-const PER_STATION: Partial<Record<string, [WeaponId, number]>> = {
-  missile: ['aam', 2], longmissile: ['lraam', 1], phoenix: ['phoenix', 2], agm: ['agm', 2],
-  rocket: ['rocket', 14], bomb: ['bomb', 3], lgb: ['lgb', 1],
-};
-const STATION_COUNT: Record<string, number> = { tip: 2, mid: 2, inner: 2, belly: 1 };
-
-export function stores(fighter: FighterId, loadout: Loadout): Partial<Record<WeaponId, number>> {
+export function stores(fighter: FighterId, loadout: Loadout, params: Params = DEFAULT_PARAMS): Partial<Record<WeaponId, number>> {
   const result: Partial<Record<WeaponId, number>> = {};
-  const trait = TRAITS[fighter];
-  if (trait.gun) result.gun = trait.gun.rounds;
+  const rounds = params.aircraft[fighter].gunRounds;
+  if (rounds > 0) result.gun = rounds;
+  const count: Record<string, number> = { tip: 2, mid: 2, inner: 2, belly: 1 };
+  const kind: Record<string, keyof Params['stations']> = { missile: 'aam', longmissile: 'lraam', phoenix: 'phoenix', agm: 'agm', rocket: 'rocket', bomb: 'bomb', lgb: 'lgb' };
   for (const [station, item] of Object.entries(loadout)) {
-    const entry = PER_STATION[item];
-    if (entry) result[entry[0]] = (result[entry[0]] ?? 0) + entry[1] * STATION_COUNT[station] * (fighter === 'aardvark' && entry[0] === 'bomb' ? 2 : 1);
-    if (item === 'gunpod' && result.gun !== undefined) result.gun += 200 * STATION_COUNT[station];
+    const id = kind[item];
+    if (id) result[id] = (result[id] ?? 0) + params.stations[id] * count[station] * (fighter === 'aardvark' && id === 'bomb' ? 2 : 1);
+    if (item === 'gunpod' && result.gun !== undefined) result.gun += params.systems.gunpodRounds * count[station];
   }
   return result;
 }
 
-export const FUEL_SECONDS = 600;
-export const fuelCapacity = (loadout: Loadout) => FUEL_SECONDS + Object.values(loadout).filter((item) => item === 'tank').length * 240;
+export const fuelCapacity = (loadout: Loadout, params: Params = DEFAULT_PARAMS) =>
+  params.systems.fuelSeconds + Object.values(loadout).filter((item) => item === 'tank').length * params.systems.tankSeconds;
 /** Fuel used per second: idle, military power, afterburner. */
 export const fuelBurn = (throttle: number, afterburner: boolean) => afterburner ? 3 : throttle > 0 ? 1 : 0.5;
 
@@ -108,6 +71,8 @@ export type TargetKind = 'balloon' | 'truck' | 'tank' | 'bunker' | 'drone';
 export type Target = {
   id: number; kind: TargetKind; air: boolean; pos: Vec3; vel: Vec3; hp: number; radius: number;
   home: Vec3; cooldown: number; gunCooldown: number; seed: number;
+  /** Set on test targets: they fly a fixed turn (rad/s) in place of the drone's own tactics. */
+  turn?: number;
 };
 export const TARGET_SPECS: Record<TargetKind, { hp: number; radius: number; score: number; name: string }> = {
   balloon: { hp: 6, radius: 0.03, score: 100, name: '気球' },
@@ -122,6 +87,8 @@ export type Shot = {
   /** Seeker's target: a target id, a decoy id (negative), 'own', or nothing. */
   target: number | 'own' | null;
   damage: number;
+  /** Where the target was last known, for a missile that has lost it from the launcher's radar. */
+  last?: Vec3;
 };
 export type Decoy = { id: number; pos: Vec3; vel: Vec3; age: number };
 export type Gate = { pos: Vec3; passed: boolean };
@@ -130,7 +97,9 @@ export const MODE_NAMES: Record<Mode, string> = { free: '自由飛行', range: '
 export const TIME_LIMIT: Partial<Record<Mode, number>> = { ground: 240, canyon: 180 };
 
 export type Combat = {
-  fighter: FighterId; mode: Mode;
+  fighter: FighterId; mode: Mode; params: Params;
+  /** Seconds the locked target has been out of view. */
+  lostFor: number;
   capacity: Partial<Record<WeaponId, number>>; ammo: Partial<Record<WeaponId, number>>;
   reload: Partial<Record<WeaponId, number>>;
   selected: WeaponId | null;
@@ -143,20 +112,20 @@ export type Combat = {
   nextId: number; clock: number;
 };
 
-export function createCombat(fighter: FighterId, loadout: Loadout, mode: Mode = 'free'): Combat {
-  const capacity = stores(fighter, loadout);
-  const selected = (Object.keys(WEAPONS) as WeaponId[]).find((id) => id !== 'gun' && capacity[id]) ?? null;
+export function createCombat(fighter: FighterId, loadout: Loadout, mode: Mode = 'free', params: Params = DEFAULT_PARAMS): Combat {
+  const capacity = stores(fighter, loadout, params);
+  const selected = WEAPON_IDS.find((id) => id !== 'gun' && capacity[id]) ?? null;
   return {
-    fighter, mode, capacity, ammo: { ...capacity }, reload: {}, selected, cooldown: 0, gunCooldown: 0,
+    fighter, mode, params, lostFor: 0, capacity, ammo: { ...capacity }, reload: {}, selected, cooldown: 0, gunCooldown: 0,
     targets: [], shots: [], decoys: [], gates: [], locked: null, lockProgress: 0,
-    hp: 100, flares: TRAITS[fighter].flares, ecm: Object.values(loadout).includes('ecm'), pod: Object.values(loadout).includes('pod'),
+    hp: 100, flares: params.aircraft[fighter].flares, ecm: Object.values(loadout).includes('ecm'), pod: Object.values(loadout).includes('pod'),
     score: 0, time: 0, result: null, message: '', messageUntil: 0, nextId: 1, clock: 0,
   };
 }
 
 export function addTarget(combat: Combat, kind: TargetKind, pos: Vec3, vel: Vec3 = { x: 0, y: 0, z: 0 }): Target {
   const id = combat.nextId++;
-  const target: Target = { id, kind, air: kind === 'balloon' || kind === 'drone', pos, vel, hp: TARGET_SPECS[kind].hp, radius: TARGET_SPECS[kind].radius, home: pos, cooldown: 6 + (id % 5), gunCooldown: 0, seed: id * 1.7 };
+  const target: Target = { id, kind, air: kind === 'balloon' || kind === 'drone', pos, vel, hp: kind === 'drone' ? combat.params.drone.hp : TARGET_SPECS[kind].hp, radius: TARGET_SPECS[kind].radius, home: pos, cooldown: 6 + (id % 5), gunCooldown: 0, seed: id * 1.7 };
   combat.targets.push(target);
   return target;
 }
@@ -170,54 +139,120 @@ export type World = {
   random: () => number;
 };
 
-export const lockRangeOf = (combat: Combat, weapon: WeaponId) => WEAPONS[weapon].lockRange * (combat.pod && WEAPONS[weapon].seeks === 'ground' ? 1.8 : 1);
+const podBoost = (combat: Combat, id: WeaponId) => combat.pod && WEAPON_KINDS[id].seeks === 'ground';
+export const lockRangeOf = (combat: Combat, id: WeaponId) =>
+  combat.params.weapons[id].lockRange * (podBoost(combat, id) ? combat.params.systems.podRange : 1);
 
-/** Targets the selected seeker can see, best (closest to the nose) first. */
-export function lockCandidates(combat: Combat, own: Ownship): Target[] {
+/** Whether terrain or buildings stand between the aircraft and the target. */
+export function inSight(from: Vec3, to: Vec3, height?: World['height']) {
+  if (!height) return true;
+  for (let t = 0.1; t < 0.86; t += 0.15) if (height(add(from, scale(sub(to, from), t))) < -0.005) return false;
+  return true;
+}
+
+/** Whether the selected seeker can see a target within the given half angle. */
+function sees(combat: Combat, own: Ownship, target: Target, id: WeaponId, coneDeg: number, rangeFactor: number, height?: World['height']) {
+  if ((target.air ? 'air' : 'ground') !== WEAPON_KINDS[id].seeks) return false;
+  const cone = coneDeg * DEG * (podBoost(combat, id) ? combat.params.systems.podCone : 1);
+  return distance(target.pos, own.pos) <= lockRangeOf(combat, id) * rangeFactor
+    && angleBetween(sub(target.pos, own.pos), own.forward) <= cone && inSight(own.pos, target.pos, height);
+}
+
+/** Targets the selected seeker can pick up, best (closest to the nose) first. */
+export function lockCandidates(combat: Combat, own: Ownship, height?: World['height']): Target[] {
   const id = combat.selected;
-  if (!id || !WEAPONS[id].seeks) return [];
-  const seeks = WEAPONS[id].seeks;
-  const range = lockRangeOf(combat, id);
-  const cone = combat.pod && seeks === 'ground' ? 1 : 0.6;
+  if (!id || !WEAPON_KINDS[id].seeks) return [];
   return combat.targets
-    .filter((t) => (t.air ? 'air' : 'ground') === seeks && distance(t.pos, own.pos) <= range && angleBetween(sub(t.pos, own.pos), own.forward) <= cone)
+    .filter((t) => sees(combat, own, t, id, combat.params.weapons[id].lockConeDeg, 1, height))
     .sort((a, b) => angleBetween(sub(a.pos, own.pos), own.forward) - angleBetween(sub(b.pos, own.pos), own.forward));
 }
 
+const dropLock = (combat: Combat) => { combat.locked = null; combat.lockProgress = 0; combat.lostFor = 0; };
+
 export function cycleWeapon(combat: Combat) {
-  const list = (Object.keys(WEAPONS) as WeaponId[]).filter((id) => id !== 'gun' && combat.capacity[id]);
+  const list = WEAPON_IDS.filter((id) => id !== 'gun' && combat.capacity[id]);
   if (!list.length) return;
   combat.selected = list[(list.indexOf(combat.selected as WeaponId) + 1) % list.length];
-  combat.locked = null;
-  combat.lockProgress = 0;
+  dropLock(combat);
 }
 
-export function cycleLock(combat: Combat, own: Ownship) {
-  const list = lockCandidates(combat, own);
+export function cycleLock(combat: Combat, own: Ownship, height?: World['height']) {
+  const list = lockCandidates(combat, own, height);
   if (!list.length) return;
-  combat.locked = list[(list.findIndex((t) => t.id === combat.locked) + 1) % list.length].id;
-  combat.lockProgress = 0;
+  const next = list[(list.findIndex((t) => t.id === combat.locked) + 1) % list.length].id;
+  dropLock(combat);
+  combat.locked = next;
 }
 
 export const isLocked = (combat: Combat) => combat.locked !== null && combat.lockProgress >= 1;
 
-const aimVelocity = (own: Ownship, weapon: WeaponId): Vec3 => scale(own.forward, own.speed + WEAPONS[weapon].muzzle);
+/**
+ * The seeker takes time to settle on a target near the nose, keeps it through a wider angle once
+ * locked, and only lets go after the target has been out of view for a moment.
+ */
+function updateLock(combat: Combat, own: Ownship, dt: number, height: World['height']) {
+  const id = combat.selected;
+  if (!id || !WEAPON_KINDS[id].seeks || !own.flying) { dropLock(combat); return; }
+  const weapon = combat.params.weapons[id];
+  const target = combat.targets.find((t) => t.id === combat.locked);
+  if (!target) {
+    dropLock(combat);
+    combat.locked = lockCandidates(combat, own, height)[0]?.id ?? null;
+    return;
+  }
+  const near = sees(combat, own, target, id, weapon.lockConeDeg, 1, height);
+  const held = combat.lockProgress >= 1 && sees(combat, own, target, id, weapon.trackConeDeg, 1.15, height);
+  const step = dt / Math.max(weapon.lockTime, 0.02) * (podBoost(combat, id) ? combat.params.systems.podLockSpeed : 1);
+  if (near || held) {
+    combat.lostFor = 0;
+    combat.lockProgress = Math.min(1, combat.lockProgress + step);
+  } else {
+    combat.lostFor += dt;
+    if (combat.lockProgress < 1) combat.lockProgress = Math.max(0, combat.lockProgress - step);
+    if (combat.lostFor > combat.params.systems.lockHold) dropLock(combat);
+  }
+}
 
-/** One integration step of an unguided or motor-driven projectile. */
-function advance(weapon: Weapon, pos: Vec3, vel: Vec3, age: number, dt: number): { pos: Vec3; vel: Vec3 } {
+const aimVelocity = (own: Ownship, muzzle: number): Vec3 => scale(own.forward, own.speed + muzzle);
+
+/** One integration step: motor, top speed, drag after burn-out and gravity. */
+function advance(weapon: Weapon & { falls: boolean }, gravity: number, pos: Vec3, vel: Vec3, age: number, dt: number): { pos: Vec3; vel: Vec3 } {
   let next = vel;
-  if (age < weapon.burn) next = add(next, scale(unit(next), weapon.boost * dt));
-  if (weapon.falls) next = add(next, scale(unit(pos), -COMBAT_GRAVITY * dt));
+  if (!weapon.falls) {
+    let speed = length(vel);
+    if (age < weapon.burn) speed = Math.max(speed, Math.min(weapon.maxSpeed, speed + weapon.boost * dt));
+    else speed *= Math.max(0, 1 - weapon.drag * dt);
+    next = scale(unit(vel), speed);
+  } else {
+    if (age < weapon.burn) next = add(next, scale(unit(next), weapon.boost * dt));
+    next = add(next, scale(unit(pos), -gravity * dt));
+  }
   return { pos: add(pos, scale(next, dt)), vel: next };
 }
 
+/** Proportional navigation: turn the velocity at a rate set by how fast the line of sight swings. */
+export function steer(vel: Vec3, pos: Vec3, aim: Vec3, aimVel: Vec3, nav: number, maxTurn: number, dt: number): Vec3 {
+  const r = sub(aim, pos);
+  const range = Math.max(length(r), 1e-6);
+  const relative = sub(aimVel, vel);
+  const swing = scale(cross(r, relative), 1 / (range * range));
+  const speed = length(vel);
+  const closing = Math.max(-dot(r, relative) / range, speed * 0.5);
+  const demand = scale(cross(swing, scale(r, 1 / range)), nav * closing);
+  const heading = unit(vel);
+  const lateral = sub(demand, scale(heading, dot(demand, heading)));
+  const rate = Math.min(length(lateral) / Math.max(speed, 1e-6), maxTurn);
+  if (rate < 1e-9) return vel;
+  return scale(add(scale(heading, Math.cos(rate * dt)), scale(unit(lateral), Math.sin(rate * dt))), speed);
+}
+
 /** Where an unguided store released now would hit the ground, or null if it never does. */
-export function predictImpact(own: Ownship, weapon: WeaponId, height: World['height']): Vec3 | null {
-  const spec = WEAPONS[weapon];
+export function predictImpact(own: Ownship, id: WeaponId, height: World['height'], params: Params = DEFAULT_PARAMS): Vec3 | null {
+  const spec = weaponOf(params, id);
   let pos = own.pos;
-  let vel = aimVelocity(own, weapon);
+  let vel = aimVelocity(own, spec.muzzle);
   for (let age = 0; age < spec.life; age += 0.1) {
-    const next = advance(spec, pos, vel, age, 0.1);
+    const next = advance(spec, params.systems.gravity, pos, vel, age, 0.1);
     const above = height(next.pos);
     if (above <= 0) {
       const before = Math.max(0, height(pos));
@@ -231,7 +266,7 @@ export function predictImpact(own: Ownship, weapon: WeaponId, height: World['hei
 
 function spawnShot(combat: Combat, weapon: WeaponId, own: Ownship, target: Shot['target'], side: number, damage: number, spread: Vec3) {
   const offset = add(add(scale(own.right, 0.006 * side), scale(own.up, -0.002)), scale(own.forward, 0.012));
-  combat.shots.push({ id: combat.nextId++, weapon, hostile: false, pos: add(own.pos, offset), vel: add(aimVelocity(own, weapon), spread), age: 0, target, damage });
+  combat.shots.push({ id: combat.nextId++, weapon, hostile: false, pos: add(own.pos, offset), vel: add(aimVelocity(own, combat.params.weapons[weapon].muzzle), spread), age: 0, target, damage });
 }
 
 export type Triggers = { gun: boolean; fire: boolean };
@@ -239,16 +274,17 @@ export type Triggers = { gun: boolean; fire: boolean };
 /** Fires what the triggers ask for; `fire` acts on the press for guided stores and repeats for rockets and bombs. */
 export function shoot(combat: Combat, own: Ownship, triggers: Triggers, pressedFire: boolean, random: () => number) {
   if (!own.flying || combat.result === 'down') return;
-  const trait = TRAITS[combat.fighter];
-  if (triggers.gun && trait.gun && combat.gunCooldown <= 0 && (combat.ammo.gun ?? 0) > 0) {
-    const jitter = () => (random() - 0.5) * 0.006;
-    spawnShot(combat, 'gun', own, null, 0, trait.gun.damage, { x: jitter(), y: jitter(), z: jitter() });
+  const plane = combat.params.aircraft[combat.fighter];
+  const hasGun = plane.gunRounds > 0;
+  if (triggers.gun && hasGun && combat.gunCooldown <= 0 && (combat.ammo.gun ?? 0) > 0) {
+    const jitter = () => (random() - 0.5) * combat.params.systems.gunSpread;
+    spawnShot(combat, 'gun', own, null, 0, plane.gunDamage, { x: jitter(), y: jitter(), z: jitter() });
     combat.ammo.gun = combat.ammo.gun! - 1;
-    combat.gunCooldown = trait.gun.interval;
-  } else if (triggers.gun && !trait.gun && combat.clock > combat.messageUntil) say(combat, 'この機体に機関砲はありません');
+    combat.gunCooldown = plane.gunInterval;
+  } else if (triggers.gun && !hasGun && combat.clock > combat.messageUntil) say(combat, 'この機体に機関砲はありません');
   const id = combat.selected;
   if (!id || !triggers.fire || combat.cooldown > 0) return;
-  const weapon = WEAPONS[id];
+  const weapon = weaponOf(combat.params, id);
   const salvo = id === 'rocket' || id === 'bomb';
   if (!salvo && !pressedFire) return;
   if ((combat.ammo[id] ?? 0) <= 0) { say(combat, weapon.name + '：残弾なし'); combat.cooldown = 0.5; return; }
@@ -276,16 +312,17 @@ export function dropFlares(combat: Combat, own: Ownship, random: () => number): 
     combat.decoys.push({ id, pos: own.pos, vel, age: 0 });
     ids.push(id);
   }
-  const chance = combat.ecm ? 0.9 : 0.72;
+  const { ecmChance, flareChance, flareRange } = combat.params.systems;
+  const chance = combat.ecm ? ecmChance : flareChance;
   for (const shot of combat.shots) {
-    if (shot.hostile && shot.target === 'own' && distance(shot.pos, own.pos) < 3 && random() < chance) shot.target = ids[Math.floor(random() * ids.length)];
+    if (shot.hostile && shot.target === 'own' && distance(shot.pos, own.pos) < flareRange && random() < chance) shot.target = ids[Math.floor(random() * ids.length)];
   }
   return true;
 }
 
 function damageOwn(combat: Combat, amount: number) {
   if (combat.result === 'down') return;
-  combat.hp = Math.max(0, combat.hp - amount * TRAITS[combat.fighter].armor);
+  combat.hp = Math.max(0, combat.hp - amount * combat.params.aircraft[combat.fighter].armor);
   if (combat.hp <= 0) { combat.result = 'down'; say(combat, '撃墜されました', 999); }
   else say(combat, '被弾！', 1.5);
 }
@@ -295,7 +332,7 @@ export type Blast = { pos: Vec3; size: number };
 function destroy(combat: Combat, target: Target) {
   combat.targets = combat.targets.filter((t) => t !== target);
   combat.score += TARGET_SPECS[target.kind].score;
-  if (combat.locked === target.id) { combat.locked = null; combat.lockProgress = 0; }
+  if (combat.locked === target.id) dropLock(combat);
   say(combat, TARGET_SPECS[target.kind].name + 'を撃破', 2);
 }
 
@@ -305,15 +342,24 @@ function hurt(combat: Combat, target: Target, damage: number) {
   return false;
 }
 
-const DRONE_SPEED = 0.26;
+export function launchEnemy(combat: Combat, pos: Vec3, direction: Vec3, speed: number) {
+  combat.shots.push({ id: combat.nextId++, weapon: 'enemy', hostile: true, pos, vel: scale(unit(direction), speed + 0.08), age: 0, target: 'own', damage: combat.params.weapons.enemy.damage });
+}
 
 /** Drones circle their patch until they see the aircraft, then chase it, and break away when it gets behind them. */
 function flyDrone(combat: Combat, drone: Target, own: Ownship, dt: number, world: World) {
   const up = unit(drone.pos);
+  const stats = combat.params.drone;
+  if (drone.turn !== undefined) {
+    // A test target: fixed turn, no tactics.
+    drone.vel = add(scale(drone.vel, Math.cos(drone.turn * dt)), scale(cross(up, drone.vel), Math.sin(drone.turn * dt)));
+    drone.pos = scale(unit(add(drone.pos, scale(drone.vel, dt))), length(drone.pos));
+    return;
+  }
   const toOwn = sub(own.pos, drone.pos);
   const range = length(toOwn);
   const heading = unit(length(drone.vel) > 1e-6 ? drone.vel : cross(up, { x: 0, y: 1, z: 0 }));
-  const seen = own.flying && range < 6 * TRAITS[combat.fighter].signature && combat.result !== 'down';
+  const seen = own.flying && range < stats.detectRange * combat.params.aircraft[combat.fighter].signature && combat.result !== 'down';
   // We are behind it and pointing at it.
   const threatened = seen && range < 2.5 && dot(heading, toOwn) < 0 && angleBetween(own.forward, scale(toOwn, -1)) < 0.4;
   let wanted: Vec3;
@@ -330,20 +376,20 @@ function flyDrone(combat: Combat, drone: Target, own: Ownship, dt: number, world
   const above = world.height(drone.pos);
   if (above < 0.5) wanted = add(unit(wanted), scale(up, (0.5 - above) * 6));
   if (above > 4) wanted = add(unit(wanted), scale(up, -(above - 4)));
-  const direction = turnToward(heading, wanted, (threatened ? 0.9 : 0.7) * dt);
-  drone.vel = scale(direction, DRONE_SPEED);
+  const direction = turnToward(heading, wanted, (threatened ? stats.evadeTurnDeg : stats.turnDeg) * DEG * dt);
+  drone.vel = scale(direction, stats.speed);
   drone.pos = add(drone.pos, scale(drone.vel, dt));
   drone.cooldown = Math.max(0, drone.cooldown - dt);
   drone.gunCooldown = Math.max(0, drone.gunCooldown - dt);
   if (!seen) return;
   const off = angleBetween(direction, toOwn);
-  if (drone.cooldown <= 0 && range > 0.6 && range < 4.5 && off < 0.45) {
-    drone.cooldown = 11;
-    combat.shots.push({ id: combat.nextId++, weapon: 'aam', hostile: true, pos: drone.pos, vel: scale(direction, DRONE_SPEED + 0.08), age: 0, target: 'own', damage: 28 });
+  if (drone.cooldown <= 0 && range > 0.6 && range < stats.missileRange && off < 0.45) {
+    drone.cooldown = stats.missileCooldown;
+    launchEnemy(combat, drone.pos, direction, stats.speed);
   }
-  if (drone.gunCooldown <= 0 && range < 1.1 && off < 0.12) {
+  if (drone.gunCooldown <= 0 && range < stats.gunRange && off < 0.12) {
     drone.gunCooldown = 0.35;
-    combat.shots.push({ id: combat.nextId++, weapon: 'gun', hostile: true, pos: drone.pos, vel: scale(turnToward(direction, toOwn, 0.1), DRONE_SPEED + 1), age: 0, target: null, damage: 3 });
+    combat.shots.push({ id: combat.nextId++, weapon: 'gun', hostile: true, pos: drone.pos, vel: scale(turnToward(direction, toOwn, 0.1), stats.speed + 1), age: 0, target: null, damage: stats.gunDamage });
   }
 }
 
@@ -351,61 +397,75 @@ function flyDrone(combat: Combat, drone: Target, own: Ownship, dt: number, world
 export function stepCombat(combat: Combat, own: Ownship, dt: number, world: World): Blast[] {
   const blasts: Blast[] = [];
   combat.clock += dt;
+  const { systems } = combat.params;
   if (combat.mode !== 'free' && !combat.result && own.flying) combat.time += dt;
   combat.cooldown = Math.max(0, combat.cooldown - dt);
   combat.gunCooldown = Math.max(0, combat.gunCooldown - dt);
   // Slow resupply, so training never stalls; stopping on the strip rearms at once.
   for (const id of Object.keys(combat.capacity) as WeaponId[]) {
     if ((combat.ammo[id] ?? 0) >= combat.capacity[id]!) { combat.reload[id] = 0; continue; }
-    const wait = id === 'gun' ? 0.1 : id === 'rocket' ? 0.6 : 8;
+    const wait = id === 'gun' ? 0.1 : id === 'rocket' ? 0.6 : systems.resupply;
     combat.reload[id] = (combat.reload[id] ?? 0) + dt;
     if (combat.reload[id]! >= wait) { combat.reload[id] = 0; combat.ammo[id]! += 1; }
   }
 
   for (const decoy of combat.decoys) {
     decoy.age += dt;
-    decoy.vel = add(scale(decoy.vel, Math.max(0, 1 - 0.8 * dt)), scale(unit(decoy.pos), -COMBAT_GRAVITY * dt));
+    decoy.vel = add(scale(decoy.vel, Math.max(0, 1 - 0.8 * dt)), scale(unit(decoy.pos), -systems.gravity * dt));
     decoy.pos = add(decoy.pos, scale(decoy.vel, dt));
   }
-  combat.decoys = combat.decoys.filter((d) => d.age < 4);
+  combat.decoys = combat.decoys.filter((d) => d.age < systems.flareLife);
 
   for (const target of combat.targets) if (target.kind === 'drone') flyDrone(combat, target, own, dt, world);
 
-  // Lock keeps while the target stays in view, and builds up over a second.
-  const candidates = lockCandidates(combat, own);
-  if (!candidates.some((t) => t.id === combat.locked)) { combat.locked = candidates[0]?.id ?? null; combat.lockProgress = 0; }
-  else combat.lockProgress = Math.min(1, combat.lockProgress + dt * (combat.pod ? 1.8 : 1));
+  updateLock(combat, own, dt, world.height);
 
   const spent = new Set<Shot>();
   for (const shot of combat.shots) {
-    const weapon = WEAPONS[shot.weapon];
+    const weapon = weaponOf(combat.params, shot.weapon);
     shot.age += dt;
     let aim: Vec3 | null = null;
-    if (shot.target === 'own') aim = own.pos;
+    let aimVel: Vec3 = ZERO;
+    if (shot.target === 'own') { aim = own.pos; aimVel = scale(own.forward, own.speed); }
     else if (typeof shot.target === 'number') {
-      aim = (shot.target < 0 ? combat.decoys.find((d) => d.id === shot.target) : combat.targets.find((t) => t.id === shot.target))?.pos ?? null;
+      const found = shot.target < 0 ? combat.decoys.find((d) => d.id === shot.target) : combat.targets.find((t) => t.id === shot.target);
+      aim = found?.pos ?? null;
+      aimVel = found?.vel ?? ZERO;
     }
-    if (aim && shot.age > 0.2) {
-      const turn = (shot.hostile ? 0.8 : weapon.turn) * dt;
+    if (aim && weapon.falls) {
       // Falling guided stores only steer sideways and down on to the mark once it is below them.
-      const want = weapon.falls ? add(sub(aim, shot.pos), scale(unit(shot.pos), 0.05)) : sub(aim, shot.pos);
-      shot.vel = scale(turnToward(shot.vel, want, turn), length(shot.vel));
+      shot.vel = scale(turnToward(shot.vel, add(sub(aim, shot.pos), scale(unit(shot.pos), 0.05)), weapon.turnDeg * DEG * dt), length(shot.vel));
+    } else if (aim && shot.age > weapon.armTime) {
+      // Radar missiles fly to where the launcher last saw the target until their own radar is close enough.
+      const supported = !weapon.radar || shot.hostile || distance(aim, shot.pos) <= weapon.activeRange
+        || weapon.activeRange <= 0 || (combat.locked === shot.target && isLocked(combat)) || shot.weapon === 'phoenix';
+      if (supported) shot.last = aim;
+      const mark = supported ? aim : shot.last ?? aim;
+      if (angleBetween(shot.vel, sub(mark, shot.pos)) > weapon.seekerFovDeg / 2 * DEG) {
+        // Out of the seeker's view: the missile flies on blind.
+        shot.target = null;
+        if (!shot.hostile && combat.clock > combat.messageUntil) say(combat, weapon.name + 'が目標を見失った', 1.5);
+      } else {
+        shot.vel = steer(shot.vel, shot.pos, mark, supported ? aimVel : ZERO, weapon.nav, weapon.turnDeg * DEG, dt);
+      }
     }
     const before = shot.pos;
-    const next = advance(weapon, shot.pos, shot.vel, shot.age, dt);
+    const next = advance(weapon, systems.gravity, shot.pos, shot.vel, shot.age, dt);
     shot.pos = next.pos;
     shot.vel = next.vel;
     const burst = (size: number) => { blasts.push({ pos: shot.pos, size }); spent.add(shot); };
+    const stalled = !weapon.falls && shot.age > weapon.burn && length(shot.vel) < weapon.minSpeed;
 
     if (shot.hostile) {
-      if (own.flying && segmentDistance(own.pos, before, shot.pos) < (shot.weapon === 'gun' ? 0.015 : 0.035)) { damageOwn(combat, shot.damage); burst(0.02); }
+      if (own.flying && segmentDistance(own.pos, before, shot.pos) < (shot.weapon === 'gun' ? 0.015 : weapon.proximity)) { damageOwn(combat, shot.damage); burst(0.02); }
       else if (typeof shot.target === 'number' && aim && segmentDistance(aim, before, shot.pos) < 0.03) burst(0.02);
-      else if (shot.age > weapon.life || world.height(shot.pos) <= 0) spent.add(shot);
+      else if (shot.age > weapon.life || stalled || world.height(shot.pos) <= 0) spent.add(shot);
       continue;
     }
-    const direct = combat.targets.find((t) => segmentDistance(t.pos, before, shot.pos) < t.radius + (shot.weapon === 'gun' ? weapon.blast : weapon.blast * 0.5));
+    const fuse = shot.weapon === 'gun' ? weapon.blast : weapon.falls ? weapon.blast * 0.5 : weapon.proximity;
+    const direct = combat.targets.find((t) => segmentDistance(t.pos, before, shot.pos) < t.radius + fuse);
     const landed = world.height(shot.pos) <= 0;
-    if (direct || landed || shot.age > weapon.life) {
+    if (direct || landed || stalled || shot.age > weapon.life) {
       if (shot.weapon === 'gun') {
         if (direct) { burst(hurt(combat, direct, shot.damage) ? 0.05 : 0.008); }
         else spent.add(shot);
@@ -445,24 +505,21 @@ function judge(combat: Combat) {
 /** Full ammunition, flares and airframe again, as after stopping on the strip. */
 export function rearm(combat: Combat) {
   combat.ammo = { ...combat.capacity };
-  combat.flares = TRAITS[combat.fighter].flares;
+  combat.flares = combat.params.aircraft[combat.fighter].flares;
   if (combat.result !== 'down') combat.hp = 100;
 }
 
 /** The refuelling aircraft flies level and straight; sit just behind it to take on fuel. */
 export type Tanker = { pos: Vec3; dir: Vec3 };
-export const TANKER_SPEED = 0.3;
-export const TANKER_REACH_KM = 0.25;
-export const REFUEL_PER_SECOND = 60;
 export function callTanker(own: Ownship): Tanker {
   const up = unit(own.pos);
   const dir = unit(sub(own.forward, scale(up, dot(own.forward, up))));
   return { pos: add(own.pos, add(scale(dir, 0.5), scale(up, 0.04))), dir };
 }
-export function stepTanker(tanker: Tanker, dt: number): Tanker {
+export function stepTanker(tanker: Tanker, dt: number, speed: number = DEFAULT_PARAMS.systems.tankerSpeed): Tanker {
   const radius = length(tanker.pos);
-  const pos = scale(unit(add(tanker.pos, scale(tanker.dir, TANKER_SPEED * dt))), radius);
+  const pos = scale(unit(add(tanker.pos, scale(tanker.dir, speed * dt))), radius);
   const up = unit(pos);
   return { pos, dir: unit(sub(tanker.dir, scale(up, dot(tanker.dir, up)))) };
 }
-export const isRefuelling = (tanker: Tanker, own: Ownship) => distance(tanker.pos, own.pos) <= TANKER_REACH_KM;
+export const isRefuelling = (tanker: Tanker, own: Ownship, reach: number = DEFAULT_PARAMS.systems.tankerReach) => distance(tanker.pos, own.pos) <= reach;

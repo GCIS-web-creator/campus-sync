@@ -22,7 +22,14 @@ export default function GameClient() {
 
   return (
     <main className="min-h-screen bg-slate-950 px-3 py-4 text-white sm:px-6 sm:py-6">
-      {state === 'in' && <PlanetCivilization isDarkMode variant="game" />}
+      {state === 'in' && (
+        <>
+          <div className="mb-3 flex justify-end">
+            <Link href="/game/parts" className="rounded-xl border border-cyan-300/40 bg-cyan-950 px-3 py-1.5 text-xs font-black text-cyan-100">装備テスト場</Link>
+          </div>
+          <PlanetCivilization isDarkMode variant="game" />
+        </>
+      )}
       {state === 'checking' && <p className="py-24 text-center text-xs text-slate-400">読み込み中…</p>}
       {state === 'out' && (
         <div className="mx-auto mt-24 max-w-sm rounded-2xl border border-white/10 bg-white/5 p-6 text-center">

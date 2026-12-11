@@ -189,6 +189,7 @@ export function makeCombatView(scene: THREE.Object3D, resources: Resources) {
         else view.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(target.pos.x, target.pos.y, target.pos.z).normalize());
         view.group.children.forEach((child) => { if (child instanceof THREE.Mesh) child.material = frame.infrared ? hot : child.userData.paint; });
         view.marker.material.map = target.id !== combat.locked ? maps.target : isLocked(combat) ? maps.locked : maps.tracked;
+        view.marker.scale.setScalar(target.id === combat.locked && !isLocked(combat) ? 0.045 * (2.4 - 1.4 * combat.lockProgress) : 0.045);
       }
 
       const flying = new Set(combat.shots.map((s) => s.id));

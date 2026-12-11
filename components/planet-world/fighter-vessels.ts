@@ -512,5 +512,5 @@ function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: 
   return ship;
 }
 
-export const makeFighterVessel = (renderer: THREE.WebGLRenderer, resources: Resources, id: FighterId) =>
-  makeFighter(renderer, resources, SPECS[id], readLoadout(id), findFighter(id)!.afterburner);
+export const makeFighterVessel = (renderer: THREE.WebGLRenderer, resources: Resources, id: FighterId, loadout: Loadout = readLoadout(id)) =>
+  makeFighter(renderer, resources, SPECS[id], loadout, findFighter(id)!.afterburner);

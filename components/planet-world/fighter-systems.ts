@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { CombatHudData, RadarContact } from '@/components/planet-world/CombatHud';
 import { makeCombatView } from '@/components/planet-world/combat-view';
 import {
-  MODE_NAMES, REFUEL_PER_SECOND, TIME_LIMIT, TRAITS, WEAPONS,
-  callTanker, cycleLock, cycleWeapon, dropFlares, fuelBurn, fuelCapacity, isLocked, isRefuelling, predictImpact, rearm, say, shoot, stepCombat, stepTanker,
+  MODE_NAMES, TIME_LIMIT, gunName, weaponOf,
+  callTanker, cycleLock, cycleWeapon, dropFlares, fuelBurn, fuelCapacity, distance, isLocked, isRefuelling, lockRangeOf, predictImpact, rearm, say, shoot, stepCombat, stepTanker,
   type Mode, type Ownship, type Tanker, type Vec3,
 } from '@/lib/fighter-combat';
 import { startScenario } from '@/lib/fighter-scenarios';
@@ -67,6 +67,7 @@ export function makeFighterSystems(options: {
     get down() { return combat.result === 'down'; },
     get sensor() { return sensor; },
     get chute() { return chute; },
+    get chuteDecel() { return combat.params.systems; },
     /** The engines only answer while there is fuel. */
     engine(throttle: number, afterburner: boolean) {
       return fuel > 0 ? { throttle, afterburner: afterburner && canBurn } : { throttle: Math.min(0, throttle), afterburner: false };
@@ -91,7 +92,7 @@ export function makeFighterSystems(options: {
       }
 
       if (pressed('x')) cycleWeapon(combat);
-      if (pressed('t')) cycleLock(combat, own);
+      if (pressed('t')) cycleLock(combat, own, height);
       if (pressed('n')) sensor = sensor === 'normal' ? 'night' : sensor === 'night' ? 'infrared' : 'normal';
       if (pressed('c') && !dropFlares(combat, own, Math.random) && flying) say(combat, 'フレア残量なし', 1.5);
       if (pressed('h')) {
@@ -105,9 +106,9 @@ export function makeFighterSystems(options: {
         say(combat, tanker ? '空中給油機が前方に到着。後ろにつけて給油' : '空中給油機が離脱', 3);
       }
       if (tanker) {
-        tanker = stepTanker(tanker, dt);
-        if (isRefuelling(tanker, own) && fuel < capacity) {
-          fuel = Math.min(capacity, fuel + REFUEL_PER_SECOND * dt);
+        tanker = stepTanker(tanker, dt, combat.params.systems.tankerSpeed);
+        if (isRefuelling(tanker, own, combat.params.systems.tankerReach) && fuel < capacity) {
+          fuel = Math.min(capacity, fuel + combat.params.systems.refuelPerSecond * dt);
           say(combat, '給油中 ' + Math.round(fuel / capacity * 100) + '%', 0.4);
         }
       }
@@ -116,7 +117,7 @@ export function makeFighterSystems(options: {
       const exploded = stepCombat(combat, own, dt, world);
 
       const weapon = combat.selected;
-      impact = flying && weapon && (WEAPONS[weapon].falls) && (combat.ammo[weapon] ?? 0) > 0 ? predictImpact(own, weapon, height) : null;
+      impact = flying && weapon && weaponOf(combat.params, weapon).falls && (combat.ammo[weapon] ?? 0) > 0 ? predictImpact(own, weapon, height, combat.params) : null;
       if (viewIn !== frame.scene) { view?.dispose(); view = makeCombatView(frame.scene, resources); viewIn = frame.scene; }
       view!.update(dt, combat, exploded, {
         eye: frame.eye, ship: new THREE.Vector3(state.position.x, state.position.y, state.position.z), forward: frame.forward,
@@ -124,7 +125,7 @@ export function makeFighterSystems(options: {
       });
     },
     hud(): CombatHudData {
-      const trait = TRAITS[fighter];
+      const plane = combat.params.aircraft[fighter];
       const contacts: RadarContact[] = [];
       const warnings: string[] = [];
       if (own) {
@@ -135,7 +136,7 @@ export function makeFighterSystems(options: {
         const plot = (pos: Vec3, kind: RadarContact['kind'], locked: boolean) => {
           const offset = new THREE.Vector3(pos.x, pos.y, pos.z).sub(origin).projectOnPlane(up);
           const distance = offset.length();
-          if (distance <= trait.radarKm) contacts.push({ bearing: Math.atan2(offset.dot(side), offset.dot(ahead)), range: Math.sqrt(distance / trait.radarKm), kind, locked });
+          if (distance <= plane.radarKm) contacts.push({ bearing: Math.atan2(offset.dot(side), offset.dot(ahead)), range: Math.sqrt(distance / plane.radarKm), kind, locked });
         };
         combat.targets.forEach((t) => plot(t.pos, t.air ? 'air' : 'ground', t.id === combat.locked));
         combat.shots.filter((s) => s.hostile && s.weapon !== 'gun').forEach((s) => plot(s.pos, 'missile', false));
@@ -145,16 +146,22 @@ export function makeFighterSystems(options: {
       if (fuel <= 0) warnings.push('燃料切れ');
       else if (fuel < capacity * 0.2) warnings.push('BINGO FUEL — U で空中給油');
       const weapon = combat.selected;
-      const spec = weapon ? WEAPONS[weapon] : null;
+      const spec = weapon ? weaponOf(combat.params, weapon) : null;
+      let lock = '';
+      const target = combat.targets.find((t) => t.id === combat.locked);
+      if (spec?.seeks && target && own && weapon) {
+        const range = distance(target.pos, own.pos);
+        lock = (isLocked(combat) ? 'LOCK ON ' : 'ロック中 ' + Math.round(combat.lockProgress * 100) + '% ') + range.toFixed(1) + 'km' + (range > lockRangeOf(combat, weapon) ? ' 射程外' : '');
+      }
       return {
         mode: combat.mode === 'free' ? '' : MODE_NAMES[combat.mode],
         weapon: spec?.name ?? '武装なし',
         ammo: weapon ? (combat.ammo[weapon] ?? 0) + '/' + combat.capacity[weapon] : '',
-        gun: trait.gun ? trait.gun.name + ' ' + (combat.ammo.gun ?? 0) : '機関砲なし',
+        gun: plane.gunRounds > 0 ? gunName(fighter) + ' ' + (combat.ammo.gun ?? 0) : '機関砲なし',
         flares: combat.flares, hp: combat.hp, fuel: fuel / capacity,
         score: combat.score, time: combat.time, timeLimit: TIME_LIMIT[combat.mode] ?? null, remaining: combat.targets.length,
-        lock: spec?.seeks && combat.locked !== null ? (isLocked(combat) ? 'LOCK ON' : 'ロック中…') : '',
-        radarKm: trait.radarKm, contacts, warnings,
+        lock,
+        radarKm: plane.radarKm, contacts, warnings,
         message: combat.clock < combat.messageUntil ? combat.message : '',
       };
     },

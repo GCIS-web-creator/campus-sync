@@ -1,5 +1,6 @@
 // Where each training mode and mission starts and what is in it.
 import { addTarget, createCombat, say, type Combat, type Mode, type Vec3 } from './fighter-combat.ts';
+import type { Params } from './fighter-params.ts';
 import { FRESH_FIGHTER } from './fighter-flight.ts';
 import type { FighterId } from './fighters.ts';
 import type { Loadout } from './ship-loadout.ts';
@@ -31,8 +32,8 @@ export function airStartState(airport: Airport, east: number, north: number, abo
   };
 }
 
-export function startScenario(airport: Airport, fighter: FighterId, loadout: Loadout, mode: Mode): { combat: Combat; state: FlightState } {
-  const combat = createCombat(fighter, loadout, mode);
+export function startScenario(airport: Airport, fighter: FighterId, loadout: Loadout, mode: Mode, params?: Params): { combat: Combat; state: FlightState } {
+  const combat = createCombat(fighter, loadout, mode, params);
   let state = airStartState(airport, -8, 0, 0.8);
   if (mode === 'range') {
     for (let i = 0; i < 8; i += 1) addTarget(combat, 'balloon', pointAt(airport, -2 + i * 1.6, Math.sin(i * 2.3) * 0.9, 0.5 + (i % 3) * 0.25));

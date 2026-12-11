@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addTarget, createCombat, cycleWeapon, dropFlares, predictImpact, shoot, stepCombat, stores,
+  addTarget, createCombat, cycleWeapon, dropFlares, isLocked, lockCandidates, predictImpact, shoot, stepCombat, stores,
 } from '../lib/fighter-combat.ts';
+import {
+  cloneParams, exportParams, parseParams,
+} from '../lib/fighter-params.ts';
 import { airStartState, startScenario } from '../lib/fighter-scenarios.ts';
+import { DEFAULT_SETUP, SCENARIOS, buildRange, driveRange } from '../lib/parts-range.ts';
 import { allowedItems, defaultLoadout, parseLoadout } from '../lib/ship-loadout.ts';
 import { FIGHTER_CEILING_KM, altitudeKm, makeAirport, stepAtmosphericFlight } from '../lib/planet-spaceport.ts';
 
@@ -58,7 +62,7 @@ test('flares pull an enemy missile away, and without them it hits', () => {
   for (const flares of [false, true]) {
     const combat = createCombat('kazekiri', defaultLoadout('kazekiri'));
     const ship = own();
-    combat.shots.push({ id: 99, weapon: 'aam', hostile: true, pos: { x: 0, y: R + 1, z: 1.5 }, vel: { x: 0, y: 0, z: -0.8 }, age: 0, target: 'own', damage: 28 });
+    combat.shots.push({ id: 99, weapon: 'enemy', hostile: true, pos: { x: 0, y: R + 1, z: 1.5 }, vel: { x: 0, y: 0, z: -0.8 }, age: 0, target: 'own', damage: 28 });
     if (flares) dropFlares(combat, ship, () => 0.1);
     run(combat, { ...ship, speed: 0 }, 6);
     assert.equal(combat.hp < 100, !flares);
@@ -100,5 +104,67 @@ test('fighters cannot climb out of the atmosphere', () => {
     state = step.state;
     if (state.failure) break;
     assert.ok(altitudeKm(state.position) < FIGHTER_CEILING_KM + 0.5, String(altitudeKm(state.position)));
+  }
+});
+
+test('the lock takes time, survives a brief look away and is lost after longer', () => {
+  const combat = createCombat('zephyros', defaultLoadout('zephyros'), 'free');
+  combat.selected = 'aam';
+  addTarget(combat, 'balloon', { x: 0, y: R + 1, z: -3 });
+  const ship = own();
+  const away = { ...ship, forward: { x: 1, y: 0, z: 0 } };
+  stepCombat(combat, ship, 0.02, world);
+  run(combat, ship, 0.3);
+  assert.ok(combat.lockProgress > 0.2 && !isLocked(combat));
+  run(combat, ship, 1);
+  assert.ok(isLocked(combat));
+  run(combat, away, 0.4);
+  assert.ok(isLocked(combat), 'held through a short break');
+  run(combat, away, 0.8);
+  assert.equal(combat.locked, null);
+});
+
+test('hills hide a target from the seeker', () => {
+  const combat = createCombat('zephyros', defaultLoadout('zephyros'));
+  combat.selected = 'aam';
+  addTarget(combat, 'balloon', { x: 0, y: R + 1, z: -4 });
+  const hill = (p) => p.z < -1 && p.z > -3 ? -0.5 : world.height(p);
+  assert.equal(lockCandidates(combat, own(), hill).length, 0);
+  assert.equal(lockCandidates(combat, own(), world.height).length, 1);
+});
+
+test('proportional navigation leads a crossing target', () => {
+  const combat = createCombat('zephyros', defaultLoadout('zephyros'));
+  combat.selected = 'aam';
+  const target = addTarget(combat, 'drone', { x: -0.8, y: R + 1, z: -3 }, { x: 0.26, y: 0, z: 0 });
+  target.turn = 0;
+  const ship = own();
+  run(combat, ship, 1.2);
+  shoot(combat, ship, { gun: false, fire: true }, true, world.random);
+  run(combat, ship, 8);
+  assert.equal(combat.targets.length, 0);
+});
+
+test('a parameter file round-trips, and nonsense in it is ignored or clamped', () => {
+  const params = cloneParams();
+  params.weapons.aam.turnDeg = 90;
+  params.systems.flareChance = 0.5;
+  const file = exportParams(params, new Date(0));
+  assert.deepEqual(JSON.parse(file).changed, { 'weapons.aam.turnDeg': [130, 90], 'systems.flareChance': [0.72, 0.5] });
+  assert.deepEqual(parseParams(JSON.parse(file)), params);
+  const bad = parseParams({ params: { weapons: { aam: { turnDeg: 'fast', damage: 1e9, hacked: 1 } } } });
+  assert.equal(bad.weapons.aam.turnDeg, 130);
+  assert.equal(bad.weapons.aam.damage, 500);
+  assert.equal(bad.weapons.aam.hacked, undefined);
+  assert.equal(stores('falcon', defaultLoadout('falcon'), { ...params, stations: { ...params.stations, aam: 5 } }).aam, 10);
+});
+
+test('every test-bench situation has something to shoot at or to dodge', () => {
+  for (const scenario of Object.keys(SCENARIOS)) {
+    const setup = { ...DEFAULT_SETUP, scenario };
+    const { combat, pilot } = buildRange(setup, 'tomcat', defaultLoadout('tomcat'), cloneParams());
+    const timer = { threat: 0 };
+    driveRange(setup, combat, pilot, 0.02, timer);
+    assert.ok(combat.targets.length > 0 || combat.shots.some((s) => s.hostile), scenario);
   }
 });

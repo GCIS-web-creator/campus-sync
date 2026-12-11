@@ -952,7 +952,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         fighter: fighterInput,
       }, airport, landing.clearance);
       flight = stepped.state;
-      if (systems?.chute) flight = { ...flight, speed: Math.max(0, flight.speed - (flight.grounded ? 0.15 : 0.035) * dt) };
+      if (systems?.chute) flight = { ...flight, speed: Math.max(0, flight.speed - (flight.grounded ? systems.chuteDecel.chuteGroundDecel : systems.chuteDecel.chuteAirDecel) * dt) };
       if (systems?.down && !flight.failure) flight = { ...flight, speed: 0, failure: '撃墜されました' };
       // Flying into a building ends the flight where it happened.
       if (!flight.failure && !flight.grounded && cityBuildings?.hits(flight.position, isFighter ? 6 : 60)) {
