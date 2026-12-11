@@ -221,7 +221,7 @@ function layoutFor(spec: FighterSpec, loadout: Loadout = DEFAULT_LOADOUT): Batte
   const heavy: Array<readonly [number, number, number, number]> = [];
   for (const id of Object.keys(stations) as LoadoutStationId[]) {
     for (const [x, y, z] of stations[id]) {
-      if (loadout[id] === 'missile') small.push([x, y, z - 0.07]);
+      if (loadout[id] === 'missile' || loadout[id] === 'longmissile') small.push([x, y, z - 0.07]);
       if (loadout[id] === 'gunpod') heavy.push([x, y, z - 0.085, 0.006]);
     }
   }
@@ -410,6 +410,26 @@ function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: 
         fin.rotation.z = (i * Math.PI) / 2 + Math.PI / 4;
       }
       part(along(new THREE.CylinderGeometry(0.0046, 0.0046, 0.006, 10)), lamp, [0, 0, -0.02]);
+    } else if (item === 'longmissile' || item === 'phoenix' || item === 'agm') {
+      const radius = item === 'phoenix' ? 0.0085 : item === 'agm' ? 0.007 : 0.0052;
+      const length = item === 'longmissile' ? 0.15 : item === 'phoenix' ? 0.13 : 0.1;
+      part(along(new THREE.CylinderGeometry(radius, radius, length, 12)), item === 'agm' ? shade : paint);
+      part(along(new THREE.ConeGeometry(radius, 0.03, 12)).rotateY(Math.PI), item === 'agm' ? voidBlack : paint, [0, 0, -length / 2 - 0.015]);
+      for (let i = 0; i < 4; i += 1) {
+        const fin = part(new THREE.BoxGeometry(0.0012, radius * 3.4, 0.022), shade, [0, 0, length / 2 - 0.012]);
+        fin.rotation.z = (i * Math.PI) / 2 + Math.PI / 4;
+      }
+      part(along(new THREE.CylinderGeometry(radius * 1.04, radius * 1.04, 0.006, 12)), lamp, [0, 0, -length / 4]);
+    } else if (item === 'rocket') {
+      part(along(new THREE.CylinderGeometry(0.01, 0.01, 0.075, 14)), shade, [0, -0.002, 0]);
+      for (let i = 0; i < 7; i += 1) {
+        const angle = (i * Math.PI) / 3;
+        const radius = i < 6 ? 0.0062 : 0;
+        part(along(new THREE.CylinderGeometry(0.0022, 0.0022, 0.004, 8)), voidBlack, [Math.cos(angle) * radius, -0.002 + Math.sin(angle) * radius, -0.0385]);
+      }
+    } else if (item === 'pod') {
+      part(along(new THREE.CylinderGeometry(0.0065, 0.0065, 0.09, 12)), shade);
+      part(new THREE.SphereGeometry(0.0072, 12, 10), glass, [0, 0, -0.05]);
     } else if (item === 'tank') {
       part(along(new THREE.CapsuleGeometry(0.009, 0.1, 6, 14)), paint, [0, -0.002, 0]);
       for (const z of [-0.03, 0.03]) part(along(new THREE.CylinderGeometry(0.0094, 0.0094, 0.004, 14)), shade, [0, -0.002, z]);
@@ -427,7 +447,8 @@ function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: 
       part(along(new THREE.ConeGeometry(0.0065, 0.02, 12)).rotateY(Math.PI), voidBlack, [0, 0, -0.055]);
       for (const z of [-0.02, 0.02]) part(new THREE.BoxGeometry(0.002, 0.012, 0.01), shade, [side * 0.0045, 0.0065, z]);
       part(new THREE.SphereGeometry(0.0025, 8, 6), lamp, [0, -0.0065, 0.02]);
-    } else if (item === 'bomb') {
+    } else if (item === 'bomb' || item === 'lgb') {
+      if (item === 'lgb') part(new THREE.SphereGeometry(0.0036, 10, 8), glass, [0, 0, -0.057]);
       part(along(new THREE.CylinderGeometry(0.0075, 0.0075, 0.075, 12)), shade);
       part(along(new THREE.ConeGeometry(0.0075, 0.02, 12)).rotateY(Math.PI), paint, [0, 0, -0.045]);
       for (let i = 0; i < 4; i += 1) {

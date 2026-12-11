@@ -7,7 +7,11 @@ import { getPlanetCivilizationMap } from '@/lib/planet-cities';
 import { getPlanetSurfaceTextureUrl } from '@/lib/planet-world/planet-catalog-v50';
 import { applyMoonSurfaceDetail, applyPlanetSurfaceDetail } from '@/components/planet-world/celestial-surface-detail';
 import { makeVessel, weaponLayoutOf } from '@/components/planet-world/vessel-factory';
-import { makeMissileSystem, MISSILE_MAGAZINE } from '@/components/planet-world/fighter-missiles';
+import CombatHud, { type CombatHudData } from '@/components/planet-world/CombatHud';
+import { SENSOR_FILTERS, makeFighterSystems } from '@/components/planet-world/fighter-systems';
+import { MODE_NAMES, type Mode } from '@/lib/fighter-combat';
+import { airStartState } from '@/lib/fighter-scenarios';
+import { readLoadout } from '@/lib/ship-loadout';
 import { COOLDOWN_SECONDS, makeNeutronBattery, type WeaponHud } from '@/components/planet-world/neutron-battery';
 import { findFighter } from '@/lib/fighters';
 import { readSelectedShip, shipAgility } from '@/lib/ship-selection';
@@ -48,7 +52,7 @@ import { makeSurfaceWorld } from '@/components/planet-world/surface-world';
 import { approachGuidance } from '@/lib/planet-approach-guidance';
 import {
   ATMOSPHERE_ENTRY_ALTITUDE_KM,
-  approachState, canyonStartState, landApproachState,
+  approachState, canyonStartState, isOverLandRunway, landApproachState,
   enterAtmosphere,
   heightAboveGroundKm,
   isAtPortal,
@@ -435,7 +439,9 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
   const [missileBay, setMissileBay] = useState(false);
   const [hasBurner, setHasBurner] = useState(true);
   const [panelOpen, setPanelOpen] = useState(false);
-  const missileLabelRef = useRef<HTMLSpanElement>(null);
+  const [combatHud, setCombatHud] = useState<CombatHudData | null>(null);
+  const modeRef = useRef<Mode | null>(null);
+  const [mode, setMode] = useState<Mode>('free');
   const stickRef = useRef({ x: 0, y: 0, active: false });
   const chargeBarRef = useRef<HTMLDivElement>(null);
   const chargeLabelRef = useRef<HTMLSpanElement>(null);
@@ -656,7 +662,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     const isFighter = sizeRatio < 1;
     // Fly-by-wire pilot state: smoothed stick, gear and flap selection, edge detection for the toggle keys.
     const pilot = { pitch: 0, roll: 0, yaw: 0, gearDown: false, flapsTarget: 0, wasG: false, wasF: false, padHeld: new Set<string>() };
-    const PAD_KEYS: Record<number, string> = { 0: 'g', 1: 'f', 2: 'b', 3: 'v', 4: 'k', 5: 'm', 6: ' ', 7: 'j', 12: 'o', 13: 'l' };
+    const PAD_KEYS: Record<number, string> = { 0: 'g', 1: 'f', 2: 'b', 3: 'v', 4: 'k', 5: 'm', 6: ' ', 7: 'j', 8: 'x', 9: 'c', 12: 'o', 13: 'l' };
     const readPad = () => {
       const pad = typeof navigator !== 'undefined' && navigator.getGamepads ? Array.from(navigator.getGamepads()).find((item) => item && item.connected) : null;
       const curve = (value: number) => { const m = Math.abs(value); return m < 0.12 ? 0 : Math.sign(value) * ((m - 0.12) / 0.88) ** 1.5; };
@@ -676,9 +682,10 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     const battery = layout && !isFighter ? makeNeutronBattery(craft, resources, layout) : null;
     setArmed(Boolean(battery));
     setMissileBay(isFighter);
+    setCombatHud(null);
+    setMode('free');
     setHasBurner(canBurn);
-    let missiles: ReturnType<typeof makeMissileSystem> | null = null;
-    let missilesIn: THREE.Object3D | null = null;
+    let systems: ReturnType<typeof makeFighterSystems> | null = null;
     const showGun = (hud: WeaponHud, cooldownSeconds: number, bar: HTMLDivElement | null, label: HTMLSpanElement | null, name: string) => {
       const { charge, state, cooldown } = hud;
       if (bar) bar.style.width = (state === 'cooling' ? (1 - cooldown / cooldownSeconds) * 100 : state === 'firing' ? 0 : charge * 100).toFixed(1) + '%';
@@ -696,7 +703,9 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
     };
 
     const capital = civilization.cities[0];
-    const airport = hasSpaceport(system.id, stage) && capital ? makeAirport(capital.id, capital.name + '空港', capital.lat, capital.lon) : null;
+    // Fighters never leave the atmosphere, so a planet without a spaceport lends them a training field.
+    const airport = hasSpaceport(system.id, stage) && capital ? makeAirport(capital.id, capital.name + '空港', capital.lat, capital.lon)
+      : isFighter ? makeAirport('training', system.name + '演習飛行場', capital?.lat ?? 20, capital?.lon ?? 0) : null;
     const landing = airport ? { clearance: floatClearance(craft) * sizeRatio } : null;
     const surfaceCamera = new THREE.PerspectiveCamera(72, width / height, 0.002, 12_000);
     let world: ReturnType<typeof makeSurfaceWorld> | null = null;
@@ -931,17 +940,20 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         if (flight.grounded) pilot.gearDown = true;
         fighterInput = { roll: pilot.roll, yaw: pilot.yaw, gearDown: pilot.gearDown, flapsTarget: pilot.flapsTarget, override: keys.has('v') };
       }
+      const engine = systems ? systems.engine(atmoThrottle, keys.has('b')) : { throttle: atmoThrottle, afterburner: keys.has('b') };
       const stepped = stepAtmosphericFlight(flight, {
         dtSeconds: dt,
         pitch: pitchInput,
         turn: isFighter ? 0 : turn,
-        throttle: atmoThrottle,
+        throttle: engine.throttle,
         brake: keys.has(' ') || notchState.notch <= -2,
         agility,
-        afterburner: canBurn && keys.has('b'),
+        afterburner: engine.afterburner,
         fighter: fighterInput,
       }, airport, landing.clearance);
       flight = stepped.state;
+      if (systems?.chute) flight = { ...flight, speed: Math.max(0, flight.speed - (flight.grounded ? 0.15 : 0.035) * dt) };
+      if (systems?.down && !flight.failure) flight = { ...flight, speed: 0, failure: '撃墜されました' };
       // Flying into a building ends the flight where it happened.
       if (!flight.failure && !flight.grounded && cityBuildings?.hits(flight.position, isFighter ? 6 : 60)) {
         flight = { ...flight, speed: 0, failure: '建物に衝突しました' };
@@ -987,22 +999,18 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       craft.position.copy(ship).sub(eye);
       craft.userData.setThrust(flight.failure ? 0.04 : keys.has('b') && atmoThrottle > 0 ? 1.7 : keys.has('o') ? 1 : 0.28);
       fireWeapons(dt, elapsed, surfaceCamera, keys);
-      if (isFighter) {
-        if (missilesIn !== world.scene) { missiles?.dispose(); missiles = makeMissileSystem(world.scene, resources); missilesIn = world.scene; }
-        missiles!.update(dt, {
-          fire: keys.has('j'), ship, eye, speed: flight.speed,
+      if (systems) {
+        const here = runwayCoordinates(airport, flight.position);
+        systems.update(dt, {
+          keys, scene: world.scene, state: flight, eye,
           forward: new THREE.Vector3(0, 0, -1).applyQuaternion(craft.quaternion),
           right: new THREE.Vector3(1, 0, 0).applyQuaternion(craft.quaternion),
           up: new THREE.Vector3(0, 1, 0).applyQuaternion(craft.quaternion),
-          canFire: !flight.grounded && !flight.failure,
-          hit: (p) => heightAboveGroundKm(airport, p) <= 0.001 || Boolean(cityBuildings?.hits(p, 4)),
+          onStrip: isOverLandRunway(here.along, here.across),
+          throttle: engine.throttle,
         });
-        const bay = missiles!.hud();
-        const label = missileLabelRef.current;
-        if (label) {
-          const text = '残弾 ' + bay.ammo + '/' + MISSILE_MAGAZINE + (bay.reloading ? '（装填中）' : '');
-          if (label.textContent !== text) label.textContent = text;
-        }
+        const filter = SENSOR_FILTERS[systems.sensor];
+        if (renderer.domElement.style.filter !== filter) renderer.domElement.style.filter = filter;
       }
       const afloat = runwayCoordinates(airport, flight.position);
       world.update({
@@ -1030,7 +1038,8 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           failure: flight.failure,
           fighter: isFighter ? fighterHud(flight, above, keys) : undefined,
         });
-        setHud(current => ({ ...current, status: flight?.failure ? '着陸失敗' : flight?.grounded ? '水上航行' : '大気圏飛行' }));
+        setCombatHud(systems ? systems.hud() : null);
+        setHud(current => ({ ...current, status: flight?.failure ? (isFighter ? '飛行終了' : '着陸失敗') : flight?.grounded ? (isFighter ? '地上走行' : '水上航行') : '大気圏飛行' }));
         lastHudTime = now;
       }
     };
@@ -1076,11 +1085,35 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
         fadeRef.current.style.opacity = Math.max(0, Number(fadeRef.current.style.opacity) - dt / 0.9).toFixed(3);
       }
 
+      if (isFighter && airport && landing) {
+        if (!systems) {
+          systems = makeFighterSystems({
+            fighter: fighter!.id, loadout: readLoadout(fighter!.id), airport, canBurn, resources,
+            blocked: (point) => Boolean(cityBuildings?.hits(point, 4)),
+          });
+          // Fighters start in the air over the field, not in orbit.
+          beginFlight(airStartState(airport, -12, 1.9, 1.2));
+        }
+        if (modeRef.current) {
+          const start = systems.start(modeRef.current);
+          modeRef.current = null;
+          if (berthing && world) { berthing = false; world.scene.add(craft); setHarborHud(null); }
+          flight = start;
+          flightOrientation.copy(orientationOf(start));
+          bank = 0;
+          Object.assign(pilot, { pitch: 0, roll: 0, yaw: 0, gearDown: false, flapsTarget: 0 });
+          publishNotch(0);
+          notchState.notch = 0;
+          lastHudTime = 0;
+        }
+      }
       if (approachRef.current || canyonRef.current) {
         const toCanyon = canyonRef.current && isFighter;
         approachRef.current = false;
         canyonRef.current = false;
         if (airport && landing) {
+          // Starting again after being shot down needs a repaired aircraft.
+          if (systems && (systems.down || flight?.failure)) { systems.start('free'); setMode('free'); }
           const start = toCanyon ? canyonStartState(airport) : isFighter ? landApproachState(airport, landing.clearance) : approachState(airport, landing.clearance);
           cruising = false;
           if (berthing && world) {
@@ -1322,7 +1355,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
 
     return () => {
       alive = false;
-      missiles?.dispose();
+      systems?.dispose();
       window.cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       window.removeEventListener('keydown', onKeyDown);
@@ -1368,9 +1401,10 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       <div ref={fadeRef} aria-hidden="true" className="pointer-events-none absolute inset-0 z-[15] bg-black" style={{ opacity: 0 }} />
 
       {air?.fighter && <FighterHud data={air.fighter} />}
+      {air?.fighter && combatHud && <CombatHud data={combatHud} />}
       {air && <ApproachPanel air={air} />}
       {harborHud && <HarborPanel hud={harborHud} keysRef={keysRef} onDepart={() => { departRef.current = true; }} onWalk={() => { walkRef.current = true; }} onBoard={(id) => { boardRef.current = id; }} />}
-      {air && air.grounded && !air.failure && (
+      {landable && air && air.grounded && !air.failure && (
         <div className="pointer-events-none absolute inset-x-0 bottom-[38%] z-30 flex justify-center sm:bottom-auto sm:top-16">
           <button type="button" data-testid="harbor-enter" onClick={() => { dockRef.current = true; }} className="pointer-events-auto rounded-full border border-cyan-200/60 bg-cyan-900/90 px-5 py-2 text-xs font-black text-cyan-50 shadow-[0_0_16px_rgba(80,220,255,.45)] hover:bg-cyan-800">
             入港する（地下収容施設へ自動誘導）
@@ -1387,8 +1421,8 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-3 sm:p-5">
         <div className="pointer-events-auto rounded-xl border border-cyan-200/20 bg-slate-950/75 px-3 py-2 backdrop-blur-md">
           <p className="text-[8px] font-black tracking-[.22em] text-cyan-200 [@media(max-height:500px)]:hidden">CAMPUSSYNC · FREE FLIGHT</p>
-          <p className="mt-1 text-xs font-black [@media(max-height:500px)]:hidden">{system.name} · 宇宙船（全長1km）</p>
-          <p className="mt-1 text-[9px] text-slate-400 [@media(max-height:500px)]:hidden">NON-COMBAT EXPLORATION SIMULATOR</p>
+          <p className="mt-1 text-xs font-black [@media(max-height:500px)]:hidden">{system.name} · {missileBay ? '戦闘機（大気圏内）' : '宇宙船（全長1km）'}</p>
+          <p className="mt-1 text-[9px] text-slate-400 [@media(max-height:500px)]:hidden">{missileBay ? 'FIGHTER TRAINING SIMULATOR' : 'NON-COMBAT EXPLORATION SIMULATOR'}</p>
           <div className="mt-2 flex flex-wrap gap-1 [@media(max-height:500px)]:mt-0">
             {([
               ['cockpit', '操縦席'],
@@ -1407,7 +1441,7 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
             ))}
           </div>
         </div>
-        <div className="pointer-events-auto flex flex-col items-end gap-2 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:flex-wrap [@media(max-height:500px)]:justify-end [@media(max-height:500px)]:gap-1">
+        <div className="pointer-events-auto flex flex-col items-end gap-2 max-sm:gap-1 max-sm:[&>button]:py-1 max-sm:[&>button]:text-[9px] [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:flex-wrap [@media(max-height:500px)]:justify-end [@media(max-height:500px)]:gap-1">
           <div className="rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-right backdrop-blur-md [@media(max-height:500px)]:hidden">
             <p className="text-[8px] font-bold tracking-[.14em] text-cyan-200">FLIGHT STATUS</p>
             <p className="mt-1 text-[10px] font-black">{hud.status}</p>
@@ -1419,10 +1453,19 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           <button type="button" onClick={onExit} className="rounded-lg border border-white/15 bg-slate-950/80 px-3 py-2 text-[10px] font-bold text-slate-100 hover:bg-white/10">
             惑星視点へ戻る
           </button>
-          {landable && (
+          {(landable || missileBay) && (
             <button type="button" onClick={() => { approachRef.current = true; }} className="rounded-lg border border-emerald-200/40 bg-emerald-950/85 px-3 py-2 text-[10px] font-black text-emerald-100 hover:bg-emerald-900">
               {air?.failure ? 'やり直す（進入開始位置へ）' : '空港の進入開始位置へ'}
             </button>
+          )}
+          {air?.fighter && (
+            <label className="flex flex-col items-end gap-0.5 rounded-lg border border-red-200/40 bg-red-950/85 px-2 py-1.5 text-[9px] font-black text-red-100">
+              訓練・任務
+              <select data-testid="mission-select" value={mode} onChange={(event) => { const next = event.target.value as Mode; setMode(next); modeRef.current = next; event.target.blur(); }} className="rounded bg-slate-900 px-1 py-0.5 text-[10px] text-white">
+                {(Object.keys(MODE_NAMES) as Mode[]).map((id) => <option key={id} value={id}>{MODE_NAMES[id]}</option>)}
+              </select>
+              {mode !== 'free' && <button type="button" onClick={() => { modeRef.current = mode; }} className="rounded bg-white/15 px-2 py-0.5">やり直す</button>}
+            </label>
           )}
           {air?.fighter && (
             <button type="button" onClick={() => { canyonRef.current = true; }} className="rounded-lg border border-amber-200/40 bg-amber-950/85 px-3 py-2 text-[10px] font-black text-amber-100 hover:bg-amber-900">
@@ -1487,11 +1530,15 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
               <ControlButton label="V 高迎角" keyName="v" keysRef={keysRef} />
               <ControlButton label="Q 左ラダー" keyName="q" keysRef={keysRef} />
               <ControlButton label="E 右ラダー" keyName="e" keysRef={keysRef} />
+              <ControlButton label="T ロック切替" keyName="t" keysRef={keysRef} />
+              <ControlButton label="N 暗視/赤外線" keyName="n" keysRef={keysRef} />
+              <ControlButton label="H シュート" keyName="h" keysRef={keysRef} />
+              <ControlButton label="U 空中給油" keyName="u" keysRef={keysRef} />
             </>}
           </div>
           <p className="mt-1.5 text-[8px] leading-4 text-slate-400">{air
               ? air.fighter
-                ? '↑↓：ピッチ（引くほどG） · ←→：ロール（傾けて引くと旋回） · Q/E：ラダー · O/L：ノッチ · B：アフターバーナー · G：車輪 · F：フラップ · V：高迎角（押しながら↑でコブラ）· J：ミサイル · 左下の丸をドラッグ：スティック · Space：エアブレーキ（地上はホイールブレーキ）· ゲームパッド：左スティック=ピッチ/ロール、右スティック横=ラダー、A=車輪、B=フラップ、X=AB、Y=高迎角、RT=ミサイル、十字上下=ノッチ'
+                ? '↑↓：ピッチ（引くほどG） · ←→：ロール（傾けて引くと旋回） · Q/E：ラダー · O/L：ノッチ · B：アフターバーナー · G：車輪 · F：フラップ · V：高迎角（押しながら↑でコブラ）· J：発射 · M：機関砲 · X：武器切替 · T：ロック切替 · C：フレア/チャフ · N：暗視・赤外線 · H：ドラッグシュート · U：空中給油 · 滑走路に停止すると補給 · 左下の丸をドラッグ：スティック · Space：エアブレーキ（地上はホイールブレーキ）· ゲームパッド：左スティック=ピッチ/ロール、右スティック横=ラダー、A=車輪、B=フラップ、X=AB、Y=高迎角、RB=機関砲、RT=発射、BACK=武器切替、START=フレア、十字上下=ノッチ'
                 : '↑↓：機首の上げ下げ · ←→：旋回（地上では向き変え） · O：ノッチ上げ / L：ノッチ下げ（N=惰行・B=ブレーキ）· Space：非常ブレーキ · 上昇して高度1,300kmを超えると宇宙へ'
               : '矢印：機首の向き · O：ノッチ上げ / L：ノッチ下げ（P16で最大0.9c・Nで惰行・B1〜3でブレーキ）· Space：非常ブレーキ · W/A/S/D/R/Fで慣性飛行に戻る · 360°観察中はドラッグで回転・ホイールでズーム'}</p>
         </div>}
@@ -1515,9 +1562,11 @@ export default function FreeFlightSimulator({ system, starClass, stage, onExit }
           <div className="flex flex-col items-end gap-1 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:items-stretch">
           <ControlButton label="SPACE ブレーキ" keyName=" " keysRef={keysRef} />
           {hasBurner && <ControlButton label="B アフターバーナー" keyName="b" keysRef={keysRef} />}
-          {missileBay && <div data-testid="missile-bay" className="flex items-center gap-2 rounded-lg border border-amber-300/40 bg-amber-950/60 p-1.5">
-            <ControlButton label="J ミサイル発射" keyName="j" keysRef={keysRef} />
-            <span ref={missileLabelRef} className="text-[9px] font-bold text-amber-100">残弾 8/8</span>
+          {missileBay && <div data-testid="weapon-bay" className="grid grid-cols-2 gap-1 rounded-lg border border-amber-300/40 bg-amber-950/60 p-1.5">
+            <ControlButton label="J 発射" keyName="j" keysRef={keysRef} />
+            <ControlButton label="M 機関砲" keyName="m" keysRef={keysRef} />
+            <ControlButton label="X 武器切替" keyName="x" keysRef={keysRef} />
+            <ControlButton label="C フレア" keyName="c" keysRef={keysRef} />
           </div>}
           </div>
           {armed && <div data-testid="neutron-battery" className="flex flex-col items-end gap-1 rounded-lg border border-violet-300/40 bg-violet-950/60 p-1.5">

@@ -9,6 +9,8 @@ const R = FREE_FLIGHT_REFERENCE_PLANET_RADIUS_KM;
 
 export const ATMOSPHERE_ENTRY_ALTITUDE_KM = 1_200;
 export const ATMOSPHERE_EXIT_ALTITUDE_KM = 1_300;
+/** Fighters breathe air: they cannot climb past this, let alone reach space. */
+export const FIGHTER_CEILING_KM = 15;
 export const RUNWAY_LENGTH_KM = 25;
 export const RUNWAY_WIDTH_KM = 2;
 export const STALL_SPEED_KM_S = 0.33;
@@ -360,6 +362,12 @@ export function stepAtmosphericFlight(state: FlightState, input: FlightInput, ai
     pitch = clamp(pitch + clamp(input.pitch, -1, 1) * 0.38 * agility * dt + levelling, -0.7, 0.7);
   }
 
+  if (fighter && !grounded) {
+    // Near the ceiling the air gets too thin to climb: the flight path is eased level.
+    const room = FIGHTER_CEILING_KM - altitudeKm(state.position);
+    if (room < 2) pitch = Math.min(pitch, room > 0 ? room / 2 * 0.6 : -0.08);
+  }
+
   const lift = clamp(speed / STALL_SPEED_KM_S, 0, 1);
   const vertical = grounded ? 0 : flown ? speed * Math.sin(pitch) : speed * Math.sin(pitch) - (1 - lift * lift) * 0.15;
   const moved = add(state.position, scale(add(scale(heading, speed * Math.cos(grounded ? 0 : pitch)), scale(up, vertical)), dt));
@@ -396,5 +404,5 @@ export function stepAtmosphericFlight(state: FlightState, input: FlightInput, ai
       ? { state: touched, event: 'failure' }
       : { state: { ...next, position: rest, pitch: 0, sink: 0, grounded: true, ...(extras ? { roll: 0, rollRate: 0, aoa: 0, aoaExtra: 0, g: 1, stalled: false } : {}) }, event: 'touchdown' };
   }
-  return { state: next, event: altitudeKm(moved) > ATMOSPHERE_EXIT_ALTITUDE_KM && vertical > 0 ? 'exit' : 'none' };
+  return { state: next, event: !fighter && altitudeKm(moved) > ATMOSPHERE_EXIT_ALTITUDE_KM && vertical > 0 ? 'exit' : 'none' };
 }

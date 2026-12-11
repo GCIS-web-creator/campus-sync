@@ -1,14 +1,14 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { LOADOUT_ITEMS, LOADOUT_STATIONS, parseLoadout, readLoadoutRaw, subscribeLoadout, writeLoadout, type LoadoutItemId } from '@/lib/ship-loadout';
-import { findFighter } from '@/lib/fighters';
+import { LOADOUT_ITEMS, LOADOUT_STATIONS, allowedItems, parseLoadout, readLoadoutRaw, subscribeLoadout, writeLoadout, type LoadoutItemId } from '@/lib/ship-loadout';
+import { findFighter, type FighterId } from '@/lib/fighters';
+import { TRAITS } from '@/lib/fighter-combat';
 import { DEFAULT_SHIP_ID, SHIPS, readSelectedShip, subscribeSelectedShip, writeSelectedShip } from '@/lib/ship-selection';
-
 
 function LoadoutPicker({ ship }: { ship: string }) {
   const raw = useSyncExternalStore(subscribeLoadout, () => readLoadoutRaw(ship), () => '');
-  const loadout = parseLoadout(raw ? JSON.parse(raw) : {});
+  const loadout = parseLoadout(raw ? JSON.parse(raw) : {}, ship);
   return (
     <div role="group" aria-label="装備" className="pointer-events-auto mt-1.5 flex flex-wrap items-center gap-1.5">
       <span className="text-[9px] font-black tracking-[.2em] text-cyan-300">装備</span>
@@ -18,10 +18,11 @@ function LoadoutPicker({ ship }: { ship: string }) {
           <select value={loadout[station.id]} aria-label={station.name + 'の装備'}
             onChange={(event) => writeLoadout(ship, { ...loadout, [station.id]: event.target.value as LoadoutItemId })}
             className="rounded bg-slate-900 px-1 text-[10px] text-white">
-            {station.items.map((id) => <option key={id} value={id}>{LOADOUT_ITEMS.find((item) => item.id === id)?.name}</option>)}
+            {allowedItems(ship, station.id).map((id) => <option key={id} value={id}>{LOADOUT_ITEMS.find((item) => item.id === id)?.name}</option>)}
           </select>
         </label>
       ))}
+      <span className="text-[9px] text-slate-300">{TRAITS[ship as FighterId].note}</span>
     </div>
   );
 }
