@@ -302,6 +302,7 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
     dirty.current=false;setRemoteChanged(false);
     snapshot.current={title:selected.title,html:selected.content_html||'',text:selected.content_text||''};
     lastVersionAt.current=new Date(selected.updated_at).getTime()||0;
+    if(/data-file-path|<input\\b|<details\\b/i.test(selected.content_html||''))setEditorMode('classic');
     latestHtmlNoteIdRef.current=selected.id;
     latestHtmlRef.current=sanitizeHtml(selected.content_html||'<p><br></p>');
     if(editor.current){editor.current.innerHTML=latestHtmlRef.current;void restoreFileLinks(editor.current);}
@@ -340,6 +341,7 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
         latestHtmlNoteIdRef.current=selected.id;
         latestHtmlRef.current=sanitizeHtml(local.html);
         if(editor.current){editor.current.innerHTML=latestHtmlRef.current;void restoreFileLinks(editor.current);}
+        if(/data-file-path|<input\\b|<details\\b/i.test(local.html))setEditorMode('classic');
         setBlockEditorResetKey(value=>value+1);
         dirty.current=true;setSaveStatus('端末内に未同期の編集あり');
       }

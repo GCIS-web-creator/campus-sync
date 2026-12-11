@@ -1,12 +1,24 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BlockNoteSchema, defaultBlockSpecs } from '@blocknote/core';
 import { ja } from '@blocknote/core/locales';
 import { BlockNoteView } from '@blocknote/ariakit';
 import { useCreateBlockNote } from '@blocknote/react';
 
 import '@blocknote/core/fonts/inter.css';
 import '@blocknote/ariakit/style.css';
+
+const {
+  audio: _audio,
+  image: _image,
+  video: _video,
+  file: _file,
+  ...textBlockSpecs
+} = defaultBlockSpecs;
+void [_audio, _image, _video, _file];
+
+const textOnlySchema = BlockNoteSchema.create({ blockSpecs: textBlockSpecs });
 
 type Props = {
   initialHTML: string;
@@ -15,7 +27,7 @@ type Props = {
 };
 
 export default function CampusNoteBlockEditor({ initialHTML, editable, onHTMLChange }: Props) {
-  const editor = useCreateBlockNote({ dictionary: ja });
+  const editor = useCreateBlockNote({ dictionary: ja, schema: textOnlySchema });
   const initialized = useRef(false);
   const [loadError, setLoadError] = useState('');
 
