@@ -411,7 +411,7 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
     if(!note||!canUseBlockEditor)return;
     if(dirty.current)await saveNow();
     const html=latestHtmlNoteIdRef.current===note.id?latestHtmlRef.current:(note.content_html||'<p><br></p>');
-    if(navigator.onLine){
+    if(navigator.onLine&&canEdit){
       const {data:backup,error:backupError}=await supabase.from('campus_note_versions').insert({
         note_id:note.id,editor_id:userId,title:titleRef.current.trim()||note.title,
         content_html:html,content_text:htmlText(html),
@@ -421,7 +421,7 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
         return;
       }
       setVersions(rows=>[backup as NoteVersion,...rows].slice(0,30));
-    }else{
+    }else if(!navigator.onLine&&canEdit){
       await draftPut(userId+':'+note.id+':blocknote-backup',{
         title:titleRef.current.trim()||note.title,html,text:htmlText(html),savedAt:Date.now(),
       }).catch(()=>undefined);
