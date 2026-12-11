@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import '@xyflow/react/dist/style.css';
+import '@xyflow/react/style.css';
 import RouteSpecificOverlays from '@/components/RouteSpecificOverlays';
 import OfflineSupport from '@/components/OfflineSupport';
 import { CampusLanguageProvider } from '@/components/CampusLanguageProvider';
