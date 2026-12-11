@@ -1,6 +1,7 @@
 'use client';
 
 
+import CafeteriaMenuGapWarning from '@/components/CafeteriaMenuGapWarning';
 import CafeteriaMenuImport, { type CafeteriaMenuImportRow } from '@/components/CafeteriaMenuImport';
 import { ContributionRankAdminGuide } from '@/components/ContributionRanks';
 import ContributionApprovalAdmin from '@/components/ContributionApprovalAdmin';
@@ -2107,6 +2108,7 @@ export default function CampusSyncAdmin() {
 
       {/* 🚀 メインコンテンツ */}
       <main className="campus-admin-main min-w-0 flex-1 bg-slate-900 p-3 sm:p-4 md:p-8 overflow-y-auto overflow-x-auto">
+        <CafeteriaMenuGapWarning refreshKey={activeTab + String(menuSaving)} onOpen={(month) => { setSelectedMenuMonth(month); setActiveTab('menu-calendar'); }} />
         
         {activeTab === 'planet-management' && <AdminPlanetManagement />}
         {activeTab === 'study-materials' && <StudyMaterialsAdmin />}
@@ -3145,7 +3147,7 @@ export default function CampusSyncAdmin() {
               </div>
             )}
 
-            <CafeteriaMenuImport selectedMonth={selectedMenuMonth} onApply={handleApplyImportedMenus} />
+            <CafeteriaMenuImport selectedMonth={selectedMenuMonth} monthLoading={menuLoading} onMonthDetected={setSelectedMenuMonth} onApply={handleApplyImportedMenus} />
 
             <div className="bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden">
               <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-800">

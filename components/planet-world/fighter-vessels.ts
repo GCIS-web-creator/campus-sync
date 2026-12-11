@@ -3,9 +3,10 @@ import { makeReflectionMap, skin, type Resources, type Section } from '@/compone
 import { applyShipSelfLight, makeGlowFactory, type ShipSelfLight } from '@/components/planet-world/ship-self-lighting';
 import type { BatteryLayout } from '@/components/planet-world/weapon-layout';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
+import { findFighter, type FighterId } from '@/lib/fighters';
 import { DEFAULT_LOADOUT, readLoadout, type Loadout, type LoadoutItemId, type LoadoutStationId } from '@/lib/ship-loadout';
 
-// Two original fifth-generation style fighters built for manoeuvring:
+// The original fifth-generation style fighters, built for manoeuvring:
 // ゼフィロス (twin-engine air superiority, canted twin tails, diamond wings) and
 // 風切 (single-engine multirole, blended wings, lift-fan hatch).
 // Modelled in ship lengths, nose toward -Z, like the other vessels.
@@ -22,14 +23,22 @@ type FighterSpec = {
   wing: Point[]; wingY: number; wingThickness: number;
   stabiliser: Point[];
   tail: { points: Point[]; x: number; y: number; cant: number; thickness: number };
-  intakes: { x: number; y: number; z: number; size: Vec };
+  intakes?: { x: number; y: number; z: number; size: Vec };
   nozzles: Array<[x: number, y: number]>;
   nozzleRadius: number;
   liftFan?: { y: number; z: number; radius: number };
   /** Leading-edge root extensions that blend the wing into the nose. */
   lerx?: Point[];
   /** Separate engine bodies with a flat tunnel between them. */
-  nacelles?: { x: number; sections: Section[] };
+  nacelles?: { x: number; sections: Section[]; from?: number; to?: number };
+  /** Variable-sweep wing: `wing` is the spread position, swung back about the pivot with speed. */
+  sweep?: { pivot: Point; angle: number };
+  /** Root and tip of the line the stores hang from, when it is not the wing itself. */
+  pylons?: [Point, Point];
+  nozzleZ?: number;
+  /** Cross-section sides of the fuselage; fewer gives flat facets. */
+  sides?: number;
+  extras?: Array<{ at: Vec; size: Vec; tone: 'paint' | 'shade' | 'void' }>;
 };
 
 /** A flat plate in the horizontal plane (x, z), centred on y. */
@@ -50,7 +59,6 @@ function fin(points: Point[], thickness: number) {
   return geometry;
 }
 
-export type FighterId = 'zephyros' | 'kazekiri' | 'boreas';
 const SPECS: Record<FighterId, FighterSpec> = {
   zephyros: {
     name: 'CampusSync Zephyros',
@@ -100,11 +108,97 @@ const SPECS: Record<FighterId, FighterSpec> = {
     lerx: [[0.02, -0.4], [0.105, -0.05], [0.075, -0.05]],
     nacelles: { x: 0.056, sections: [[0.0, 0, 0, 0.031, 0.026], [0.2, 0, 0, 0.031, 0.026], [0.36, 0, 0, 0.029, 0.024], [0.49, 0, 0, 0.024, 0.02]] },
   },
+  aardvark: {
+    name: 'F-111 Aardvark',
+    paint: '#69705c', shade: '#2f3329', accent: '#ffb35c', glass: '#12202a', reflection: ['#ffd9a8', '#eef0e6'],
+    fuselage: [
+      [-0.5, 0, 0, 0.0015, 0.0015], [-0.43, 0, 0.002, 0.016, 0.015], [-0.33, 0, 0.006, 0.038, 0.028], [-0.2, 0, 0.006, 0.054, 0.034],
+      [0, 0, 0, 0.06, 0.032], [0.2, 0, 0, 0.062, 0.03], [0.38, 0, 0, 0.056, 0.028], [0.47, 0, 0, 0.05, 0.026],
+    ],
+    facet: 0.75,
+    canopy: { z: -0.26, y: 0.034, half: [0.034, 0.016, 0.062] },
+    wing: [[0.07, -0.06], [0.43, 0.04], [0.43, 0.09], [0.07, 0.1]], wingY: 0.016, wingThickness: 0.007,
+    sweep: { pivot: [0.08, 0.02], angle: 0.8 }, pylons: [[0.06, -0.02], [0.14, 0]],
+    lerx: [[0.03, -0.2], [0.11, -0.02], [0.1, 0.1], [0.04, 0.12]],
+    stabiliser: [[0.055, 0.25], [0.2, 0.4], [0.2, 0.45], [0.055, 0.44]],
+    tail: { points: [[0.2, 0], [0.43, 0], [0.47, 0.15], [0.39, 0.15]], x: 0, y: 0.026, cant: 0, thickness: 0.006 },
+    intakes: { x: 0.072, y: -0.008, z: -0.07, size: [0.03, 0.036, 0.1] },
+    nozzles: [[-0.025, 0], [0.025, 0]], nozzleRadius: 0.022,
+  },
+  falcon: {
+    name: 'F-16 Fighting Falcon',
+    paint: '#8d969e', shade: '#525a63', accent: '#ffa64d', glass: '#5a4312', reflection: ['#ffd27f', '#e8f2ff'],
+    fuselage: [
+      [-0.5, 0, 0, 0.0015, 0.0015], [-0.43, 0, 0.002, 0.016, 0.016], [-0.32, 0, 0.006, 0.032, 0.03], [-0.2, 0, 0.006, 0.042, 0.036],
+      [0, 0, 0, 0.056, 0.036], [0.2, 0, 0, 0.056, 0.034], [0.38, 0, 0, 0.046, 0.032], [0.47, 0, 0, 0.037, 0.03],
+    ],
+    facet: 0.9,
+    canopy: { z: -0.24, y: 0.04, half: [0.024, 0.026, 0.105] },
+    wing: [[0.055, -0.08], [0.32, 0.14], [0.32, 0.22], [0.055, 0.24]], wingY: 0, wingThickness: 0.006,
+    lerx: [[0.025, -0.32], [0.07, -0.07], [0.04, -0.07]],
+    stabiliser: [[0.05, 0.3], [0.19, 0.41], [0.19, 0.46], [0.05, 0.46]],
+    tail: { points: [[0.17, 0], [0.42, 0], [0.47, 0.18], [0.39, 0.18]], x: 0, y: 0.028, cant: 0, thickness: 0.005 },
+    nozzles: [[0, 0]], nozzleRadius: 0.033,
+    extras: [{ at: [0, -0.04, -0.06], size: [0.052, 0.028, 0.22], tone: 'paint' }, { at: [0, -0.04, -0.171], size: [0.044, 0.022, 0.004], tone: 'void' }],
+  },
+  thunderbolt: {
+    name: 'A-10 Thunderbolt II',
+    paint: '#7b838a', shade: '#3d4348', accent: '#ff7a4a', glass: '#10222c', reflection: ['#c9d6dd', '#eef2f4'],
+    fuselage: [
+      [-0.5, 0, 0, 0.012, 0.012], [-0.45, 0, 0, 0.032, 0.032], [-0.33, 0, 0.004, 0.038, 0.04], [-0.2, 0, 0.006, 0.042, 0.042],
+      [0, 0, 0, 0.044, 0.038], [0.2, 0, 0, 0.036, 0.034], [0.38, 0, 0.004, 0.022, 0.022], [0.47, 0, 0.006, 0.014, 0.014],
+    ],
+    facet: 0.85,
+    canopy: { z: -0.3, y: 0.044, half: [0.025, 0.027, 0.07] },
+    wing: [[0.04, -0.07], [0.53, -0.03], [0.53, 0.07], [0.04, 0.11]], wingY: -0.024, wingThickness: 0.011,
+    stabiliser: [[0.01, 0.37], [0.18, 0.38], [0.18, 0.47], [0.01, 0.47]],
+    tail: { points: [[0.37, -0.03], [0.47, -0.03], [0.48, 0.12], [0.41, 0.12]], x: 0.18, y: -0.014, cant: 0, thickness: 0.006 },
+    nacelles: { x: 0.094, from: 0.06, to: 0.34, sections: [[0.06, 0, 0.05, 0.04, 0.04], [0.14, 0, 0.05, 0.046, 0.046], [0.26, 0, 0.05, 0.038, 0.038], [0.34, 0, 0.05, 0.028, 0.028]] },
+    nozzles: [[-0.094, 0.05], [0.094, 0.05]], nozzleRadius: 0.019, nozzleZ: 0.35,
+    extras: [
+      { at: [-0.062, 0.042, 0.2], size: [0.04, 0.012, 0.09], tone: 'shade' }, { at: [0.062, 0.042, 0.2], size: [0.04, 0.012, 0.09], tone: 'shade' },
+      { at: [-0.094, 0.05, 0.057], size: [0.056, 0.056, 0.004], tone: 'void' }, { at: [0.094, 0.05, 0.057], size: [0.056, 0.056, 0.004], tone: 'void' },
+      { at: [0, -0.012, -0.52], size: [0.012, 0.012, 0.06], tone: 'shade' },
+    ],
+  },
+  nighthawk: {
+    name: 'F-117 Nighthawk',
+    paint: '#17191d', shade: '#0b0c0f', accent: '#ff6a5c', glass: '#2c2208', reflection: ['#8a93a5', '#3a4050'],
+    fuselage: [
+      [-0.5, 0, 0, 0.0015, 0.0015], [-0.4, 0, 0.004, 0.03, 0.018], [-0.28, 0, 0.012, 0.064, 0.034], [-0.18, 0, 0.018, 0.092, 0.05],
+      [0, 0, 0.008, 0.11, 0.042], [0.16, 0, 0.004, 0.1, 0.032], [0.3, 0, 0, 0.068, 0.018], [0.42, 0, 0, 0.034, 0.008],
+    ],
+    facet: 0.5, sides: 6,
+    canopy: { z: -0.25, y: 0.054, half: [0.026, 0.018, 0.055] },
+    wing: [[0.07, -0.22], [0.33, 0.24], [0.33, 0.31], [0.07, 0.2]], wingY: -0.004, wingThickness: 0.008,
+    stabiliser: [],
+    tail: { points: [[0.24, 0], [0.38, 0], [0.5, 0.13], [0.43, 0.13]], x: 0.022, y: 0.014, cant: 0.75, thickness: 0.006 },
+    intakes: { x: 0.062, y: 0.034, z: -0.09, size: [0.04, 0.016, 0.06] },
+    nozzles: [[-0.034, 0.006], [0.034, 0.006]], nozzleRadius: 0.012, nozzleZ: 0.37,
+  },
+  tomcat: {
+    name: 'F-14 Tomcat',
+    paint: '#9aa1a6', shade: '#4a5158', accent: '#ff9a3c', glass: '#10242e', reflection: ['#ffc27a', '#eaf3ff'],
+    fuselage: [
+      [-0.5, 0, 0, 0.0015, 0.0015], [-0.43, 0, 0.002, 0.015, 0.015], [-0.33, 0, 0.01, 0.032, 0.032], [-0.2, 0, 0.012, 0.04, 0.036],
+      [0, 0, 0.006, 0.058, 0.026], [0.2, 0, 0.002, 0.052, 0.018], [0.36, 0, 0, 0.032, 0.012], [0.45, 0, 0, 0.014, 0.008],
+    ],
+    facet: 0.75,
+    canopy: { z: -0.24, y: 0.046, half: [0.022, 0.022, 0.115] },
+    wing: [[0.11, -0.04], [0.5, 0.09], [0.5, 0.15], [0.11, 0.14]], wingY: 0.006, wingThickness: 0.007,
+    sweep: { pivot: [0.13, 0.04], angle: 0.78 }, pylons: [[0.095, 0], [0.16, 0.06]],
+    lerx: [[0.03, -0.24], [0.16, 0.03], [0.16, 0.12], [0.05, 0.14]],
+    stabiliser: [[0.12, 0.3], [0.27, 0.45], [0.27, 0.5], [0.12, 0.47]],
+    tail: { points: [[0.25, 0], [0.44, 0], [0.47, 0.14], [0.4, 0.14]], x: 0.1, y: 0.026, cant: 0.09, thickness: 0.005 },
+    intakes: { x: 0.082, y: -0.012, z: -0.1, size: [0.036, 0.044, 0.12] },
+    nozzles: [[-0.082, -0.012], [0.082, -0.012]], nozzleRadius: 0.026,
+    nacelles: { x: 0.082, sections: [[0.0, 0, -0.012, 0.028, 0.03], [0.2, 0, -0.012, 0.032, 0.032], [0.36, 0, -0.012, 0.029, 0.029], [0.49, 0, -0.012, 0.025, 0.025]] },
+  },
 };
 
 /** Where each hardpoint hangs: along the wing for the pairs, on the centreline for the belly. */
 function stationPoints(spec: FighterSpec): Record<LoadoutStationId, Array<[x: number, y: number, z: number]>> {
-  const [root, tip] = spec.wing;
+  const [root, tip] = spec.pylons ?? spec.wing;
   const at = (t: number): [number, number] => [root[0] + (tip[0] - root[0]) * t, root[1] + (tip[1] - root[1]) * t];
   const pair = (t: number, dz: number, y: number): Array<[number, number, number]> => {
     const [x, z] = at(t);
@@ -142,7 +236,7 @@ function layoutFor(spec: FighterSpec, loadout: Loadout = DEFAULT_LOADOUT): Batte
 }
 export const fighterLayout = (id: FighterId, loadout: Loadout) => layoutFor(SPECS[id], loadout);
 
-function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: FighterSpec, loadout: Loadout) {
+function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: FighterSpec, loadout: Loadout, canBurn: boolean) {
   const ship = new THREE.Group();
   ship.name = spec.name;
   const hull = new THREE.Group();
@@ -171,36 +265,49 @@ function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: 
   };
 
   // Fuselage, canopy and intakes.
-  add(skin(spec.fuselage, spec.facet, -0.5, 0.48, 0, Math.PI * 2, 64, 12), paint);
+  add(skin(spec.fuselage, spec.facet, -0.5, 0.48, 0, Math.PI * 2, 64, spec.sides ?? 12), paint);
   const canopy = add(new THREE.SphereGeometry(1, 20, 12), glass, [0, spec.canopy.y, spec.canopy.z]);
   canopy.scale.set(...spec.canopy.half);
-  for (const side of [-1, 1]) {
-    const { x, y, z, size } = spec.intakes;
+  for (const side of spec.intakes ? [-1, 1] : []) {
+    const { x, y, z, size } = spec.intakes!;
     const body = add(new THREE.BoxGeometry(...size), shade, [side * x, y, z]);
     body.rotation.y = side * -0.06;
     add(new THREE.BoxGeometry(size[0] * 0.8, size[1] * 0.8, 0.004), voidBlack, [side * x, y, z - size[2] / 2 - 0.001]);
   }
 
   // Wings, stabilisers and canted tails: the surfaces that make it turn on a point.
+  const swings: Array<{ pivot: THREE.Group; side: number }> = [];
   for (const side of [-1, 1]) {
     const mirrored = (points: Point[]) => points.map(([x, z]) => [side * x, z] as Point);
     const wing = add(plate(mirrored(spec.wing), spec.wingThickness), paint, [0, spec.wingY, 0]);
     wing.name = 'wing';
-    add(plate(mirrored(spec.stabiliser), spec.wingThickness * 0.8), shade, [0, spec.wingY, 0]);
-    const tail = add(fin(spec.tail.points, spec.tail.thickness), paint, [side * spec.tail.x, spec.tail.y, 0]);
-    tail.rotation.z = -side * spec.tail.cant;
+    if (spec.stabiliser.length) add(plate(mirrored(spec.stabiliser), spec.wingThickness * 0.8), shade, [0, spec.wingY, 0]);
+    // A single fin on the centreline is drawn once.
+    if (spec.tail.x > 0 || side > 0) {
+      const tail = add(fin(spec.tail.points, spec.tail.thickness), paint, [side * spec.tail.x, spec.tail.y, 0]);
+      tail.rotation.z = -side * spec.tail.cant;
+    }
     // Leading-edge running lights and wingtip lamps.
     const [, tip] = spec.wing;
     const lampMesh = add(new THREE.SphereGeometry(0.0035, 8, 6), lamp, [side * tip[0], spec.wingY, tip[1] - 0.002]);
     lampMesh.name = 'wingtip';
+    if (spec.sweep) {
+      const [px, pz] = spec.sweep.pivot;
+      const pivot = new THREE.Group();
+      pivot.position.set(side * px, 0, pz);
+      hull.add(pivot);
+      for (const mesh of [wing, lampMesh]) { pivot.add(mesh); mesh.position.x -= side * px; mesh.position.z -= pz; }
+      swings.push({ pivot, side });
+    }
   }
+  for (const extra of spec.extras ?? []) add(new THREE.BoxGeometry(...extra.size), { paint, shade, void: voidBlack }[extra.tone], extra.at);
   if (spec.lerx) {
     for (const side of [-1, 1]) add(plate(spec.lerx.map(([x, z]) => [side * x, z] as Point), spec.wingThickness * 0.9), paint, [0, spec.wingY + 0.002, 0]);
   }
   if (spec.nacelles) {
     for (const side of [-1, 1]) {
       const sections = spec.nacelles.sections.map(([z, , y, hw, hh]) => [z, side * spec.nacelles!.x, y, hw, hh] as Section);
-      add(skin(sections, 0.7, 0.0, 0.49, 0, Math.PI * 2, 20, 12), paint);
+      add(skin(sections, 0.7, spec.nacelles.from ?? 0, spec.nacelles.to ?? 0.49, 0, Math.PI * 2, 20, 12), paint);
     }
   }
   if (spec.liftFan) {
@@ -235,22 +342,22 @@ function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: 
   // Wings: ribs, hinge lines and darker control surfaces (flaps and ailerons) on the trailing edge.
   for (const side of [-1, 1]) {
     const [root, tip, tipRear, rootRear] = spec.wing;
-    for (let i = 1; i < 7; i += 1) {
+    for (let i = 1; !spec.sweep && i < 7; i += 1) {
       const t = i / 7;
       const lead = [root[0] + (tip[0] - root[0]) * t, root[1] + (tip[1] - root[1]) * t];
       const trail = [rootRear[0] + (tipRear[0] - rootRear[0]) * t, rootRear[1] + (tipRear[1] - rootRear[1]) * t];
       greeble(seamMaterial, [side * (lead[0] + trail[0]) / 2, spec.wingY + spec.wingThickness / 2 + 0.0004, (lead[1] + trail[1]) / 2], [0.0012, 0.0006, Math.abs(trail[1] - lead[1]) * 0.92]);
     }
-    for (const [t0, t1] of [[0.08, 0.5], [0.55, 0.95]] as const) {
+    for (const [t0, t1] of spec.sweep ? [] : [[0.08, 0.5], [0.55, 0.95]] as const) {
       const x = (root[0] + (tip[0] - root[0]) * (t0 + t1) / 2 + rootRear[0] + (tipRear[0] - rootRear[0]) * (t0 + t1) / 2) / 2;
       const zt = rootRear[1] + (tipRear[1] - rootRear[1]) * (t0 + t1) / 2;
       greeble(shade, [side * x * 0.96, spec.wingY + spec.wingThickness / 2 + 0.0008, zt - 0.03], [Math.abs((tip[0] - root[0]) * (t1 - t0)) * 0.9, 0.0012, 0.045]);
     }
     // Tail: rudder insert and hinge.
-    greeble(shade, [side * (spec.tail.x + 0.012), spec.tail.y + 0.05, 0.37], [0.0018, 0.06, 0.04]);
+    if (spec.tail.cant > 0.2) greeble(shade, [side * (spec.tail.x + 0.012), spec.tail.y + 0.05, 0.37], [0.0018, 0.06, 0.04]);
     // Sensor blisters and formation lights.
     greeble(lamp, [side * (spec.fuselage[3][3] + 0.001), 0.004, -0.27], [0.003, 0.004, 0.012]);
-    greeble(lamp, [side * 0.1, spec.wingY + 0.004, 0.2], [0.004, 0.002, 0.02]);
+    if (!spec.sweep) greeble(lamp, [side * 0.1, spec.wingY + 0.004, 0.1], [0.004, 0.002, 0.02]);
   }
   // Nose: a pitot boom and a sensor window ring behind it.
   const probe = new THREE.CylinderGeometry(0.0006, 0.001, 0.05, 6);
@@ -342,15 +449,16 @@ function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: 
   const plumes: THREE.Mesh[] = [];
   const plumeMaterial = keep(new THREE.MeshBasicMaterial({ color: spec.accent, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   const r = spec.nozzleRadius;
+  const nozzleZ = spec.nozzleZ ?? 0.49;
   for (const [x, y] of spec.nozzles) {
     const bell = new THREE.CylinderGeometry(r, r * 1.15, r * 2.4, 18, 1, true);
     bell.rotateX(Math.PI / 2);
-    add(bell, shade, [x, y, 0.49]);
-    add(new THREE.CircleGeometry(r * 0.95, 18), voidBlack, [x, y, 0.488]);
-    const plume = add(new THREE.ConeGeometry(r * 0.9, r * 9, 16, 1, true).rotateX(-Math.PI / 2), plumeMaterial, [x, y, 0.5 + r * 4.8]);
+    add(bell, shade, [x, y, nozzleZ]);
+    add(new THREE.CircleGeometry(r * 0.95, 18), voidBlack, [x, y, nozzleZ - 0.002]);
+    const plume = add(new THREE.ConeGeometry(r * 0.9, r * 9, 16, 1, true).rotateX(-Math.PI / 2), plumeMaterial, [x, y, nozzleZ + 0.01 + r * 4.8]);
     plumes.push(plume);
     const sprite = glow(spec.accent, r * 7, 0.9);
-    sprite.position.set(x, y, 0.505);
+    sprite.position.set(x, y, nozzleZ + 0.015);
     hull.add(sprite);
     halos.push({ material: sprite.material, opacity: 0.9 });
     haloSprites.push(sprite);
@@ -359,7 +467,13 @@ function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: 
   // 1 is full thrust (the default); above 1 is the afterburner: long white-hot plumes and big halos. Lower values dim.
   const cool = new THREE.Color(spec.accent);
   const hot = new THREE.Color('#fff4d6');
-  ship.userData.setThrust = (intensity: number) => {
+  // 0 is wings spread (slow), 1 fully swept (fast).
+  if (spec.sweep) ship.userData.setSweep = (amount: number) => {
+    const angle = Math.max(0, Math.min(1, amount)) * spec.sweep!.angle;
+    swings.forEach(({ pivot, side }) => { pivot.rotation.y = -side * angle; });
+  };
+  ship.userData.setThrust = (requested: number) => {
+    const intensity = canBurn ? requested : Math.min(1, requested);
     const burn = Math.max(0, Math.min(1, (intensity - 1) / 0.7));
     const base = Math.min(1, intensity);
     plumes.forEach((plume) => {
@@ -377,6 +491,5 @@ function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: 
   return ship;
 }
 
-export const makeZephyros = (renderer: THREE.WebGLRenderer, resources: Resources) => makeFighter(renderer, resources, SPECS.zephyros, readLoadout('zephyros'));
-export const makeBoreas = (renderer: THREE.WebGLRenderer, resources: Resources) => makeFighter(renderer, resources, SPECS.boreas, readLoadout('boreas'));
-export const makeKazekiri = (renderer: THREE.WebGLRenderer, resources: Resources) => makeFighter(renderer, resources, SPECS.kazekiri, readLoadout('kazekiri'));
+export const makeFighterVessel = (renderer: THREE.WebGLRenderer, resources: Resources, id: FighterId) =>
+  makeFighter(renderer, resources, SPECS[id], readLoadout(id), findFighter(id)!.afterburner);

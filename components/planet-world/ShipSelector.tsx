@@ -2,9 +2,9 @@
 
 import { useSyncExternalStore } from 'react';
 import { LOADOUT_ITEMS, LOADOUT_STATIONS, parseLoadout, readLoadoutRaw, subscribeLoadout, writeLoadout, type LoadoutItemId } from '@/lib/ship-loadout';
+import { findFighter } from '@/lib/fighters';
 import { DEFAULT_SHIP_ID, SHIPS, readSelectedShip, subscribeSelectedShip, writeSelectedShip } from '@/lib/ship-selection';
 
-const FIGHTERS: readonly string[] = ['zephyros', 'kazekiri', 'boreas'];
 
 function LoadoutPicker({ ship }: { ship: string }) {
   const raw = useSyncExternalStore(subscribeLoadout, () => readLoadoutRaw(ship), () => '');
@@ -39,7 +39,7 @@ export default function ShipSelector() {
           </button>
         ))}
       </div>
-      {FIGHTERS.includes(selected) && <LoadoutPicker ship={selected} />}
+      {findFighter(selected) && <LoadoutPicker ship={selected} />}
     </div>
   );
 }

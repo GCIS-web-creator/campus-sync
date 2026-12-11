@@ -1,5 +1,6 @@
 'use client';
 
+import { dominantMenuMonth, menuMonthValue } from '@/lib/cafeteria-month';
 import React, { useRef, useState } from 'react';
 import { ScanText, CheckCircle2, AlertCircle, Loader2, X, Plus } from 'lucide-react';
 
@@ -13,7 +14,7 @@ export type CafeteriaMenuImportRow = {
   is_closed: boolean;
 };
 
-type Props = { selectedMonth: string; onApply: (rows: CafeteriaMenuImportRow[]) => void };
+type Props = { selectedMonth: string; monthLoading: boolean; onMonthDetected: (month: string) => void; onApply: (rows: CafeteriaMenuImportRow[]) => void };
 type Box = { x0: number; y0: number; x1: number; y1: number };
 type OcrWord = { text: string; confidence?: number; bbox: Box };
 type OcrWorker = {
@@ -803,6 +804,18 @@ function cleanPdfMenuText(value: string): string {
     .slice(0, 100);
 }
 
+async function readPdfText(file: File): Promise<string> {
+  if (!window.pdfjsLib) throw new Error('PDF読み取り機能を初期化できません。');
+  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: PDFJS_CMAP_URL, cMapPacked: true }).promise;
+  let text = '';
+  for (let number = 1; number <= Math.min(5, pdf.numPages); number += 1) {
+    const page = await pdf.getPage(number);
+    const content = await page.getTextContent();
+    text += groupPdfTextLines(pdfTextBoxes(content.items, page.getViewport({ scale: 1 }))).map(line => line.text).join('\n');
+  }
+  return text;
+}
+
 async function extractPdfTextRows(
   file: File,
   selectedMonth: string,
@@ -920,7 +933,7 @@ const MENU_FIELDS = [
   { key: 'noodles', label: '麺類' },
 ] as const;
 
-export default function CafeteriaMenuImport({ selectedMonth, onApply }: Props) {
+export default function CafeteriaMenuImport({ selectedMonth, monthLoading, onMonthDetected, onApply }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<CafeteriaMenuImportRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -928,6 +941,7 @@ export default function CafeteriaMenuImport({ selectedMonth, onApply }: Props) {
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
   const [applied, setApplied] = useState(false);
+  const [switched, setSwitched] = useState('');
 
   const updateRow = (index: number, patch: Partial<CafeteriaMenuImportRow>) => {
     setRows(current => current.map((row, rowIndex) => rowIndex === index ? { ...row, ...patch } : row));
@@ -941,20 +955,30 @@ export default function CafeteriaMenuImport({ selectedMonth, onApply }: Props) {
     const isPdfFile = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
     if (!isPdfFile && !file.type.startsWith('image/')) { setError('PDF・画像ファイルを選択してください。'); return; }
 
-    setLoading(true); setRows([]); setError(''); setWarning(''); setApplied(false);
+    setLoading(true); setRows([]); setError(''); setWarning(''); setApplied(false); setSwitched('');
     let worker: OcrWorker | null = null;
     try {
       let extracted: CafeteriaMenuImportRow[] = [];
       let detectedMonths: number[] = [];
       let lowConfidence = 0;
       let directPdfTextUsed = false;
+      let month = selectedMonth;
+      // Follow the dates printed on the sheet, so nobody has to switch the month by hand.
+      const followSheetMonth = (text: string) => {
+        const found = dominantMenuMonth(text);
+        if (!found || found === Number(month.slice(5, 7))) return;
+        month = menuMonthValue(found, new Date());
+        onMonthDetected(month);
+        setSwitched('PDF・写真の日付に合わせて、対象月を' + Number(month.slice(0, 4)) + '年' + found + '月に切り替えました。');
+      };
 
       if (isPdfFile) {
         // Excel等から出力された通常のPDFは、文字と座標を直接読む。
         // 文字レイヤーがないスキャンPDFだけ、従来の日本語OCRへフォールバックする。
         setProgress('PDF内の文字・列位置を直接解析しています...');
         await loadPdfLibrary();
-        const direct = await extractPdfTextRows(file, selectedMonth, message => setProgress(message));
+        followSheetMonth(await readPdfText(file));
+        const direct = await extractPdfTextRows(file, month, message => setProgress(message));
         extracted.push(...direct.rows);
         detectedMonths.push(...direct.detectedMonths);
         directPdfTextUsed = direct.rows.length > 0;
@@ -992,10 +1016,11 @@ export default function CafeteriaMenuImport({ selectedMonth, onApply }: Props) {
           setProgress('日付と表の位置を検出中... ' + (index + 1) + '/' + canvases.length + 'ページ');
           await worker.setParameters({ tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' });
           const result = await worker.recognize(canvases[index]);
+          if (index === 0) followSheetMonth((result.data.words || []).map(word => word.text).join(''));
           const page = await extractRows(
             canvases[index],
             result.data.words || [],
-            selectedMonth,
+            month,
             worker,
             (completed, total) => setProgress('献立名を2方式で照合中... ' + completed + '/' + total + '日分'),
           );
@@ -1060,6 +1085,7 @@ export default function CafeteriaMenuImport({ selectedMonth, onApply }: Props) {
       </div>
       <p className="text-[11px] leading-relaxed text-slate-500">ファイルはこのブラウザ内で処理され、CampusSyncやSupabaseにはアップロード・保存されません。初回のみ日本語OCR用データを外部配信元から取得します。</p>
       {progress && <div className="flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs text-cyan-200">{loading && <Loader2 size={14} className="animate-spin" />}{progress}</div>}
+      {switched && <div role="status" className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2.5 text-xs text-cyan-200">{switched}</div>}
       {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-xs leading-relaxed text-red-300"><AlertCircle size={15} className="mt-0.5 shrink-0" />{error}</div>}
       {warning && rows.length > 0 && <div className="flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-amber-200"><AlertCircle size={15} className="mt-0.5 shrink-0" />{warning}</div>}
       {rows.length > 0 && (
@@ -1106,7 +1132,7 @@ export default function CafeteriaMenuImport({ selectedMonth, onApply }: Props) {
                 if (!validRows.length) { setError('対象年月に一致する日付がありません。日付を確認してください。'); return; }
                 onApply(validRows); setApplied(true); setError('');
               }}
-              disabled={applied || rows.some(row => !row.service_date.startsWith(selectedMonth + '-'))}
+              disabled={applied || monthLoading || rows.some(row => !row.service_date.startsWith(selectedMonth + '-'))}
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-xs font-black text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {applied ? <CheckCircle2 size={15} /> : <Plus size={15} />}
