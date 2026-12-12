@@ -6,6 +6,7 @@ import {
   LockKeyhole, RefreshCw, Sparkles, Sprout, Wallet, Zap,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import PlanetResearchFlow from '@/components/PlanetResearchFlow';
 import {
   getPlanetTechnologyBranchNodes,
   getPlanetTechnologyNode,
@@ -164,6 +165,29 @@ export default function PlanetTechnologyTree({ isDarkMode = false }: Props) {
     );
   };
 
+  const branchFlowItems = visibleBranches.map(node => {
+    const state = getPlanetTechnologyNodeState(node, stage, purchased);
+    const isPurchased = state === 'purchased';
+    const onOpen = () => {
+      setSelectedBranchId(node.branchId);
+      setShowBranchList(false);
+    };
+    const action = isPurchased
+      ? <button type="button" onClick={onOpen} className="w-full rounded-lg bg-emerald-600 px-3 py-2 text-[10px] font-black text-white hover:bg-emerald-500">研究を進める</button>
+      : renderPurchaseButton(node);
+    return {
+      id: node.id,
+      branchId: node.branchId,
+      title: node.title,
+      description: node.description,
+      costMp: node.costMp,
+      requiredStage: node.requiredStage,
+      state,
+      action,
+      onOpen,
+    };
+  });
+
   if (loading) {
     return <div className={'flex min-h-52 items-center justify-center gap-3 rounded-2xl border p-6 ' + panel}><RefreshCw size={17} className="animate-spin text-cyan-500"/>技術ツリーを準備しています…</div>;
   }
@@ -286,30 +310,7 @@ export default function PlanetTechnologyTree({ isDarkMode = false }: Props) {
                 <h3 className="text-sm font-black">研究分野を選択</h3>
                 <span className={'text-[10px] ' + muted}>文明 Stage {stage} · {purchasedBranches.length}/13 分野</span>
               </div>
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {visibleBranches.map((node, index) => {
-                  const Icon = BRANCH_ICONS[index % BRANCH_ICONS.length];
-                  const state = getPlanetTechnologyNodeState(node, stage, purchased);
-                  const isPurchased = state === 'purchased';
-                  return (
-                    <article key={node.id} className={'rounded-xl border p-3 ' + (isPurchased ? 'border-emerald-500/25 bg-emerald-500/5' : dark ? 'border-slate-700 bg-slate-800/50' : 'border-slate-200 bg-slate-50/70')}>
-                      <div className="flex items-start gap-3">
-                        <span className={'rounded-xl p-2 ' + (isPurchased ? 'bg-emerald-500/10 text-emerald-600' : 'bg-cyan-500/10 text-cyan-600')}><Icon size={18}/></span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-black">{node.title}</p>
-                          <p className={'mt-1 text-[9px] leading-4 ' + muted}>{node.description}</p>
-                        </div>
-                      </div>
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                        <span className={'text-[10px] font-bold ' + muted}>{number(node.costMp)} MP · Stage {node.requiredStage}</span>
-                        {isPurchased ? (
-                          <button type="button" onClick={() => { setSelectedBranchId(node.branchId); setShowBranchList(false); }} className="rounded-lg bg-emerald-600 px-3 py-2 text-[10px] font-black text-white hover:bg-emerald-500">研究を進める</button>
-                        ) : renderPurchaseButton(node)}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+              <PlanetResearchFlow branches={branchFlowItems} isDarkMode={dark} />
               <p className={'text-[10px] leading-5 ' + muted}>各分野の中には10テーマがあり、各テーマは10段階に発展します。前の研究を解放すると次の研究が開きます。</p>
             </>
           )}

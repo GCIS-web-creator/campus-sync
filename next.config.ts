@@ -16,6 +16,15 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // OpenCV.js has Node-oriented fallback references in optional package paths.
+  // Redirect only browser bundles; the scanner uses its browser/WASM runtime.
+  turbopack: {
+    resolveAlias: {
+      fs: { browser: './lib/browser-node-builtin-stub.ts' },
+      path: { browser: './lib/browser-node-builtin-stub.ts' },
+      crypto: { browser: './lib/browser-node-builtin-stub.ts' },
+    },
+  },
 };
 
 export default nextConfig;

@@ -43,7 +43,16 @@
     "web-push": "^3.6.7",
     "sharp": "^0.34.5",
     "three": "^0.170.0",
-    "pdf-lib": "^1.17.1"
+    "pdf-lib": "^1.17.1",
+    "@techstark/opencv-js": "5.0.0-release.1",
+    "fuse.js": "7.5.0",
+    "pdfjs-dist": "6.5.438",
+    "echarts": "6.1.0",
+    "mathlive": "0.111.4",
+    "@xyflow/react": "13.0.3",
+    "@blocknote/core": "0.57.1",
+    "@blocknote/react": "0.57.1",
+    "@blocknote/ariakit": "0.57.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

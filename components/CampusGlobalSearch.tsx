@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Fuse from 'fuse.js';
 import { Search, X, ArrowUpRight, Command } from 'lucide-react';
 
 export type CampusSearchItem = {
@@ -39,18 +40,29 @@ export default function CampusGlobalSearch({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
+  const searchIndex = useMemo(() => new Fuse(items, {
+    keys: [
+      { name: 'title', weight: 3 },
+      { name: 'keywords', weight: 2.2 },
+      { name: 'kind', weight: 1.5 },
+      { name: 'description', weight: 1 },
+      { name: 'tab', weight: 0.6 },
+    ],
+    threshold: 0.34,
+    ignoreLocation: true,
+    minMatchCharLength: 1,
+    shouldSort: true,
+  }), [items]);
+
   const results = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase();
-    const ranked = items.map(item => {
-      const title = item.title.toLocaleLowerCase();
-      const description = item.description.toLocaleLowerCase();
-      const keywords = (item.keywords || []).join(' ').toLocaleLowerCase();
-      const text = [title, description, keywords, item.kind.toLocaleLowerCase()].join(' ');
-      const score = !q ? 0 : title === q ? 100 : title.startsWith(q) ? 50 : keywords.includes(q) ? 30 : text.includes(q) ? 10 : -1;
-      return { item, score };
-    }).filter(entry => entry.score >= 0);
-    return ranked.sort((a, b) => b.score - a.score || a.item.title.localeCompare(b.item.title, 'ja')).slice(0, 30).map(entry => entry.item);
-  }, [items, query]);
+    const q = query.trim();
+    if (!q) {
+      return [...items]
+        .sort((a, b) => a.title.localeCompare(b.title, 'ja'))
+        .slice(0, 30);
+    }
+    return searchIndex.search(q, { limit: 30 }).map(result => result.item);
+  }, [items, query, searchIndex]);
 
   if (!open) return null;
 

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import PdfDocumentViewer from '@/components/PdfDocumentViewer';
 import { supabase } from '@/lib/supabase';
 import { compressImageFile } from '@/lib/compress-image-file';
 import { getOfflineMaterial, listOfflineMaterials, removeOfflineMaterial, saveOfflineMaterial as saveOfflineMaterialToDevice } from '@/lib/offline-materials';
@@ -652,7 +653,7 @@ export default function StudentMaterialsLibrary({ isDarkMode = false }: { isDark
             </div>
             <div className="min-h-0 flex-1 bg-slate-900 p-2">
               {preview.item.mime_type === 'application/pdf'
-                ? <iframe title={preview.item.title} src={preview.url} className="h-full w-full rounded-lg bg-white" />
+                ? <PdfDocumentViewer title={preview.item.title} url={preview.url} />
                 : <div className="flex h-full items-center justify-center overflow-auto"><img src={preview.url} alt={preview.item.title} className="max-h-full max-w-full object-contain" /></div>}
             </div>
           </div>

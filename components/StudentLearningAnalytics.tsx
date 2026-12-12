@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import StudentLearningCharts from '@/components/StudentLearningCharts';
 import { BarChart3, ChevronLeft, ChevronRight, Clock3, TrendingDown, TrendingUp } from 'lucide-react';
 
 export type LearningAnalyticsSession = {
@@ -261,42 +262,13 @@ export default function StudentLearningAnalytics({ sessions, isDarkMode = false 
       <article className={panel}><p className={'text-[10px] font-bold ' + muted}>学習した日・回数</p><p className="mt-2 text-xl font-black tabular-nums text-amber-500 sm:text-2xl">{studyDayCount}<span className="ml-1 text-xs">日</span></p><p className={'mt-1 text-[9px] ' + muted}>{currentSessions.length}セッション</p></article>
     </section>
 
-    <section className={panel}>
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-2"><div><p className="text-[10px] font-black tracking-widest text-cyan-600">TIME TREND</p><h3 className={'mt-1 text-base font-black ' + text}>学習時間の推移</h3></div><span className={'text-[10px] ' + muted}>{period === 'year' || daysInRange > 180 ? '月別' : period === '90days' || daysInRange > 42 ? '週別' : '日別'}</span></div>
-      {trend.length ? <div className="overflow-x-auto pb-1"><div className="flex h-48 min-w-full items-end gap-1.5" style={{ minWidth: trend.length > 14 ? trend.length * 28 + 'px' : '100%' }}>
-        {trend.map(item => <div key={item.startKey} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-          <span className={'whitespace-nowrap text-[8px] font-bold ' + muted}>{item.seconds > 0 ? formatCompact(item.seconds) : '—'}</span>
-          <div className={'flex h-32 w-full items-end overflow-hidden rounded-t-md ' + (dark ? 'bg-slate-900' : 'bg-slate-100')} title={item.label + ' ' + formatDuration(item.seconds)}>
-            <div className="w-full rounded-t-md bg-gradient-to-t from-cyan-700 via-cyan-500 to-sky-300 transition-all" style={{ height: (item.seconds > 0 ? Math.max(4, item.seconds / trendMax * 100) : 0) + '%' }}/>
-          </div><span className={'whitespace-nowrap text-[8px] font-semibold ' + muted}>{item.label}</span>
-        </div>)}
-      </div></div> : <p className={'py-8 text-center text-xs ' + muted}>この期間の記録はありません。</p>}
-      <div className={'mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[10px] ' + softBorder + ' ' + muted}><span>選択期間：{formatDuration(currentTotal)}</span><span>直前期間：{formatDuration(previousTotal)}</span><span>差：{delta > 0 ? '+' : delta < 0 ? '−' : ''}{formatDuration(Math.abs(delta))}</span></div>
-    </section>
-
-    <div className="grid gap-4 lg:grid-cols-2">
-      <section className={panel}>
-        <div className="mb-4"><p className="text-[10px] font-black tracking-widest text-violet-500">SUBJECT MIX</p><h3 className={'mt-1 text-base font-black ' + text}>教科別の学習時間</h3><p className={'mt-1 text-[10px] ' + muted}>選択した期間における教科ごとの内訳</p></div>
-        {subjectTotals.length ? <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
-          <div className="relative h-36 w-36 shrink-0 rounded-full" style={{ background: donutGradient }}><div className={'absolute inset-5 flex flex-col items-center justify-center rounded-full ' + (dark ? 'bg-slate-800' : 'bg-white')}><span className={'text-[9px] font-bold ' + muted}>合計</span><b className={'text-sm font-black ' + text}>{formatCompact(subjectSum)}</b></div></div>
-          <div className="w-full min-w-0 space-y-2">{subjectTotals.map(([name, seconds], index) => <div key={name} className="flex items-center gap-2 text-xs"><span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: SUBJECT_COLORS[index % SUBJECT_COLORS.length] }}/><span className={'min-w-0 flex-1 truncate font-bold ' + text}>{name}</span><span className={'shrink-0 text-[10px] ' + muted}>{Math.round(seconds / Math.max(1, subjectSum) * 100)}%</span><b className={'w-16 shrink-0 text-right text-[10px] tabular-nums ' + text}>{formatDuration(seconds)}</b></div>)}</div>
-        </div> : <p className={'py-8 text-center text-xs ' + muted}>この期間の教科別記録はありません。</p>}
-      </section>
-
-      <section className={panel}>
-        <div className="mb-4"><p className="text-[10px] font-black tracking-widest text-emerald-500">WEEKDAY PATTERN</p><h3 className={'mt-1 text-base font-black ' + text}>曜日別の平均学習時間</h3><p className={'mt-1 text-[10px] ' + muted}>各曜日が期間内に登場した日数で平均化</p></div>
-        <div className="grid grid-cols-7 items-end gap-2">
-          {weekdayStats.map((item, index) => <div key={item.label} className="flex min-w-0 flex-col items-center gap-2"><span className={'whitespace-nowrap text-[8px] font-bold ' + muted}>{item.average > 0 ? formatCompact(item.average) : '—'}</span><div className={'flex h-28 w-full items-end overflow-hidden rounded-lg ' + (dark ? 'bg-slate-900' : 'bg-slate-100')}><div className="w-full rounded-t-lg bg-gradient-to-t from-emerald-700 to-lime-400" style={{ height: (item.average > 0 ? Math.max(4, item.average / weekdayMax * 100) : 0) + '%' }}/></div><span className={'text-[10px] font-black ' + (index >= 5 ? 'text-rose-500' : text)}>{item.label}</span><span className={'text-[8px] ' + muted}>{item.days}日</span></div>)}
-        </div>
-      </section>
-    </div>
-
-    <section className={panel}>
-      <div className="mb-3"><p className="text-[10px] font-black tracking-widest text-amber-500">TIME OF DAY</p><h3 className={'mt-1 text-base font-black ' + text}>時間帯別の学習量</h3><p className={'mt-1 text-[10px] ' + muted}>セッションの開始時刻をもとに集計</p></div>
-      <div className="overflow-x-auto pb-1"><div className="flex min-w-[560px] items-end gap-1.5">
-        {hourStats.map(item => <div key={item.hour} className="flex min-w-0 flex-1 flex-col items-center gap-1"><span className={'text-[8px] ' + muted}>{item.seconds ? formatCompact(item.seconds) : ''}</span><div className={'flex h-24 w-full items-end overflow-hidden rounded-t-md ' + (dark ? 'bg-slate-900' : 'bg-slate-100')}><div className="w-full rounded-t-md bg-gradient-to-t from-violet-700 to-fuchsia-400" style={{ height: (item.seconds > 0 ? Math.max(3, item.seconds / hourMax * 100) : 0) + '%' }}/></div><span className={'text-[8px] ' + muted}>{item.hour % 3 === 0 ? pad(item.hour) : ''}</span></div>)}
-      </div></div><p className={'mt-2 text-right text-[9px] ' + muted}>時刻は日本時間の端末設定に基づきます。</p>
-    </section>
+    <StudentLearningCharts
+      trend={trend.map(item => ({ label: item.label, seconds: item.seconds }))}
+      subjects={subjectTotals}
+      weekdays={weekdayStats}
+      hours={hourStats}
+      dark={dark}
+    />
 
     <section className={panel}>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2"><div><p className="text-[10px] font-black tracking-widest text-cyan-600">LEARNING CALENDAR</p><h3 className={'mt-1 text-base font-black ' + text}>学習カレンダー</h3><p className={'mt-1 text-[10px] ' + muted}>色が濃いほど、その日の学習時間が長くなります。</p></div><div className="flex items-center gap-1"><button type="button" aria-label="前の月" onClick={() => { const next = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1); setCalendarMonth(next); setSelectedDate(dateKey(next)); }} className={'flex h-10 w-10 items-center justify-center rounded-xl border ' + softBorder}><ChevronLeft size={17}/></button><button type="button" onClick={() => { const next = new Date(); setCalendarMonth(new Date(next.getFullYear(), next.getMonth(), 1)); setSelectedDate(dateKey(next)); }} className={'h-10 rounded-xl border px-3 text-[10px] font-black ' + softBorder}>今月</button><button type="button" aria-label="次の月" onClick={() => { const next = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1); setCalendarMonth(next); setSelectedDate(dateKey(next)); }} className={'flex h-10 w-10 items-center justify-center rounded-xl border ' + softBorder}><ChevronRight size={17}/></button></div></div>

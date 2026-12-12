@@ -1,6 +1,7 @@
 'use client';
 
 import React, { FormEvent, PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   Archive, ArrowLeft, ArrowRight, Bold, BookOpen, CheckSquare, ChevronDown, Clock3, Code2, Download,
   FileImage, FilePlus2, FileText, Folder, FolderPlus, Highlighter, ImagePlus,
@@ -10,6 +11,11 @@ import {
   X, Eye, Lock, Copy, MoreHorizontal, Palette
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+
+const CampusNoteBlockEditor = dynamic(
+  () => import('@/components/CampusNoteBlockEditor'),
+  { ssr: false, loading: () => <div className="min-h-[48vh] rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">ブロックエディタを読み込んでいます…</div> },
+);
 
 type NoteFolder = { id:string; owner_id:string; name:string; parent_id:string|null; color:string };
 type CampusNote = {
@@ -189,6 +195,8 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
   const [sort,setSort]=useState<'updated'|'created'|'title'>('updated');
   const [fromDate,setFromDate]=useState('');const [toDate,setToDate]=useState('');
   const [loading,setLoading]=useState(true);const [saving,setSaving]=useState(false);
+  const [editorMode,setEditorMode]=useState<'classic'|'block'>('classic');
+  const [blockEditorResetKey,setBlockEditorResetKey]=useState(0);
   const [saveStatus,setSaveStatus]=useState('保存済み');const [error,setError]=useState('');
   const [title,setTitle]=useState('');const [tags,setTags]=useState<string[]>([]);const [tagText,setTagText]=useState('');
   const [currentFolder,setCurrentFolder]=useState('');const [assignmentId,setAssignmentId]=useState('');
@@ -201,6 +209,8 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
   const [ocrBusy,setOcrBusy]=useState(false);const [ocrStatus,setOcrStatus]=useState('');const [ocrOutput,setOcrOutput]=useState('');
   const [online,setOnline]=useState(true);const [remoteChanged,setRemoteChanged]=useState(false);const [present,setPresent]=useState<string[]>([]);
   const editor=useRef<HTMLDivElement>(null);const canvas=useRef<HTMLCanvasElement>(null);
+  const latestHtmlRef=useRef('');
+  const latestHtmlNoteIdRef=useRef('');
   const selectedRef=useRef<CampusNote|null>(null);const titleRef=useRef('');const tagsRef=useRef<string[]>([]);
   const folderRef=useRef('');const assignmentRef=useRef('');const dirty=useRef(false);
   const snapshot=useRef<{title:string;html:string;text:string}|null>(null);
@@ -210,6 +220,12 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
   const selected=useMemo(()=>notes.find(note=>note.id===selectedId)||null,[notes,selectedId]);
   const owner=Boolean(selected&&selected.owner_id===userId);
   const canEdit=Boolean(selected&&(owner||myRole==='editor'));
+  const activeHtmlForMode = selected
+    ? (latestHtmlNoteIdRef.current===selected.id ? latestHtmlRef.current : selected.content_html || '')
+    : '';
+  const blockModeUnsupported = /data-file-path|<details\b/i.test(activeHtmlForMode);
+  const canUseBlockEditor = Boolean(selected && !blockModeUnsupported);
+  const showBlockEditor = editorMode==='block' && canUseBlockEditor;
   const visible=useMemo(()=>{
     let rows=notes.filter(note=>{
       if(tab==='trash')return Boolean(note.deleted_at);
@@ -287,7 +303,10 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
     dirty.current=false;setRemoteChanged(false);
     snapshot.current={title:selected.title,html:selected.content_html||'',text:selected.content_text||''};
     lastVersionAt.current=new Date(selected.updated_at).getTime()||0;
-    if(editor.current){editor.current.innerHTML=sanitizeHtml(selected.content_html||'<p><br></p>');void restoreFileLinks(editor.current);}
+    if(/data-file-path|<details\b/i.test(selected.content_html||''))setEditorMode('classic');
+    latestHtmlNoteIdRef.current=selected.id;
+    latestHtmlRef.current=sanitizeHtml(selected.content_html||'<p><br></p>');
+    if(editor.current){editor.current.innerHTML=latestHtmlRef.current;void restoreFileLinks(editor.current);}
     void (async()=>{
       const [ar,cr,vr,sr]=await Promise.all([
         supabase.from('campus_note_attachments').select('*').eq('note_id',selected.id).order('created_at',{ascending:false}),
@@ -320,7 +339,11 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
         setTitle(local.title);titleRef.current=local.title;setTags(local.tags||[]);tagsRef.current=local.tags||[];
         setCurrentFolder(local.folderId||'');folderRef.current=local.folderId||'';
         setAssignmentId(local.assignmentId||'');assignmentRef.current=local.assignmentId||'';
-        if(editor.current){editor.current.innerHTML=sanitizeHtml(local.html);void restoreFileLinks(editor.current);}
+        latestHtmlNoteIdRef.current=selected.id;
+        latestHtmlRef.current=sanitizeHtml(local.html);
+        if(editor.current){editor.current.innerHTML=latestHtmlRef.current;void restoreFileLinks(editor.current);}
+        if(/data-file-path|<details\b/i.test(local.html))setEditorMode('classic');
+        setBlockEditorResetKey(value=>value+1);
         dirty.current=true;setSaveStatus('端末内に未同期の編集あり');
       }
     })().catch(caught=>console.error('メモの詳細読み込みに失敗:',caught));
@@ -330,7 +353,10 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
     const note=selectedRef.current;
     if(!note||note.deleted_at||!(note.owner_id===userId||myRole==='editor')||!dirty.current)return;
     const nextTitle=titleRef.current.trim().slice(0,240)||'無題のメモ';
-    const html=sanitizeHtml(editor.current?.innerHTML||'');
+    const rawHtml = latestHtmlNoteIdRef.current===note.id
+      ? latestHtmlRef.current
+      : (editor.current?.innerHTML||'');
+    const html=sanitizeHtml(rawHtml);
     const text=htmlText(html),nextTags=tagsRef.current,nextFolder=folderRef.current||null,nextAssignment=assignmentRef.current||null;
     setSaving(true);setSaveStatus(online?'クラウドへ保存中…':'オフライン・端末に保存中');
     try{
@@ -359,6 +385,10 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
     dirty.current=true;setSaveStatus('端末に保存中…');
     const note=selectedRef.current;
     const html=sanitizeHtml(editor.current?.innerHTML||'');
+    if(note){
+      latestHtmlNoteIdRef.current=note.id;
+      latestHtmlRef.current=html;
+    }
     if(note)void draftPut(userId+':'+note.id,{
       title:titleRef.current,html,text:htmlText(html),tags:tagsRef.current,
       folderId:folderRef.current,assignmentId:assignmentRef.current,savedAt:Date.now()
@@ -366,6 +396,49 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
     if(timer.current!==null)window.clearTimeout(timer.current);
     timer.current=window.setTimeout(()=>{void saveNow();},900);
   },[saveNow,userId]);
+  const handleBlockEditorChange=useCallback((html:string)=>{
+    const safeHtml=sanitizeHtml(html);
+    const note=selectedRef.current;
+    if(!note)return;
+    latestHtmlNoteIdRef.current=note.id;
+    latestHtmlRef.current=safeHtml;
+    if(editor.current)editor.current.innerHTML=safeHtml;
+    markDirty();
+  },[markDirty]);
+
+  const enterBlockEditor=async()=>{
+    const note=selectedRef.current;
+    if(!note||!canUseBlockEditor)return;
+    if(dirty.current)await saveNow();
+    const html=latestHtmlNoteIdRef.current===note.id?latestHtmlRef.current:(note.content_html||'<p><br></p>');
+    if(navigator.onLine&&canEdit){
+      const {data:backup,error:backupError}=await supabase.from('campus_note_versions').insert({
+        note_id:note.id,editor_id:userId,title:titleRef.current.trim()||note.title,
+        content_html:html,content_text:htmlText(html),
+      }).select('*').single();
+      if(backupError||!backup){
+        setError('ブロック編集へ切り替える前のバックアップを作成できませんでした。従来エディタのままにします。'+(backupError?.message||''));
+        return;
+      }
+      setVersions(rows=>[backup as NoteVersion,...rows].slice(0,30));
+    }else if(!navigator.onLine&&canEdit){
+      await draftPut(userId+':'+note.id+':blocknote-backup',{
+        title:titleRef.current.trim()||note.title,html,text:htmlText(html),savedAt:Date.now(),
+      }).catch(()=>undefined);
+    }
+    latestHtmlNoteIdRef.current=note.id;
+    latestHtmlRef.current=html;
+    setBlockEditorResetKey(value=>value+1);
+    setEditorMode('block');
+  };
+
+  useEffect(()=>{
+    if(editorMode!=='classic'||!selected||!editor.current)return;
+    const html=latestHtmlNoteIdRef.current===selected.id?latestHtmlRef.current:(selected.content_html||'<p><br></p>');
+    editor.current.innerHTML=sanitizeHtml(html);
+    void restoreFileLinks(editor.current);
+  },[editorMode,selected?.id,restoreFileLinks]);
+
   useEffect(()=>{
     const onOnline=()=>{setOnline(true);if(dirty.current)void saveNow();};
     const onOffline=()=>setOnline(false);
@@ -750,7 +823,19 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
                     <select aria-label="ノートアイコン" disabled={!owner} value={selected.icon||'📝'} onChange={event=>void updateNote(selected,{icon:event.target.value})} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs"><option>📝</option><option>📚</option><option>💡</option><option>📌</option><option>🎓</option><option>📅</option><option>⭐</option><option>🧪</option><option>✏️</option></select>
                   </div>
 
-                  {canEdit&&<div className="sticky top-0 z-10 space-y-2 rounded-xl border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                    <div>
+                      <p className="text-[11px] font-black text-slate-700">編集モード</p>
+                      <p className="mt-0.5 text-[9px] text-slate-500">BlockNoteは同じHTML保存・下書き・編集履歴を利用します。</p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button type="button" disabled={!canUseBlockEditor||showBlockEditor} onClick={()=>void enterBlockEditor()} className={'rounded-lg px-3 py-2 text-[10px] font-bold '+(showBlockEditor?'bg-cyan-700 text-white':'border border-slate-200 bg-white text-slate-600 disabled:opacity-40')}>ブロック編集</button>
+                      <button type="button" disabled={!showBlockEditor} onClick={()=>setEditorMode('classic')} className={'rounded-lg px-3 py-2 text-[10px] font-bold '+(!showBlockEditor?'bg-cyan-700 text-white':'border border-slate-200 bg-white text-slate-600')}>従来エディタ</button>
+                    </div>
+                  </div>
+                  {blockModeUnsupported&&<p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] leading-5 text-amber-800">このメモには添付画像または折りたたみ要素が含まれるため、形式を守るため従来エディタを使用してください。</p>}
+                  {showBlockEditor&&<p className="rounded-lg bg-cyan-50 px-3 py-2 text-[10px] leading-5 text-cyan-800">ブロック編集では見出し・箇条書き・チェックリスト・引用・表などをブロック単位で編集できます。HTML形式への変換時に一部の複雑な装飾は簡略化されます。切り替え前の内容は編集履歴に保存済みです。</p>}
+                  {canEdit&&!showBlockEditor&&<div className="sticky top-0 z-10 space-y-2 rounded-xl border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur">
                     <div className="flex flex-wrap items-center gap-1">
                       {toolbar('太字',<Bold size={15}/>,()=>command('bold'))}{toolbar('斜体',<Italic size={15}/>,()=>command('italic'))}
                       {toolbar('下線',<Underline size={15}/>,()=>command('underline'))}{toolbar('取り消し線',<Strikethrough size={15}/>,()=>command('strikeThrough'))}
@@ -776,7 +861,15 @@ export default function CampusNotes({userId,studentId,studentName}:{userId:strin
                     </div>
                   </div>}
 
-                  <div ref={editor} contentEditable={canEdit} suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="メモ本文" onInput={markDirty} onPaste={onPaste} onClick={event=>{const box=(event.target as HTMLElement).closest('input[type="checkbox"]') as HTMLInputElement|null;if(box){if(box.checked)box.setAttribute('checked','');else box.removeAttribute('checked');markDirty();}}} className={'campus-note-editor min-h-[48vh] rounded-xl px-1 py-4 text-[15px] leading-8 text-slate-800 outline-none '+(canEdit?'':'cursor-default')} data-placeholder="ここにメモを入力…"/>
+                  {showBlockEditor ? <>
+                    <div ref={editor} className="hidden" aria-hidden="true"/>
+                    <CampusNoteBlockEditor
+                      key={selected.id+':'+blockEditorResetKey}
+                      initialHTML={latestHtmlNoteIdRef.current===selected.id && latestHtmlRef.current ? latestHtmlRef.current : (selected.content_html||'<p><br></p>')}
+                      editable={canEdit}
+                      onHTMLChange={handleBlockEditorChange}
+                    />
+                  </> : <div ref={editor} contentEditable={canEdit} suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="メモ本文" onInput={markDirty} onPaste={onPaste} onClick={event=>{const box=(event.target as HTMLElement).closest('input[type="checkbox"]') as HTMLInputElement|null;if(box){if(box.checked)box.setAttribute('checked','');else box.removeAttribute('checked');markDirty();}}} className={'campus-note-editor min-h-[48vh] rounded-xl px-1 py-4 text-[15px] leading-8 text-slate-800 outline-none '+(canEdit?'':'cursor-default')} data-placeholder="ここにメモを入力…"/>}
                   {ocrOutput&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-3"><div className="flex items-center justify-between"><p className="text-xs font-black text-amber-900">OCR読み取り結果</p><button type="button" onClick={()=>setOcrOutput('')}><X size={14}/></button></div><textarea value={ocrOutput} onChange={event=>setOcrOutput(event.target.value)} rows={6} className="mt-2 w-full rounded-lg border border-amber-200 bg-white p-2 text-xs leading-5"/><button type="button" onClick={()=>{insertText(ocrOutput);setOcrOutput('');}} className="mt-2 rounded-lg bg-amber-700 px-3 py-2 text-[11px] font-bold text-white">本文に挿入</button></div>}
                   {ocrBusy&&<div className="flex items-center gap-2 rounded-xl bg-cyan-50 p-3 text-xs text-cyan-800"><Loader2 size={15} className="animate-spin"/>{ocrStatus}</div>}
                   {attachments.length>0&&<section className="rounded-xl border border-slate-200 p-3"><div className="mb-2 flex items-center justify-between"><h3 className="flex items-center gap-2 text-xs font-black"><Paperclip size={14}/>添付ファイル</h3><span className="text-[10px] text-slate-400">{attachments.length}件</span></div><div className="space-y-2">{attachments.map(file=><div key={file.id} className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2"><FileText size={15} className="shrink-0 text-slate-400"/><div className="min-w-0 flex-1"><p className="truncate text-xs font-bold">{file.file_name}</p><p className="text-[10px] text-slate-400">{formatBytes(Number(file.file_size))} ・ {dateText(file.created_at)}</p></div>{file.signedUrl&&<a href={file.signedUrl} target="_blank" rel="noreferrer" className="text-[10px] font-bold text-cyan-700">開く</a>}{owner&&<button type="button" onClick={()=>void deleteAttachment(file)} className="rounded p-1 text-slate-400 hover:text-rose-600"><Trash2 size={14}/></button>}</div>)}</div></section>}
