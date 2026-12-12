@@ -13,14 +13,20 @@ export const LOADOUT_ITEMS = [
   { id: 'lgb', name: '誘導爆弾' },
   { id: 'phoenix', name: 'フェニックス' },
   { id: 'pod', name: '照準ポッド' },
+  { id: 'viper', name: 'ヴァイパー' },
+  { id: 'swarm', name: 'スウォーム' },
+  { id: 'hawk', name: 'ホークアイ' },
+  { id: 'diver', name: 'ダイバー' },
+  { id: 'skimmer', name: 'スキマー' },
+  { id: 'bloom', name: 'ブルーム' },
 ] as const;
 export type LoadoutItemId = (typeof LOADOUT_ITEMS)[number]['id'];
 
 export const LOADOUT_STATIONS = [
-  { id: 'tip', name: '翼端', items: ['none', 'missile', 'ecm'] },
-  { id: 'mid', name: '中翼', items: ['none', 'missile', 'longmissile', 'agm', 'rocket', 'bomb', 'lgb', 'phoenix', 'gunpod', 'ecm'] },
-  { id: 'inner', name: '内翼', items: ['none', 'missile', 'longmissile', 'agm', 'rocket', 'bomb', 'lgb', 'phoenix', 'tank', 'gunpod'] },
-  { id: 'belly', name: '胴体下', items: ['none', 'missile', 'longmissile', 'agm', 'bomb', 'lgb', 'phoenix', 'pod', 'tank', 'ecm'] },
+  { id: 'tip', name: '翼端', items: ['none', 'missile', 'viper', 'ecm'] },
+  { id: 'mid', name: '中翼', items: ['none', 'missile', 'viper', 'swarm', 'longmissile', 'hawk', 'agm', 'diver', 'skimmer', 'bloom', 'rocket', 'bomb', 'lgb', 'phoenix', 'gunpod', 'ecm'] },
+  { id: 'inner', name: '内翼', items: ['none', 'missile', 'viper', 'swarm', 'longmissile', 'hawk', 'agm', 'diver', 'skimmer', 'bloom', 'rocket', 'bomb', 'lgb', 'phoenix', 'tank', 'gunpod'] },
+  { id: 'belly', name: '胴体下', items: ['none', 'missile', 'viper', 'longmissile', 'hawk', 'agm', 'diver', 'skimmer', 'bloom', 'bomb', 'lgb', 'phoenix', 'pod', 'tank', 'ecm'] },
 ] as const;
 export type LoadoutStationId = (typeof LOADOUT_STATIONS)[number]['id'];
 export type Loadout = Record<LoadoutStationId, LoadoutItemId>;
@@ -30,6 +36,8 @@ export const DEFAULT_LOADOUT: Loadout = { tip: 'missile', mid: 'missile', inner:
 /** Equipment only some aircraft carry. */
 const EXCLUSIVE: Partial<Record<LoadoutItemId, readonly string[]>> = {
   phoenix: ['tomcat'],
+  hawk: ['zephyros', 'boreas', 'tomcat'],
+  skimmer: ['aardvark', 'falcon', 'nighthawk', 'thunderbolt'],
   pod: ['falcon'],
   lgb: ['nighthawk', 'aardvark', 'falcon'],
   rocket: ['thunderbolt', 'aardvark', 'falcon', 'kazekiri', 'boreas'],

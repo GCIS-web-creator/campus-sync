@@ -410,11 +410,18 @@ function makeFighter(renderer: THREE.WebGLRenderer, resources: Resources, spec: 
         fin.rotation.z = (i * Math.PI) / 2 + Math.PI / 4;
       }
       part(along(new THREE.CylinderGeometry(0.0046, 0.0046, 0.006, 10)), lamp, [0, 0, -0.02]);
-    } else if (item === 'longmissile' || item === 'phoenix' || item === 'agm') {
-      const radius = item === 'phoenix' ? 0.0085 : item === 'agm' ? 0.007 : 0.0052;
-      const length = item === 'longmissile' ? 0.15 : item === 'phoenix' ? 0.13 : 0.1;
-      part(along(new THREE.CylinderGeometry(radius, radius, length, 12)), item === 'agm' ? shade : paint);
-      part(along(new THREE.ConeGeometry(radius, 0.03, 12)).rotateY(Math.PI), item === 'agm' ? voidBlack : paint, [0, 0, -length / 2 - 0.015]);
+    } else if (item === 'longmissile' || item === 'phoenix' || item === 'agm' || item === 'viper' || item === 'swarm' || item === 'hawk' || item === 'diver' || item === 'skimmer' || item === 'bloom') {
+      // Size and colour of each missile: air-to-ground ones are dark, the small agile ones are short.
+      const looks: Record<string, { radius: number; length: number; ground: boolean }> = {
+        longmissile: { radius: 0.0052, length: 0.15, ground: false }, phoenix: { radius: 0.0085, length: 0.13, ground: false },
+        agm: { radius: 0.007, length: 0.1, ground: true }, viper: { radius: 0.0038, length: 0.075, ground: false },
+        swarm: { radius: 0.0042, length: 0.085, ground: false }, hawk: { radius: 0.0058, length: 0.16, ground: false },
+        diver: { radius: 0.0072, length: 0.11, ground: true }, skimmer: { radius: 0.0066, length: 0.14, ground: true },
+        bloom: { radius: 0.0078, length: 0.1, ground: true },
+      };
+      const { radius, length, ground } = looks[item];
+      part(along(new THREE.CylinderGeometry(radius, radius, length, 12)), ground ? shade : paint);
+      part(along(new THREE.ConeGeometry(radius, 0.03, 12)).rotateY(Math.PI), ground ? voidBlack : paint, [0, 0, -length / 2 - 0.015]);
       for (let i = 0; i < 4; i += 1) {
         const fin = part(new THREE.BoxGeometry(0.0012, radius * 3.4, 0.022), shade, [0, 0, length / 2 - 0.012]);
         fin.rotation.z = (i * Math.PI) / 2 + Math.PI / 4;

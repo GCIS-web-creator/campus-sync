@@ -104,6 +104,114 @@ export function makeCombatView(scene: THREE.Object3D, resources: Resources) {
       part(group, box, concrete, [0, 0.008, 0], [0.07, 0.02, 0.05]);
       part(group, ball, dark, [0, 0.018, 0], [0.018, 0.012, 0.018]);
       part(group, box, red, [0.025, 0.035, 0], [0.002, 0.04, 0.002]);
+    } else if (kind === 'fighter') {
+      part(group, cone, dark, [0, 0, -0.004], [0.0045, 0.004, 0.036]);
+      part(group, box, red, [0, 0, 0.004], [0.032, 0.0012, 0.009]);
+      part(group, box, dark, [0, 0, 0.015], [0.016, 0.001, 0.005]);
+      part(group, box, red, [-0.004, 0.005, 0.013], [0.001, 0.009, 0.005]);
+      part(group, box, red, [0.004, 0.005, 0.013], [0.001, 0.009, 0.005]);
+    } else if (kind === 'bomber') {
+      part(group, tube, grey, [0, 0, 0], [0.007, 0.007, 0.09]);
+      part(group, cone, grey, [0, 0, -0.054], [0.007, 0.007, 0.018]);
+      part(group, box, grey, [0, 0, 0], [0.11, 0.0022, 0.018]);
+      part(group, box, grey, [0, 0, 0.04], [0.042, 0.0018, 0.01]);
+      part(group, box, dark, [0, 0.014, 0.04], [0.002, 0.022, 0.012]);
+      for (const x of [-0.032, -0.017, 0.017, 0.032]) part(group, tube, dark, [x, -0.005, -0.006], [0.0028, 0.0028, 0.014]);
+    } else if (kind === 'heli') {
+      part(group, ball, olive, [0, 0, -0.003], [0.007, 0.007, 0.011]);
+      part(group, box, olive, [0, 0.001, 0.016], [0.0025, 0.0025, 0.022]);
+      part(group, box, dark, [0, 0.01, -0.002], [0.044, 0.0006, 0.003]);
+      part(group, box, dark, [0, 0.01, -0.002], [0.003, 0.0006, 0.044]);
+      part(group, box, dark, [0.002, 0.003, 0.027], [0.0006, 0.012, 0.0015]);
+    } else if (kind === 'cruise') {
+      part(group, tube, hot, [0, 0, 0], [0.0016, 0.0016, 0.018]);
+      part(group, box, grey, [0, 0, 0], [0.014, 0.0006, 0.003]);
+      part(group, box, red, [0, 0.002, 0.008], [0.0006, 0.004, 0.002]);
+    } else if (kind === 'ship') {
+      part(group, box, dark, [0, 0, 0.01], [0.026, 0.014, 0.15]);
+      part(group, cone, dark, [0, 0, -0.08], [0.013, 0.007, 0.03]);
+      part(group, box, grey, [0, 0.016, 0.015], [0.018, 0.018, 0.035]);
+      part(group, box, red, [0, 0.036, 0.015], [0.002, 0.024, 0.002]);
+      for (const z of [-0.045, 0.06]) part(group, tube, grey, [0, 0.01, z], [0.006, 0.006, 0.016]);
+    } else if (kind === 'sam') {
+      part(group, box, olive, [0, 0.003, 0], [0.012, 0.005, 0.022]);
+      for (const x of [-0.004, 0.004]) part(group, tube, hot, [x, 0.012, 0], [0.0018, 0.0018, 0.02]).rotation.x = 0.6;
+      part(group, ball, red, [0, 0.008, 0.013], [0.003, 0.003, 0.003]);
+    } else if (kind === 'aaa') {
+      part(group, box, dark, [0, 0.002, 0], [0.012, 0.004, 0.012]);
+      part(group, ball, olive, [0, 0.006, 0], [0.005, 0.004, 0.005]);
+      for (const x of [-0.002, 0.002]) part(group, tube, red, [x, 0.012, -0.007], [0.0006, 0.0006, 0.018]).rotation.x = 0.7;
+    } else if (kind === 'transport') {
+      part(group, tube, grey, [0, 0, 0], [0.008, 0.008, 0.07]);
+      part(group, cone, grey, [0, 0, -0.04], [0.008, 0.008, 0.012]);
+      part(group, box, grey, [0, 0.004, 0.002], [0.085, 0.002, 0.014]);
+      part(group, box, grey, [0, 0.008, 0.03], [0.03, 0.0015, 0.008]);
+      part(group, box, dark, [0, 0.016, 0.031], [0.0018, 0.016, 0.01]);
+      for (const x of [-0.028, -0.012, 0.012, 0.028]) part(group, tube, dark, [x, 0.0, -0.004], [0.0028, 0.0028, 0.011]);
+    } else if (kind === 'awacs') {
+      part(group, tube, grey, [0, 0, 0], [0.007, 0.007, 0.06]);
+      part(group, cone, grey, [0, 0, -0.036], [0.007, 0.007, 0.012]);
+      part(group, box, grey, [0, 0.003, 0.004], [0.07, 0.0018, 0.012]);
+      part(group, box, grey, [0, 0.006, 0.026], [0.026, 0.0014, 0.007]);
+      part(group, box, dark, [0, 0.012, 0.027], [0.0016, 0.012, 0.009]);
+      part(group, ball, concrete, [0, 0.014, -0.002], [0.022, 0.0025, 0.022]);
+      part(group, box, dark, [0, 0.008, -0.002], [0.002, 0.008, 0.002]);
+    } else if (kind === 'stealth') {
+      part(group, cone, dark, [0, 0, -0.005], [0.004, 0.0016, 0.026]);
+      part(group, box, dark, [-0.009, 0, 0.004], [0.022, 0.0009, 0.012]).rotation.y = 0.55;
+      part(group, box, dark, [0.009, 0, 0.004], [0.022, 0.0009, 0.012]).rotation.y = -0.55;
+      part(group, box, dark, [0, 0.003, 0.012], [0.014, 0.0009, 0.006]);
+    } else if (kind === 'recon') {
+      part(group, cone, grey, [0, 0, 0], [0.0035, 0.0035, 0.05]);
+      part(group, box, grey, [0, 0, 0.006], [0.07, 0.0008, 0.006]);
+      part(group, box, grey, [0, 0, 0.024], [0.016, 0.0008, 0.004]);
+      part(group, box, dark, [0, 0.005, 0.022], [0.0012, 0.008, 0.006]);
+    } else if (kind === 'gunship') {
+      part(group, ball, dark, [0, 0, -0.003], [0.0075, 0.0075, 0.012]);
+      part(group, box, dark, [0, 0.001, 0.017], [0.0025, 0.0025, 0.024]);
+      part(group, box, olive, [0, 0.0005, -0.001], [0.026, 0.0012, 0.006]);
+      for (const x of [-0.011, 0.011]) part(group, tube, red, [x, -0.002, -0.003], [0.0016, 0.0016, 0.009]);
+      part(group, box, dark, [0, 0.0105, -0.002], [0.044, 0.0006, 0.003]);
+      part(group, box, dark, [0, 0.0105, -0.002], [0.003, 0.0006, 0.044]);
+      part(group, tube, dark, [0, -0.005, -0.011], [0.0008, 0.0008, 0.008]);
+    } else if (kind === 'airship') {
+      part(group, ball, grey, [0, 0, 0], [0.016, 0.016, 0.055]);
+      part(group, box, dark, [0, -0.017, 0], [0.005, 0.004, 0.018]);
+      part(group, box, red, [0, 0.01, 0.045], [0.0015, 0.016, 0.014]);
+      part(group, box, red, [0.01, 0, 0.045], [0.016, 0.0015, 0.014]);
+    } else if (kind === 'apc') {
+      part(group, box, olive, [0, 0.003, 0], [0.008, 0.004, 0.015]);
+      part(group, box, dark, [0, 0.0058, -0.002], [0.005, 0.002, 0.006]);
+      part(group, tube, dark, [0, 0.0058, -0.008], [0.0005, 0.0005, 0.007]);
+      for (const x of [-0.0045, 0.0045]) part(group, box, dark, [x, 0.001, 0], [0.001, 0.002, 0.014]);
+    } else if (kind === 'artillery') {
+      part(group, box, olive, [0, 0.003, 0.003], [0.009, 0.004, 0.015]);
+      part(group, box, dark, [0, 0.0075, 0.001], [0.007, 0.004, 0.008]);
+      part(group, tube, dark, [0, 0.01, -0.01], [0.0009, 0.0009, 0.022]).rotation.x = 0.35;
+      for (const x of [-0.005, 0.005]) part(group, box, dark, [x, 0.001, 0.003], [0.001, 0.002, 0.014]);
+    } else if (kind === 'radar') {
+      part(group, box, concrete, [0, 0.003, 0], [0.018, 0.006, 0.018]);
+      part(group, box, dark, [0, 0.012, 0], [0.002, 0.012, 0.002]);
+      part(group, ball, grey, [0, 0.022, -0.002], [0.012, 0.012, 0.0025]).rotation.x = -0.4;
+      part(group, box, red, [0.0075, 0.007, 0.0075], [0.002, 0.002, 0.002]);
+    } else if (kind === 'fuel') {
+      for (const [x, z] of [[-0.009, -0.007], [0.009, -0.007], [0, 0.01]]) {
+        part(group, tube, grey, [x, 0.007, z], [0.007, 0.007, 0.014]).rotation.x = Math.PI / 2;
+        part(group, box, red, [x, 0.0145, z], [0.0035, 0.0006, 0.0035]);
+      }
+      part(group, box, concrete, [0, 0.0006, 0], [0.03, 0.0012, 0.032]);
+    } else if (kind === 'boat') {
+      part(group, box, dark, [0, 0.001, 0.001], [0.005, 0.0025, 0.018]);
+      part(group, cone, dark, [0, 0.001, -0.014], [0.0025, 0.0025, 0.008]);
+      part(group, box, grey, [0, 0.0035, 0.003], [0.003, 0.0025, 0.006]);
+      part(group, box, red, [0, 0.0012, 0.01], [0.0052, 0.0012, 0.003]);
+    } else if (kind === 'carrier') {
+      part(group, box, dark, [0, 0.003, 0], [0.04, 0.008, 0.3]);
+      part(group, cone, dark, [0, 0.003, -0.17], [0.02, 0.004, 0.04]);
+      part(group, box, concrete, [0, 0.0075, 0.005], [0.058, 0.0012, 0.29]);
+      part(group, box, grey, [0.022, 0.016, 0.03], [0.008, 0.016, 0.05]);
+      part(group, box, red, [0.022, 0.03, 0.03], [0.002, 0.012, 0.002]);
+      part(group, box, hot, [-0.008, 0.0083, 0.0], [0.0015, 0.0005, 0.22]);
     } else {
       part(group, cone, grey, [0, 0, 0], [0.004, 0.004, 0.03]);
       part(group, box, dark, [0, 0, 0.003], [0.03, 0.0012, 0.007]);
@@ -185,7 +293,8 @@ export function makeCombatView(scene: THREE.Object3D, resources: Resources) {
         const view = targets.get(target.id) ?? buildTarget(target.kind);
         targets.set(target.id, view);
         place(view.group, target.pos, eye);
-        if (target.kind === 'drone') orient(view.group, target.vel, target.pos);
+        // Whatever is moving faces the way it goes; the rest just stands upright.
+        if (target.kind !== 'balloon' && Math.hypot(target.vel.x, target.vel.y, target.vel.z) > 1e-6) orient(view.group, target.vel, target.pos);
         else view.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(target.pos.x, target.pos.y, target.pos.z).normalize());
         view.group.children.forEach((child) => { if (child instanceof THREE.Mesh) child.material = frame.infrared ? hot : child.userData.paint; });
         view.marker.material.map = target.id !== combat.locked ? maps.target : isLocked(combat) ? maps.locked : maps.tracked;
