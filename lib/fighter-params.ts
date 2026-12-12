@@ -38,7 +38,7 @@ const weapon = (values: Partial<Weapon>): Weapon => ({
   muzzle: 0, boost: 0, burn: 0, maxSpeed: 3, drag: 0, minSpeed: 0, life: 10, interval: 1, damage: 0, blast: 0, proximity: 0,
   turnDeg: 0, nav: 0, seekerFovDeg: 0, armTime: 0, lockRange: 0, lockTime: 0, lockConeDeg: 0, trackConeDeg: 0, activeRange: 0,
   guidance: 2, path: 0, loftHeight: 1.5, terminalRange: 2, reacquire: 0, fuze: 0,
-  dropTime: 0, sustain: 0, sustainTime: 0, salvo: 1, spreadDeg: 0, cluster: 0, weaveDeg: 0, flareResist: 0.5,
+  dropTime: 0, sustain: 0, sustainTime: 0, salvo: 1, spreadDeg: 0, cluster: 0, weaveDeg: 0, flareResist: 0.6,
   ...values,
 });
 
@@ -61,7 +61,7 @@ export const DEFAULT_PARAMS = {
     diver: weapon({ muzzle: 0.06, boost: 0.25, burn: 7, maxSpeed: 1.05, drag: 0.04, minSpeed: 0.25, life: 24, interval: 1.2, damage: 280, blast: 0.1, proximity: 0.02, turnDeg: 80, nav: 3, seekerFovDeg: 100, armTime: 0.4, lockRange: 12, lockTime: 1.4, lockConeDeg: 35, trackConeDeg: 55, path: 2, loftHeight: 2, terminalRange: 2 }),
     skimmer: weapon({ muzzle: 0.06, boost: 0.2, burn: 10, maxSpeed: 0.95, drag: 0.03, minSpeed: 0.25, life: 30, interval: 1.5, damage: 340, blast: 0.12, proximity: 0.015, turnDeg: 55, nav: 3, seekerFovDeg: 90, armTime: 0.5, lockRange: 16, lockTime: 1.6, lockConeDeg: 30, trackConeDeg: 50, path: 3, terminalRange: 2.5 }),
     bloom: weapon({ muzzle: 0.06, boost: 0.25, burn: 6, maxSpeed: 1, drag: 0.04, minSpeed: 0.25, life: 22, interval: 1.3, damage: 150, blast: 0.06, proximity: 0.02, turnDeg: 70, nav: 3, seekerFovDeg: 100, armTime: 0.4, lockRange: 9, lockTime: 1.2, lockConeDeg: 35, trackConeDeg: 55, cluster: 10 }),
-    rocket: weapon({ muzzle: 0.7, boost: 0.3, burn: 1, life: 6, interval: 0.12, damage: 45, blast: 0.06 }),
+    rocket: weapon({ muzzle: 0.7, boost: 0.3, burn: 1, life: 6, interval: 0.15, damage: 55, blast: 0.07, salvo: 2, spreadDeg: 4 }),
     bomb: weapon({ life: 40, interval: 0.35, damage: 220, blast: 0.16 }),
     lgb: weapon({ life: 40, interval: 1, damage: 260, blast: 0.12, turnDeg: 30, lockRange: 9, lockTime: 1.2, lockConeDeg: 35, trackConeDeg: 70 }),
     enemy: weapon({ boost: 0.15, burn: 6, maxSpeed: 0.9, drag: 0.05, minSpeed: 0.28, life: 14, damage: 28, proximity: 0.035, turnDeg: 45, nav: 3, seekerFovDeg: 120, armTime: 0.4 }),
@@ -77,10 +77,10 @@ export const DEFAULT_PARAMS = {
     tomcat: plane({ armor: 0.9, signature: 1.1, radarKm: 40 }),
   } as Record<FighterId, Aircraft>,
   /** Rounds carried on one hardpoint. */
-  stations: { aam: 2, viper: 2, swarm: 2, lraam: 1, hawk: 1, phoenix: 2, agm: 2, diver: 2, skimmer: 1, bloom: 2, rocket: 14, bomb: 3, lgb: 1 },
+  stations: { aam: 2, viper: 2, swarm: 2, lraam: 1, hawk: 1, phoenix: 2, agm: 2, diver: 2, skimmer: 1, bloom: 2, rocket: 20, bomb: 3, lgb: 1 },
   systems: {
     gravity: 0.025, gunSpread: 0.006, lockHold: 0.7,
-    flareChance: 0.72, ecmChance: 0.9, flareRange: 3, flareLife: 4,
+    flareChance: 0.55, ecmChance: 0.8, flareRange: 2, flareLife: 4,
     fuelSeconds: 600, tankSeconds: 240, refuelPerSecond: 60, tankerSpeed: 0.3, tankerReach: 0.25,
     chuteAirDecel: 0.035, chuteGroundDecel: 0.15,
     podRange: 1.8, podCone: 1.6, podLockSpeed: 1.8, gunpodRounds: 200, resupply: 8,
@@ -127,7 +127,7 @@ export const FIELDS: Record<string, Field> = {
   rocket: f('ロケット弾', 0, 40, 1), bomb: f('爆弾', 0, 12, 1), lgb: f('誘導爆弾', 0, 6, 1),
 
   gravity: f('重力 km/s²', 0.005, 0.1, 0.001), gunSpread: f('機関砲のばらつき', 0, 0.05, 0.001), lockHold: f('ロックを失うまで s', 0, 3, 0.1),
-  flareChance: f('フレア成功率', 0, 1, 0.01), ecmChance: f('ECM装備時の成功率', 0, 1, 0.01), flareRange: f('フレアが効く距離 km', 0.5, 8, 0.1), flareLife: f('フレアの燃焼 s', 1, 10, 0.5),
+  flareChance: f('フレア成功率（ミサイルに対して真横を向いたとき。正面・真後ろでは下がる）', 0, 1, 0.01), ecmChance: f('ECM装備時の成功率', 0, 1, 0.01), flareRange: f('フレアが効く距離 km', 0.5, 8, 0.1), flareLife: f('フレアの燃焼 s', 1, 10, 0.5),
   fuelSeconds: f('機内燃料', 100, 2000, 10), tankSeconds: f('増槽1つの燃料', 0, 1000, 10), refuelPerSecond: f('給油の速さ', 5, 300, 5), tankerSpeed: f('給油機の速度 km/s', 0.1, 0.8, 0.01), tankerReach: f('給油できる距離 km', 0.05, 1, 0.01),
   chuteAirDecel: f('シュート減速（空中）', 0, 0.3, 0.005), chuteGroundDecel: f('シュート減速（地上）', 0, 0.5, 0.005),
   podRange: f('照準ポッドの距離倍率', 1, 3, 0.1), podCone: f('照準ポッドの角度倍率', 1, 3, 0.1), podLockSpeed: f('照準ポッドのロック速度倍率', 1, 4, 0.1), gunpodRounds: f('ガンポッド1つの弾数', 0, 1000, 10), resupply: f('空中での弾薬補充 s', 1, 60, 1),

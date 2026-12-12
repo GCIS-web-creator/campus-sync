@@ -61,15 +61,44 @@ test('bombs land where the reticle says', () => {
   assert.ok(Math.hypot(blast.pos.x - point.x, blast.pos.z - point.z) < 0.1);
 });
 
-test('flares pull an enemy missile away, and without them it hits', () => {
+test('flares pull a missile coming from the side away, and without them it hits', () => {
   for (const flares of [false, true]) {
     const combat = createCombat('kazekiri', defaultLoadout('kazekiri'));
     const ship = own();
-    combat.shots.push({ id: 99, weapon: 'enemy', hostile: true, pos: { x: 0, y: R + 1, z: 1.5 }, vel: { x: 0, y: 0, z: -0.8 }, age: 0, target: 'own', damage: 28 });
+    combat.shots.push({ id: 99, weapon: 'enemy', hostile: true, pos: { x: 1.5, y: R + 1, z: 0 }, vel: { x: -0.8, y: 0, z: 0 }, age: 0, target: 'own', damage: 28 });
     if (flares) dropFlares(combat, ship, () => 0.1);
     run(combat, { ...ship, speed: 0 }, 6);
     assert.equal(combat.hp < 100, !flares);
   }
+});
+
+test('flares work far less well when the missile is straight ahead or straight behind', () => {
+  const fooled = (z, roll) => {
+    const combat = createCombat('kazekiri', defaultLoadout('kazekiri'));
+    combat.shots.push({ id: 99, weapon: 'enemy', hostile: true, pos: { x: 0, y: R + 1, z }, vel: { x: 0, y: 0, z: -Math.sign(z) * 0.8 }, age: 0, target: 'own', damage: 28 });
+    dropFlares(combat, own(), () => roll);
+    return combat.shots[0].target !== 'own';
+  };
+  const beam = (roll) => {
+    const combat = createCombat('kazekiri', defaultLoadout('kazekiri'));
+    combat.shots.push({ id: 99, weapon: 'enemy', hostile: true, pos: { x: 1.5, y: R + 1, z: 0 }, vel: { x: -0.8, y: 0, z: 0 }, age: 0, target: 'own', damage: 28 });
+    dropFlares(combat, own(), () => roll);
+    return combat.shots[0].target !== 'own';
+  };
+  assert.equal(beam(0.3), true, 'a missile from the side is usually fooled');
+  assert.equal(fooled(1.5, 0.3), false, 'head-on is not');
+  assert.equal(fooled(-1.5, 0.3), false, 'running straight away is not');
+  assert.equal(fooled(-1.5, 0.05), true, 'it can still work with luck');
+});
+
+test('rockets leave in pairs, and a burst of them destroys a light vehicle', () => {
+  const combat = createCombat('thunderbolt', defaultLoadout('thunderbolt'), 'free', cloneParams());
+  combat.selected = 'rocket';
+  const before = combat.ammo.rocket;
+  shoot(combat, own(0.3), { gun: false, fire: true }, true, world.random);
+  assert.equal(before - combat.ammo.rocket, 2);
+  const [row] = measure(PRESETS.apc.setup, 'thunderbolt', defaultLoadout('thunderbolt'), DEFAULT_PARAMS, 'rocket', [2], 3);
+  assert.ok(row.hits > 0);
 });
 
 test('weapon cycling skips stores the aircraft does not carry', () => {
@@ -153,7 +182,7 @@ test('a parameter file round-trips, and nonsense in it is ignored or clamped', (
   params.weapons.aam.turnDeg = 90;
   params.systems.flareChance = 0.5;
   const file = exportParams(params, new Date(0));
-  assert.deepEqual(JSON.parse(file).changed, { 'weapons.aam.turnDeg': [130, 90], 'systems.flareChance': [0.72, 0.5] });
+  assert.deepEqual(JSON.parse(file).changed, { 'weapons.aam.turnDeg': [130, 90], 'systems.flareChance': [0.55, 0.5] });
   assert.deepEqual(parseParams(JSON.parse(file)), params);
   const bad = parseParams({ params: { weapons: { aam: { turnDeg: 'fast', damage: 1e9, hacked: 1 } } } });
   assert.equal(bad.weapons.aam.turnDeg, 130);

@@ -429,9 +429,18 @@ export function dropFlares(combat: Combat, own: Ownship, random: () => number): 
     ids.push(id);
   }
   const { ecmChance, flareChance, flareRange } = combat.params.systems;
-  const chance = combat.ecm ? ecmChance : flareChance;
+  const base = combat.ecm ? ecmChance : flareChance;
   for (const shot of combat.shots) {
-    if (shot.hostile && shot.target === 'own' && distance(shot.pos, own.pos) < flareRange && random() < chance) shot.target = ids[Math.floor(random() * ids.length)];
+    if (!shot.hostile || shot.target !== 'own') continue;
+    const gap = distance(shot.pos, own.pos);
+    if (gap >= flareRange) continue;
+    // The decoy only works if the missile's view of us changes: turn across its line of approach.
+    // Running straight away from it (or straight at it) leaves little to choose between us and the flare.
+    const across = Math.sqrt(Math.max(0, 1 - dot(own.forward, unit(sub(shot.pos, own.pos))) ** 2));
+    const resist = combat.params.weapons[shot.weapon].flareResist;
+    const tooLate = gap < 0.3 ? 0.5 : 1;
+    const chance = base * (0.25 + 0.75 * across) * (1 - resist * 0.5) * tooLate;
+    if (random() < chance) shot.target = ids[Math.floor(random() * ids.length)];
   }
   return true;
 }
@@ -539,7 +548,7 @@ function defend(combat: Combat, target: Target, own: Ownship, dt: number, world:
     const coming = combat.shots.filter((s) => !s.hostile && s.target === target.id && distance(s.pos, target.pos) < 1.5 && !WEAPON_KINDS[s.weapon].radar && !WEAPON_KINDS[s.weapon].falls);
     if (coming.length) {
       target.flares -= 1;
-      target.flareCooldown = 1;
+      target.flareCooldown = 2;
       const id = -(combat.nextId++);
       const up = unit(target.pos);
       combat.decoys.push({ id, pos: target.pos, vel: add(scale(target.vel, 0.4), scale(up, -0.08)), age: 0 });
