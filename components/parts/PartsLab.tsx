@@ -12,7 +12,7 @@ import {
 import { FIELDS, WEAPON_FIELDS, WEAPON_KINDS, cloneParams, changedParams, exportParams, importParams, parseParams, paramsPatch, DEFAULT_PARAMS, type Params, type Section, type WeaponId } from '@/lib/fighter-params';
 import { FIGHTERS, findFighter, type FighterId } from '@/lib/fighters';
 import {
-  DEFAULT_SETUP, FORMATION_NAMES, KIND_NAMES, MEASURE_RANGES, MOTION_NAMES, PRESETS, buildRange, canShootBack, describeReport, driveRange, flatWorld, isAirKind, measure, motionsFor, ownshipOf,
+  DEFAULT_SETUP, FORMATION_NAMES, KIND_GROUPS, KIND_NAMES, MEASURE_RANGES, MOTION_NAMES, PRESETS, buildRange, canShootBack, describeReport, groupOfKind, hasAi, driveRange, flatWorld, isAirKind, measure, motionsFor, ownshipOf,
   type Formation, type Measured, type MotionType, type PresetId, type RangeKind, type Setup,
 } from '@/lib/parts-range';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
@@ -527,12 +527,20 @@ export default function PartsLab() {
           <div className="space-y-2">
             <select aria-label="状況" data-testid="parts-scenario" className={SELECT + ' w-full'} value={presetId} onChange={(e) => e.target.value && applySetup(PRESETS[e.target.value as PresetId].setup)}>
               {!presetId && <option value="">自分で組んだ状況</option>}
-              {Object.entries(PRESETS).map(([id, item]) => <option key={id} value={id}>{item.name}</option>)}
+              {KIND_GROUPS.map((group) => (
+                <optgroup key={group.name} label={group.name}>
+                  {Object.entries(PRESETS).filter(([, item]) => groupOfKind(item.setup.kind) === group.name).map(([id, item]) => <option key={id} value={id}>{item.name}</option>)}
+                </optgroup>
+              ))}
             </select>
             <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300">
               <label className="flex flex-col gap-0.5">標的の種類
                 <select data-testid="setup-kind" className={SELECT} value={setup.kind} onChange={(e) => applySetup({ ...setup, kind: e.target.value as RangeKind })}>
-                  {Object.entries(KIND_NAMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                  {KIND_GROUPS.map((group) => (
+                    <optgroup key={group.name} label={group.name}>
+                      {group.kinds.map((id) => <option key={id} value={id}>{KIND_NAMES[id]}</option>)}
+                    </optgroup>
+                  ))}
                 </select>
               </label>
               {!missileDrill && (
@@ -559,7 +567,7 @@ export default function PartsLab() {
             {!missileDrill && slider('旋回の強さ °/s', 'targetTurn', 0, 90, 1)}
             {!missileDrill && air && slider('標的のフレア数', 'flares', 0, 12, 1)}
             {canShootBack(setup.kind) && (
-              <label className="flex items-center gap-2 text-[11px] text-slate-300"><input type="checkbox" data-testid="setup-armed" checked={setup.armed} onChange={(e) => applySetup({ ...setup, armed: e.target.checked })} />撃ち返してくる{(setup.kind === 'drone' || setup.kind === 'fighter') && setup.motion !== 'ai' ? '（動き方がAIのときだけ）' : ''}</label>
+              <label className="flex items-center gap-2 text-[11px] text-slate-300"><input type="checkbox" data-testid="setup-armed" checked={setup.armed} onChange={(e) => applySetup({ ...setup, armed: e.target.checked })} />撃ち返してくる{hasAi(setup.kind) && setup.motion !== 'ai' ? '（動き方がAIのときだけ）' : ''}</label>
             )}
             {slider('自機の速度 km/s', 'ownSpeed', 0, 1, 0.05)}
             {slider('自機の高度 km', 'altitude', 0.2, 8, 0.1)}

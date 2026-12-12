@@ -25,16 +25,30 @@ export const KIND_NAMES = {
   ...Object.fromEntries(Object.entries(TARGET_SPECS).map(([id, spec]) => [id, spec.name])), missile: '敵ミサイル（避ける練習）',
 } as Record<RangeKind, string>;
 
+/** The kinds of target, grouped for the pickers. */
+export const KIND_GROUPS: Array<{ name: string; kinds: RangeKind[] }> = [
+  { name: '空', kinds: ['balloon', 'airship', 'drone', 'fighter', 'stealth', 'bomber', 'transport', 'awacs', 'recon', 'heli', 'gunship', 'cruise'] },
+  { name: '地上', kinds: ['truck', 'apc', 'tank', 'artillery', 'sam', 'aaa', 'radar', 'fuel', 'bunker'] },
+  { name: '海上', kinds: ['boat', 'ship', 'carrier'] },
+  { name: '避ける練習', kinds: ['missile'] },
+];
+export const groupOfKind = (kind: RangeKind) => KIND_GROUPS.find((group) => group.kinds.includes(kind))!.name;
 export const isAirKind = (kind: RangeKind) => kind === 'missile' || TARGET_SPECS[kind].air;
+/** Kinds that never move, and kinds that can fly their own tactics and shoot back. */
+const STATIC_KINDS: RangeKind[] = ['balloon', 'bunker', 'sam', 'aaa', 'radar', 'fuel'];
+const AI_KINDS: RangeKind[] = ['drone', 'fighter', 'stealth'];
 const ROLLING: MotionType[] = ['static', 'straight', 'turn', 'weave'];
 const FLYING: MotionType[] = [...ROLLING, 'break', 'vertical', 'approach', 'flee'];
 /** Which ways of moving make sense for a kind of target. */
 export function motionsFor(kind: RangeKind): MotionType[] {
-  if (kind === 'missile' || kind === 'balloon' || kind === 'bunker' || kind === 'sam' || kind === 'aaa') return ['static'];
-  if (kind === 'drone' || kind === 'fighter') return [...FLYING, 'loop', 'ai'];
+  if (kind === 'missile' || STATIC_KINDS.includes(kind)) return ['static'];
+  if (AI_KINDS.includes(kind)) return [...FLYING, 'loop', 'ai'];
+  if (kind === 'airship') return ROLLING;
   return TARGET_SPECS[kind].air ? FLYING : ROLLING;
 }
-export const canShootBack = (kind: RangeKind) => kind === 'drone' || kind === 'fighter' || kind === 'sam' || kind === 'aaa';
+/** Targets that fly their own tactics when the motion is AI. */
+export const hasAi = (kind: RangeKind) => AI_KINDS.includes(kind);
+export const canShootBack = (kind: RangeKind) => AI_KINDS.includes(kind) || kind === 'sam' || kind === 'aaa';
 
 export type Setup = {
   kind: RangeKind;
@@ -90,6 +104,18 @@ export const PRESETS = {
   sam: preset('地対空ミサイル陣地', ground({ kind: 'sam', count: 3, range: 5, armed: true })),
   aaa: preset('対空砲陣地', ground({ kind: 'aaa', count: 4, formation: 'scatter', range: 4, armed: true })),
   bunker: preset('目標施設', ground({ kind: 'bunker' })),
+  transport: preset('輸送機の編隊', { kind: 'transport', count: 3, formation: 'column', range: 10, heading: 180, heightDiff: 1, targetSpeed: 0.2 }),
+  awacs: preset('早期警戒機', { kind: 'awacs', motion: 'turn', range: 14, heading: 90, heightDiff: 2.5, targetSpeed: 0.18, targetTurn: 6 }),
+  stealth: preset('ステルス機（見つけにくい）', { kind: 'stealth', motion: 'ai', range: 6, heading: 180, targetSpeed: 0.3, armed: true }),
+  recon: preset('高高度の偵察機', { kind: 'recon', range: 16, heading: 180, heightDiff: 3, targetSpeed: 0.45 }),
+  gunship: preset('攻撃ヘリ', { kind: 'gunship', motion: 'weave', range: 4, heading: 90, heightDiff: -0.6, targetSpeed: 0.1, targetTurn: 30 }),
+  airship: preset('ゆっくり進む飛行船', { kind: 'airship', range: 8, heading: 90, heightDiff: 0.3, targetSpeed: 0.03 }),
+  apc: preset('装甲車の列', ground({ kind: 'apc', motion: 'straight', count: 5, formation: 'column', range: 4, targetSpeed: 0.03 })),
+  artillery: preset('自走砲の陣地', ground({ kind: 'artillery', count: 4, formation: 'scatter', range: 6 })),
+  radar: preset('レーダー施設', ground({ kind: 'radar', count: 2, range: 6 })),
+  fuel: preset('燃料タンク群', ground({ kind: 'fuel', count: 5, formation: 'scatter', range: 5 })),
+  boat: preset('高速艇の群れ', ground({ kind: 'boat', motion: 'weave', count: 5, formation: 'scatter', range: 5, targetSpeed: 0.04, targetTurn: 25 })),
+  carrier: preset('空母', ground({ kind: 'carrier', motion: 'straight', range: 12, heading: 90, targetSpeed: 0.01 })),
   incoming: preset('敵ミサイルを避ける', { kind: 'missile', motion: 'static', range: 5, bearing: 150 }),
 } satisfies Record<string, { name: string; setup: Setup }>;
 export type PresetId = keyof typeof PRESETS;
@@ -113,7 +139,12 @@ export function ownshipOf(pilot: Pilot): Ownship {
 
 export const startPilot = (setup: Setup): Pilot => ({ pos: point(0, setup.altitude, 0), yaw: 0, pitch: 0, speed: setup.ownSpeed });
 
-const SPACING: Partial<Record<TargetKind, number>> = { truck: 0.1, tank: 0.12, ship: 0.6, sam: 0.4, aaa: 0.25, bunker: 0.3, bomber: 0.5 };
+const SPACING: Partial<Record<TargetKind, number>> = {
+  truck: 0.1, tank: 0.12, ship: 0.6, sam: 0.4, aaa: 0.25, bunker: 0.3, bomber: 0.5,
+  transport: 0.5, awacs: 0.6, airship: 0.6, apc: 0.1, artillery: 0.12, radar: 0.3, fuel: 0.2, boat: 0.15, carrier: 1.2,
+};
+/** Kinds that sit on the sea rather than the land. */
+const SEA_KINDS: TargetKind[] = ['ship', 'boat', 'carrier'];
 /** A repeatable pseudo-random number in -1..1. */
 const hash = (n: number) => { const v = Math.sin(n * 127.1 + 31.7) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
 
@@ -145,7 +176,7 @@ export function populate(combat: Combat, setup: Setup, jitter: () => number = ()
   for (const [across, back, high] of offsets(setup, spacing)) {
     const x = setup.range * Math.sin(bearing) + along.x * back - along.z * across + jitter();
     const ahead = setup.range * Math.cos(bearing) - along.z * back - along.x * across + jitter();
-    const height = air ? Math.max(0.08, setup.altitude + setup.heightDiff + high + jitter()) : kind === 'ship' ? 0.012 : 0.006;
+    const height = air ? Math.max(0.08, setup.altitude + setup.heightDiff + high + jitter()) : SEA_KINDS.includes(kind) ? 0.012 : 0.006;
     const target = addTarget(combat, kind, point(x, height, ahead), { x: along.x * speed, y: 0, z: along.z * speed });
     if (motion !== 'ai') target.motion = { type: motion, rate: setup.targetTurn * DEG };
     target.flares = air ? Math.round(setup.flares) : 0;

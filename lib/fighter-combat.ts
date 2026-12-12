@@ -67,7 +67,11 @@ export const fuelCapacity = (loadout: Loadout, params: Params = DEFAULT_PARAMS) 
 /** Fuel used per second: idle, military power, afterburner. */
 export const fuelBurn = (throttle: number, afterburner: boolean) => afterburner ? 3 : throttle > 0 ? 1 : 0.5;
 
-export type TargetKind = 'balloon' | 'truck' | 'tank' | 'bunker' | 'drone' | 'fighter' | 'bomber' | 'heli' | 'cruise' | 'ship' | 'sam' | 'aaa';
+export type TargetKind =
+  | 'balloon' | 'drone' | 'fighter' | 'bomber' | 'heli' | 'cruise'
+  | 'transport' | 'awacs' | 'stealth' | 'recon' | 'gunship' | 'airship'
+  | 'truck' | 'tank' | 'ship' | 'sam' | 'aaa' | 'bunker'
+  | 'apc' | 'artillery' | 'radar' | 'fuel' | 'boat' | 'carrier';
 /** How a scripted target moves; targets without one use their own tactics (aircraft) or just roll on. */
 export type Motion = { type: 'static' | 'straight' | 'turn' | 'weave' | 'break' | 'vertical' | 'loop' | 'approach' | 'flee'; rate: number };
 export type Target = {
@@ -92,6 +96,18 @@ export const TARGET_SPECS: Record<TargetKind, { hp: number; radius: number; scor
   sam: { hp: 80, radius: 0.016, score: 700, name: '地対空ミサイル', air: false, armed: true },
   aaa: { hp: 60, radius: 0.012, score: 500, name: '対空砲', air: false, armed: true },
   bunker: { hp: 200, radius: 0.04, score: 1000, name: '目標施設', air: false },
+  transport: { hp: 180, radius: 0.04, score: 900, name: '輸送機', air: true },
+  awacs: { hp: 220, radius: 0.045, score: 1500, name: '早期警戒機', air: true },
+  stealth: { hp: 70, radius: 0.012, score: 1400, name: 'ステルス機', air: true, armed: true },
+  recon: { hp: 30, radius: 0.02, score: 800, name: '高高度偵察機', air: true },
+  gunship: { hp: 90, radius: 0.02, score: 900, name: '攻撃ヘリ', air: true },
+  airship: { hp: 140, radius: 0.06, score: 600, name: '飛行船', air: true },
+  apc: { hp: 70, radius: 0.012, score: 200, name: '装甲車', air: false },
+  artillery: { hp: 90, radius: 0.013, score: 400, name: '自走砲', air: false },
+  radar: { hp: 50, radius: 0.014, score: 800, name: 'レーダー施設', air: false },
+  fuel: { hp: 100, radius: 0.025, score: 600, name: '燃料タンク', air: false },
+  boat: { hp: 45, radius: 0.012, score: 300, name: '高速艇', air: false },
+  carrier: { hp: 1400, radius: 0.16, score: 3000, name: '空母', air: false },
 };
 
 export type Shot = {
@@ -173,11 +189,13 @@ export function inSight(from: Vec3, to: Vec3, height?: World['height']) {
   return true;
 }
 
+/** How much of its usual range a seeker has against a stealth aircraft. */
+const STEALTH_RANGE = 0.5;
 /** Whether the selected seeker can see a target within the given half angle. */
 function sees(combat: Combat, own: Ownship, target: Target, id: WeaponId, coneDeg: number, rangeFactor: number, height?: World['height']) {
   if ((target.air ? 'air' : 'ground') !== WEAPON_KINDS[id].seeks) return false;
   const cone = coneDeg * DEG * (podBoost(combat, id) ? combat.params.systems.podCone : 1);
-  return distance(target.pos, own.pos) <= lockRangeOf(combat, id) * rangeFactor
+  return distance(target.pos, own.pos) <= lockRangeOf(combat, id) * rangeFactor * (target.kind === 'stealth' ? STEALTH_RANGE : 1)
     && angleBetween(sub(target.pos, own.pos), own.forward) <= cone && inSight(own.pos, target.pos, height);
 }
 
@@ -466,7 +484,7 @@ function flyDrone(combat: Combat, drone: Target, own: Ownship, dt: number, world
   if (above < 0.5) wanted = add(unit(wanted), scale(up, (0.5 - above) * 6));
   if (above > 4) wanted = add(unit(wanted), scale(up, -(above - 4)));
   const direction = turnToward(heading, wanted, (threatened ? stats.evadeTurnDeg : stats.turnDeg) * DEG * dt);
-  drone.vel = scale(direction, drone.kind === 'fighter' ? stats.speed * 1.35 : stats.speed);
+  drone.vel = scale(direction, drone.kind === 'fighter' || drone.kind === 'stealth' ? stats.speed * 1.35 : stats.speed);
   drone.pos = add(drone.pos, scale(drone.vel, dt));
   drone.cooldown = Math.max(0, drone.cooldown - dt);
   drone.gunCooldown = Math.max(0, drone.gunCooldown - dt);
@@ -582,7 +600,7 @@ export function stepCombat(combat: Combat, own: Ownship, dt: number, world: Worl
   for (const target of combat.targets) {
     const was = target.vel;
     if (target.motion) move(combat, target, own, dt);
-    else if (target.kind === 'drone' || target.kind === 'fighter') flyDrone(combat, target, own, dt, world);
+    else if (target.kind === 'drone' || target.kind === 'fighter' || target.kind === 'stealth') flyDrone(combat, target, own, dt, world);
     else target.pos = add(target.pos, scale(target.vel, dt));
     accel.set(target.id, scale(sub(target.vel, was), 1 / Math.max(dt, 1e-6)));
     defend(combat, target, own, dt, world);

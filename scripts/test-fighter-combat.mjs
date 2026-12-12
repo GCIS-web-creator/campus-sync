@@ -7,7 +7,9 @@ import {
   cloneParams, exportParams, importParams, parseParams,
 } from '../lib/fighter-params.ts';
 import { airStartState, startScenario } from '../lib/fighter-scenarios.ts';
-import { BENCH_AMMO, DEFAULT_SETUP, PRESETS, buildRange, driveRange, flatWorld, measure, motionsFor, ownshipOf } from '../lib/parts-range.ts';
+import { BENCH_AMMO, DEFAULT_SETUP, KIND_GROUPS, KIND_NAMES, PRESETS, buildRange, canShootBack, driveRange, flatWorld, groupOfKind, measure, motionsFor, ownshipOf } from '../lib/parts-range.ts';
+import { TARGET_SPECS } from '../lib/fighter-combat.ts';
+import { DEFAULT_PARAMS } from '../lib/fighter-params.ts';
 import { allowedItems, defaultLoadout, parseLoadout } from '../lib/ship-loadout.ts';
 import { FIGHTER_CEILING_KM, altitudeKm, makeAirport, stepAtmosphericFlight } from '../lib/planet-spaceport.ts';
 
@@ -259,4 +261,59 @@ test('only an exported file is imported, and old full copies still read', () => 
   assert.deepEqual(importParams(JSON.parse(exportParams(params, new Date(0), { memo: 'x' }))), params);
   assert.equal(importParams({ name: 'package.json' }), null);
   assert.deepEqual(parseParams({ params }), params);
+});
+
+test('the test bench offers 24 kinds of target, each in one group with a name and a way to move', () => {
+  const kinds = Object.keys(TARGET_SPECS);
+  assert.equal(kinds.length, 24);
+  const grouped = KIND_GROUPS.flatMap((group) => group.kinds).filter((kind) => kind !== 'missile');
+  assert.deepEqual([...grouped].sort(), [...kinds].sort());
+  for (const kind of kinds) {
+    assert.ok(KIND_NAMES[kind], kind);
+    assert.ok(motionsFor(kind).length > 0, kind);
+    assert.equal(groupOfKind(kind) === '空', TARGET_SPECS[kind].air, kind);
+  }
+  assert.ok(canShootBack('stealth') && !canShootBack('carrier'));
+});
+
+test('every scenario puts its targets on the range at the right height', () => {
+  for (const [id, item] of Object.entries(PRESETS)) {
+    const { combat, pilot } = buildRange(item.setup, 'zephyros', defaultLoadout('zephyros'), cloneParams());
+    if (item.setup.kind === 'missile') { assert.equal(combat.targets.length, 0, id); continue; }
+    assert.equal(combat.targets.length, Math.round(item.setup.count), id);
+    for (const target of combat.targets) {
+      const above = Math.hypot(target.pos.x, target.pos.y, target.pos.z) - R;
+      assert.ok(above >= 0.005, id + ' stands on the ground');
+      if (!target.air) assert.ok(above < 0.02, id + ' stays low');
+    }
+    assert.ok(pilot.speed >= 0);
+  }
+});
+
+test('missiles hit targets flying very low, and every kind can be hit by a fitting missile', () => {
+  const loadout = defaultLoadout('zephyros');
+  for (const [altitude, heightDiff] of [[1, -0.9], [0.5, -0.42], [0.3, -0.2]]) {
+    const setup = { ...PRESETS.cruise.setup, altitude, heightDiff };
+    const [row] = measure(setup, 'zephyros', loadout, DEFAULT_PARAMS, 'lraam', [4], 3);
+    assert.equal(row.hits, row.trials, `altitude ${altitude}`);
+  }
+  for (const [id, item] of Object.entries(PRESETS)) {
+    if (item.setup.kind === 'missile') continue;
+    const air = TARGET_SPECS[item.setup.kind].air;
+    const [row] = measure(item.setup, 'zephyros', loadout, DEFAULT_PARAMS, air ? 'lraam' : 'agm', [3], 3);
+    assert.ok(!row.outOfReach && row.hits > 0, id);
+  }
+});
+
+test('a stealth aircraft is picked up from a shorter distance than an ordinary fighter', () => {
+  const near = (kind, distance) => {
+    const combat = createCombat('zephyros', defaultLoadout('zephyros'), 'free', cloneParams());
+    combat.selected = 'lraam';
+    addTarget(combat, kind, { x: 0, y: R + 1, z: -distance });
+    return lockCandidates(combat, own(1), world.height).length;
+  };
+  const edge = DEFAULT_PARAMS.weapons.lraam.lockRange * 0.75;
+  assert.equal(near('fighter', edge), 1);
+  assert.equal(near('stealth', edge), 0);
+  assert.equal(near('stealth', DEFAULT_PARAMS.weapons.lraam.lockRange * 0.4), 1);
 });
