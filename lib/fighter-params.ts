@@ -3,7 +3,7 @@
 // Distances are km, speeds km/s, times seconds, angles degrees, all tuned for play.
 import type { FighterId } from './fighters.ts';
 
-export type WeaponId = 'gun' | 'aam' | 'lraam' | 'phoenix' | 'agm' | 'rocket' | 'bomb' | 'lgb' | 'enemy';
+export type WeaponId = 'gun' | 'aam' | 'viper' | 'swarm' | 'lraam' | 'hawk' | 'phoenix' | 'agm' | 'diver' | 'skimmer' | 'bloom' | 'rocket' | 'bomb' | 'lgb' | 'enemy';
 
 export type Weapon = {
   muzzle: number; boost: number; burn: number; maxSpeed: number; drag: number; minSpeed: number;
@@ -19,9 +19,15 @@ export type Weapon = {
 export const WEAPON_KINDS: Record<WeaponId, { name: string; falls: boolean; seeks: 'air' | 'ground' | null; radar: boolean }> = {
   gun: { name: '機関砲', falls: false, seeks: null, radar: false },
   aam: { name: '短距離ミサイル', falls: false, seeks: 'air', radar: false },
+  viper: { name: 'ヴァイパー（格闘戦ミサイル）', falls: false, seeks: 'air', radar: false },
+  swarm: { name: 'スウォーム（4連射ミサイル）', falls: false, seeks: 'air', radar: false },
   lraam: { name: '長距離ミサイル', falls: false, seeks: 'air', radar: true },
+  hawk: { name: 'ホークアイ（山なり長距離）', falls: false, seeks: 'air', radar: true },
   phoenix: { name: 'フェニックス（4目標同時）', falls: false, seeks: 'air', radar: true },
   agm: { name: '対地ミサイル', falls: false, seeks: 'ground', radar: false },
+  diver: { name: 'ダイバー（真上から急降下）', falls: false, seeks: 'ground', radar: false },
+  skimmer: { name: 'スキマー（地面すれすれ）', falls: false, seeks: 'ground', radar: false },
+  bloom: { name: 'ブルーム（子弾を散らす）', falls: false, seeks: 'ground', radar: false },
   rocket: { name: 'ロケット弾', falls: true, seeks: null, radar: false },
   bomb: { name: '爆弾', falls: true, seeks: null, radar: false },
   lgb: { name: '誘導爆弾', falls: true, seeks: 'ground', radar: false },
@@ -49,6 +55,12 @@ export const DEFAULT_PARAMS = {
     lraam: weapon({ muzzle: 0.08, boost: 0.3, burn: 8, maxSpeed: 1.6, drag: 0.03, minSpeed: 0.35, life: 30, interval: 1, damage: 100, blast: 0.05, proximity: 0.03, turnDeg: 60, nav: 4, seekerFovDeg: 100, armTime: 0.4, lockRange: 22, lockTime: 1.6, lockConeDeg: 25, trackConeDeg: 45, activeRange: 6 }),
     phoenix: weapon({ muzzle: 0.08, boost: 0.35, burn: 9, maxSpeed: 1.8, drag: 0.02, minSpeed: 0.35, life: 36, interval: 3, damage: 120, blast: 0.08, proximity: 0.05, turnDeg: 65, nav: 4, seekerFovDeg: 100, armTime: 0.5, lockRange: 34, lockTime: 2, lockConeDeg: 35, trackConeDeg: 55, activeRange: 8 }),
     agm: weapon({ muzzle: 0.06, boost: 0.25, burn: 6, maxSpeed: 1, drag: 0.04, minSpeed: 0.25, life: 22, interval: 1, damage: 200, blast: 0.09, proximity: 0.02, turnDeg: 75, nav: 3, seekerFovDeg: 100, armTime: 0.4, lockRange: 10, lockTime: 1.2, lockConeDeg: 35, trackConeDeg: 55 }),
+    viper: weapon({ muzzle: 0.08, boost: 0.7, burn: 3, maxSpeed: 1.3, drag: 0.08, minSpeed: 0.3, life: 8, interval: 0.5, damage: 80, blast: 0.035, proximity: 0.02, turnDeg: 230, nav: 5, seekerFovDeg: 170, armTime: 0.15, lockRange: 4.5, lockTime: 0.4, lockConeDeg: 55, trackConeDeg: 80, reacquire: 1, flareResist: 0.35 }),
+    swarm: weapon({ muzzle: 0.08, boost: 0.6, burn: 3, maxSpeed: 1.2, drag: 0.06, minSpeed: 0.3, life: 9, interval: 1.5, damage: 38, blast: 0.03, proximity: 0.02, turnDeg: 110, nav: 4, seekerFovDeg: 120, armTime: 0.25, lockRange: 8, lockTime: 1, lockConeDeg: 30, trackConeDeg: 50, salvo: 4, spreadDeg: 24, weaveDeg: 35 }),
+    hawk: weapon({ muzzle: 0.08, boost: 0.3, burn: 9, maxSpeed: 1.7, drag: 0.025, minSpeed: 0.35, life: 34, interval: 1.2, damage: 115, blast: 0.05, proximity: 0.03, turnDeg: 55, nav: 4, seekerFovDeg: 100, armTime: 0.5, lockRange: 26, lockTime: 1.8, lockConeDeg: 25, trackConeDeg: 45, activeRange: 7, guidance: 3, path: 1, loftHeight: 2.5, terminalRange: 3, flareResist: 0.7 }),
+    diver: weapon({ muzzle: 0.06, boost: 0.25, burn: 7, maxSpeed: 1.05, drag: 0.04, minSpeed: 0.25, life: 24, interval: 1.2, damage: 280, blast: 0.1, proximity: 0.02, turnDeg: 80, nav: 3, seekerFovDeg: 100, armTime: 0.4, lockRange: 12, lockTime: 1.4, lockConeDeg: 35, trackConeDeg: 55, path: 2, loftHeight: 2, terminalRange: 2 }),
+    skimmer: weapon({ muzzle: 0.06, boost: 0.2, burn: 10, maxSpeed: 0.95, drag: 0.03, minSpeed: 0.25, life: 30, interval: 1.5, damage: 340, blast: 0.12, proximity: 0.015, turnDeg: 55, nav: 3, seekerFovDeg: 90, armTime: 0.5, lockRange: 16, lockTime: 1.6, lockConeDeg: 30, trackConeDeg: 50, path: 3, terminalRange: 2.5 }),
+    bloom: weapon({ muzzle: 0.06, boost: 0.25, burn: 6, maxSpeed: 1, drag: 0.04, minSpeed: 0.25, life: 22, interval: 1.3, damage: 150, blast: 0.06, proximity: 0.02, turnDeg: 70, nav: 3, seekerFovDeg: 100, armTime: 0.4, lockRange: 9, lockTime: 1.2, lockConeDeg: 35, trackConeDeg: 55, cluster: 10 }),
     rocket: weapon({ muzzle: 0.7, boost: 0.3, burn: 1, life: 6, interval: 0.12, damage: 45, blast: 0.06 }),
     bomb: weapon({ life: 40, interval: 0.35, damage: 220, blast: 0.16 }),
     lgb: weapon({ life: 40, interval: 1, damage: 260, blast: 0.12, turnDeg: 30, lockRange: 9, lockTime: 1.2, lockConeDeg: 35, trackConeDeg: 70 }),
@@ -65,7 +77,7 @@ export const DEFAULT_PARAMS = {
     tomcat: plane({ armor: 0.9, signature: 1.1, radarKm: 40 }),
   } as Record<FighterId, Aircraft>,
   /** Rounds carried on one hardpoint. */
-  stations: { aam: 2, lraam: 1, phoenix: 2, agm: 2, rocket: 14, bomb: 3, lgb: 1 },
+  stations: { aam: 2, viper: 2, swarm: 2, lraam: 1, hawk: 1, phoenix: 2, agm: 2, diver: 2, skimmer: 1, bloom: 2, rocket: 14, bomb: 3, lgb: 1 },
   systems: {
     gravity: 0.025, gunSpread: 0.006, lockHold: 0.7,
     flareChance: 0.72, ecmChance: 0.9, flareRange: 3, flareLife: 4,
@@ -111,7 +123,7 @@ export const FIELDS: Record<string, Field> = {
   gunRounds: f('機関砲の弾数', 0, 3000, 10), gunDamage: f('機関砲の威力', 0, 100, 1), gunInterval: f('機関砲の間隔 s', 0.01, 0.5, 0.005),
   armor: f('被ダメージ倍率', 0.1, 2, 0.05), signature: f('敵に見つかる距離の倍率', 0.1, 2, 0.05), flares: f('フレア数', 0, 60, 1), radarKm: f('レーダー距離 km', 5, 60, 1),
 
-  aam: f('短距離ミサイル', 0, 8, 1), lraam: f('長距離ミサイル', 0, 6, 1), phoenix: f('フェニックス', 0, 6, 1), agm: f('対地ミサイル', 0, 8, 1),
+  aam: f('短距離ミサイル', 0, 8, 1), viper: f('ヴァイパー', 0, 8, 1), swarm: f('スウォーム', 0, 8, 1), hawk: f('ホークアイ', 0, 6, 1), diver: f('ダイバー', 0, 8, 1), skimmer: f('スキマー', 0, 6, 1), bloom: f('ブルーム', 0, 8, 1), lraam: f('長距離ミサイル', 0, 6, 1), phoenix: f('フェニックス', 0, 6, 1), agm: f('対地ミサイル', 0, 8, 1),
   rocket: f('ロケット弾', 0, 40, 1), bomb: f('爆弾', 0, 12, 1), lgb: f('誘導爆弾', 0, 6, 1),
 
   gravity: f('重力 km/s²', 0.005, 0.1, 0.001), gunSpread: f('機関砲のばらつき', 0, 0.05, 0.001), lockHold: f('ロックを失うまで s', 0, 3, 0.1),
@@ -129,6 +141,12 @@ const HOMING: Array<keyof Weapon> = [...FLIGHT, 'salvo', 'spreadDeg', 'cluster',
 export const WEAPON_FIELDS: Record<WeaponId, Array<keyof Weapon>> = {
   gun: ['muzzle', 'life', 'blast'],
   aam: HOMING,
+  viper: HOMING,
+  swarm: HOMING,
+  hawk: [...HOMING, 'activeRange'],
+  diver: HOMING,
+  skimmer: HOMING,
+  bloom: HOMING,
   lraam: [...HOMING, 'activeRange'],
   phoenix: [...HOMING, 'activeRange'],
   agm: HOMING,

@@ -53,7 +53,10 @@ export function stores(fighter: FighterId, loadout: Loadout, params: Params = DE
   const rounds = params.aircraft[fighter].gunRounds;
   if (rounds > 0) result.gun = rounds;
   const count: Record<string, number> = { tip: 2, mid: 2, inner: 2, belly: 1 };
-  const kind: Record<string, keyof Params['stations']> = { missile: 'aam', longmissile: 'lraam', phoenix: 'phoenix', agm: 'agm', rocket: 'rocket', bomb: 'bomb', lgb: 'lgb' };
+  const kind: Record<string, keyof Params['stations']> = {
+    missile: 'aam', longmissile: 'lraam', phoenix: 'phoenix', agm: 'agm', rocket: 'rocket', bomb: 'bomb', lgb: 'lgb',
+    viper: 'viper', swarm: 'swarm', hawk: 'hawk', diver: 'diver', skimmer: 'skimmer', bloom: 'bloom',
+  };
   for (const [station, item] of Object.entries(loadout)) {
     const id = kind[item];
     if (id) result[id] = (result[id] ?? 0) + params.stations[id] * count[station] * (fighter === 'aardvark' && id === 'bomb' ? 2 : 1);

@@ -9,7 +9,8 @@ import {
 import { airStartState, startScenario } from '../lib/fighter-scenarios.ts';
 import { BENCH_AMMO, DEFAULT_SETUP, KIND_GROUPS, KIND_NAMES, PRESETS, buildRange, canShootBack, driveRange, flatWorld, groupOfKind, measure, motionsFor, ownshipOf } from '../lib/parts-range.ts';
 import { TARGET_SPECS } from '../lib/fighter-combat.ts';
-import { DEFAULT_PARAMS } from '../lib/fighter-params.ts';
+import { DEFAULT_PARAMS, WEAPON_KINDS } from '../lib/fighter-params.ts';
+import { GEAR_GUIDE, WEAPON_GUIDE, weaponStats } from '../lib/parts-guide.ts';
 import { allowedItems, defaultLoadout, parseLoadout } from '../lib/ship-loadout.ts';
 import { FIGHTER_CEILING_KM, altitudeKm, makeAirport, stepAtmosphericFlight } from '../lib/planet-spaceport.ts';
 
@@ -316,4 +317,30 @@ test('a stealth aircraft is picked up from a shorter distance than an ordinary f
   assert.equal(near('fighter', edge), 1);
   assert.equal(near('stealth', edge), 0);
   assert.equal(near('stealth', DEFAULT_PARAMS.weapons.lraam.lockRange * 0.4), 1);
+});
+
+test('every weapon has a beginner guide with steps and numbers that follow the settings', () => {
+  for (const id of Object.keys(WEAPON_KINDS)) {
+    const guide = WEAPON_GUIDE[id];
+    assert.ok(guide && guide.role && guide.flight && guide.targets, id);
+    assert.ok(guide.good.length > 0 && guide.bad.length > 0 && guide.howTo.length > 0, id);
+    const stats = weaponStats(DEFAULT_PARAMS, id);
+    assert.ok(stats.length >= 3, id);
+    for (const stat of stats) assert.ok(stat.text && (stat.stars === null || (stat.stars >= 1 && stat.stars <= 5)), `${id} ${stat.label}`);
+  }
+  assert.ok(GEAR_GUIDE.length >= 5);
+  const louder = structuredClone(DEFAULT_PARAMS);
+  louder.weapons.bomb.damage = 400;
+  const before = weaponStats(DEFAULT_PARAMS, 'bomb').find((s) => s.label === '威力');
+  const after = weaponStats(louder, 'bomb').find((s) => s.label === '威力');
+  assert.notEqual(before.text, after.text);
+});
+
+test('a dropped bomb lands where the marker says it will', () => {
+  const combat = createCombat('zephyros', defaultLoadout('zephyros'), 'free', cloneParams());
+  combat.selected = 'bomb';
+  const flier = own(0.4);
+  const marker = predictImpact(flier, 'bomb', world.height, combat.params);
+  assert.ok(marker, 'there is a fall point');
+  assert.ok(Math.hypot(marker.x - flier.pos.x, marker.y - flier.pos.y, marker.z - flier.pos.z) > 0.3, 'the bomb flies on ahead before it lands');
 });

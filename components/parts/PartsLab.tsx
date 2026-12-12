@@ -16,6 +16,7 @@ import {
   type Formation, type Measured, type MotionType, type PresetId, type RangeKind, type Setup,
 } from '@/lib/parts-range';
 import { VOYAGE_SCALE } from '@/lib/planet-star-voyage';
+import { FIRST_STEPS, GEAR_GUIDE, WEAPON_GUIDE, weaponStats, type PathKind } from '@/lib/parts-guide';
 import { LOADOUT_ITEMS, LOADOUT_STATIONS, allowedItems, defaultLoadout, parseLoadout, type Loadout } from '@/lib/ship-loadout';
 
 const STORAGE_KEY = 'campus-sync:parts-params';
@@ -23,7 +24,7 @@ const BENCH_KEY = 'campus-sync:parts-bench';
 const PATH_POINTS = 1500;
 const CAMERAS = { chase: '追尾', missile: 'ミサイル', target: '標的を見る', side: '真横', top: '真上' } as const;
 type CameraMode = keyof typeof CAMERAS;
-const PANELS = { targets: '標的', tune: '性能', measure: '計測', file: '書き出し' } as const;
+const PANELS = { targets: '標的', guide: '説明', tune: '性能', measure: '計測', file: '書き出し' } as const;
 type Panel = keyof typeof PANELS;
 const TABS = { weapon: '武器', aircraft: '機体', systems: '共通', drone: '敵' } as const;
 type Tab = keyof typeof TABS;
@@ -37,11 +38,76 @@ const NO_READOUT: Readout = { lock: '', speed: '', ammo: '', flares: 0, hp: 100,
 const BUTTON = 'select-none rounded-lg border border-white/15 bg-slate-800 px-2 py-1 text-[10px] font-bold active:bg-cyan-700 lg:px-3 lg:py-1.5 lg:text-xs';
 const SELECT = 'rounded bg-slate-800 px-2 py-1 text-xs text-white';
 
+/** Stops a long press from selecting text or opening a menu, which would cancel the input. */
+const NO_CALLOUT = 'select-none touch-none [-webkit-touch-callout:none] [-webkit-user-select:none] [-webkit-tap-highlight-color:transparent]';
+
 /** Held while pressed, like the key it stands for. */
 function HoldButton({ label, keyName, keysRef, className, testId, title }: { label: string; keyName: string; keysRef: RefObject<Set<string>>; className: string; testId?: string; title?: string }) {
-  const press = () => { keysRef.current.add(keyName); };
+  const press = (event: React.PointerEvent<HTMLButtonElement>) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); keysRef.current.add(keyName); };
   const release = () => { keysRef.current.delete(keyName); };
-  return <button type="button" aria-label={title} data-testid={testId} className={className + ' touch-none'} onPointerDown={press} onPointerUp={release} onPointerLeave={release} onPointerCancel={release}>{label}</button>;
+  return (
+    <button type="button" aria-label={title} data-testid={testId} className={className + ' ' + NO_CALLOUT} onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={press} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>{label}</button>
+  );
+}
+
+/** A round stick for a thumb: dragging it holds the arrow keys in that direction. */
+function Stick({ keysRef }: { keysRef: RefObject<Set<string>> }) {
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const active = useRef(false);
+  const DEAD = 0.28;
+  const apply = (x: number, y: number) => {
+    const set = keysRef.current;
+    const hold = (key: string, on: boolean) => { if (on) set.add(key); else set.delete(key); };
+    hold('arrowleft', x < -DEAD); hold('arrowright', x > DEAD); hold('arrowup', y < -DEAD); hold('arrowdown', y > DEAD);
+  };
+  const move = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!active.current) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    let x = (event.clientX - (box.left + box.width / 2)) / (box.width / 2);
+    let y = (event.clientY - (box.top + box.height / 2)) / (box.height / 2);
+    const length = Math.hypot(x, y);
+    if (length > 1) { x /= length; y /= length; }
+    setKnob({ x, y });
+    apply(x, y);
+  };
+  const end = () => { active.current = false; setKnob({ x: 0, y: 0 }); apply(0, 0); };
+  return (
+    <div data-testid="parts-stick" aria-label="操縦スティック" className={'relative h-28 w-28 rounded-full border border-white/25 bg-slate-900/60 ' + NO_CALLOUT}
+      onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); active.current = true; move(e); }}
+      onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
+      <span className="absolute left-1/2 top-1 -translate-x-1/2 text-[10px] text-white/50">▲</span>
+      <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[10px] text-white/50">▼</span>
+      <span className="absolute left-1 top-1/2 -translate-y-1/2 text-[10px] text-white/50">◀</span>
+      <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[10px] text-white/50">▶</span>
+      <span className="absolute left-1/2 top-1/2 h-12 w-12 rounded-full bg-cyan-500/70 shadow" style={{ transform: `translate(calc(-50% + ${knob.x * 32}px), calc(-50% + ${knob.y * 32}px))` }} />
+    </div>
+  );
+}
+
+/** A tiny side-view sketch of how a weapon flies from the aircraft (left) to the target (right). */
+function PathSketch({ kind }: { kind: PathKind }) {
+  const paths: Record<PathKind, string> = {
+    straight: 'M20 50 C 80 48, 140 40, 196 52',
+    loft: 'M20 52 C 50 8, 150 8, 196 52',
+    dive: 'M20 52 C 30 6, 120 2, 196 56',
+    skim: 'M20 52 C 80 58, 120 46, 196 54',
+    fall: 'M20 14 C 110 14, 170 30, 196 56',
+    guidedfall: 'M20 14 C 100 14, 150 50, 196 56',
+    volley: 'M20 50 C 80 30, 140 40, 196 52 M20 50 C 80 50, 140 56, 196 54 M20 50 C 80 62, 140 36, 196 50',
+    cluster: 'M20 52 C 80 20, 120 20, 150 26 M150 26 L 190 54 M150 26 L 176 56 M150 26 L 200 52',
+    rapid: 'M20 40 L 196 50 M20 44 L 196 54',
+  };
+  return (
+    <svg viewBox="0 0 220 70" role="img" aria-label="飛び方のイメージ" className="h-16 w-full rounded bg-slate-900">
+      <line x1="0" y1="62" x2="220" y2="62" stroke="#3b82f6" strokeOpacity="0.5" />
+      <path d={paths[kind]} fill="none" stroke="#22d3ee" strokeWidth="2" strokeDasharray="4 3" />
+      <text x="6" y="14" fontSize="9" fill="#cbd5e1">自機</text>
+      <circle cx="204" cy="56" r="5" fill="none" stroke="#fb7185" strokeWidth="2" />
+      <text x="190" y="12" fontSize="9" fill="#fda4af">目標</text>
+    </svg>
+  );
 }
 
 /** A number box that lets a value be typed freely and applies it on leaving or Enter. */
@@ -338,7 +404,17 @@ export default function PartsLab() {
           const problem = lockProblem(combat, own, world.height);
           lock = !target ? problem || '捕捉中'
             : (isLocked(combat) ? 'LOCK ON' : `ロック中 ${Math.round(combat.lockProgress * 100)}%`) + ` ${distance(target.pos, own.pos).toFixed(1)}km` + (distance(target.pos, own.pos) > lockRangeOf(combat, selected) ? ' 射程外' : '');
-        } else if (selected) lock = WEAPON_KINDS[selected].falls ? '照準の丸が落下点です' : '機首の先へ撃ちます';
+        } else if (selected && WEAPON_KINDS[selected].falls) {
+          // Tell how far the marked fall point is from the nearest target, and whether the blast would reach it.
+          const ground = combat.targets.filter((t) => !t.air);
+          if (!impact) lock = '落下点なし（高度が足りない・下に地面がない）';
+          else if (!ground.length) lock = '緑の○＝今落とすと着弾する場所';
+          else {
+            const gap = Math.min(...ground.map((t) => distance(t.pos, impact!)));
+            const reach = weaponOf(state.params, selected).blast;
+            lock = gap <= reach ? `緑の○が目標に重なっています → 今 J！（差 ${(gap * 1000).toFixed(0)}m）` : `緑の○と目標の差 ${(gap * 1000).toFixed(0)}m（爆発 ${(reach * 1000).toFixed(0)}m）`;
+          }
+        } else if (selected) lock = '機首の先へ撃ちます';
         const flying = missile ? `${weaponOf(state.params, missile.weapon).name} ${Math.round(Math.hypot(missile.vel.x, missile.vel.y, missile.vel.z) * 3600).toLocaleString('ja-JP')}km/h · ${missile.age.toFixed(1)}s` : '';
         setReadout({ lock, speed: flying, ammo: selected ? `${combat.ammo[selected] ?? 0}` : '', flares: combat.flares, hp: Math.round(combat.hp), targets: combat.targets.length, log: [...log], stats: { ...stats } });
       }
@@ -488,8 +564,19 @@ export default function PartsLab() {
         <div className="absolute right-2 top-2 flex flex-col items-end gap-1">
           {(Object.keys(CAMERAS) as CameraMode[]).map((id) => <button key={id} type="button" onClick={() => setCamera(id)} className={on(camera === id)}>{CAMERAS[id]}</button>)}
         </div>
+        <div className="absolute inset-x-2 bottom-24 flex items-end justify-between lg:hidden" data-testid="parts-touch">
+          <Stick keysRef={keys} />
+          <div className="flex flex-col items-end gap-1.5">
+            <div className="flex gap-1.5">
+              <HoldButton label="機関砲" title="機関砲" keyName="m" keysRef={keys} className="h-12 w-14 rounded-xl border border-white/20 bg-slate-800/90 text-[11px] font-bold active:bg-cyan-700" />
+              <HoldButton label="ロック切替" title="ロック切替" keyName="t" keysRef={keys} className="h-12 w-14 rounded-xl border border-white/20 bg-slate-800/90 text-[10px] font-bold active:bg-cyan-700" />
+              <HoldButton label="フレア" title="フレア" keyName="c" keysRef={keys} className="h-12 w-14 rounded-xl border border-white/20 bg-slate-800/90 text-[11px] font-bold active:bg-cyan-700" />
+            </div>
+            <HoldButton label="発射" title="発射" keyName="j" keysRef={keys} className="h-16 w-36 rounded-2xl border border-white/20 !bg-rose-700 text-base font-black active:!bg-rose-500" testId="parts-fire-touch" />
+          </div>
+        </div>
         <div className="absolute inset-x-2 bottom-2 flex flex-col items-center gap-1">
-          <div className="flex flex-wrap justify-center gap-1">
+          <div className="hidden flex-wrap justify-center gap-1 lg:flex">
             <HoldButton label="◀" title="左へ向ける" keyName="arrowleft" keysRef={keys} className={BUTTON} />
             <HoldButton label="▲" title="上へ向ける" keyName="arrowup" keysRef={keys} className={BUTTON} />
             <HoldButton label="▼" title="下へ向ける" keyName="arrowdown" keysRef={keys} className={BUTTON} />
@@ -580,6 +667,55 @@ export default function PartsLab() {
                     {allowedItems(fighter, station.id).map((id) => <option key={id} value={id}>{LOADOUT_ITEMS.find((i) => i.id === id)!.name}</option>)}
                   </select>
                 </label>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {panel === 'guide' && (
+          <div className="space-y-3 text-xs leading-5" data-testid="parts-guide">
+            <div className="rounded-lg bg-slate-900 p-3">
+              <p className="font-black text-cyan-200">はじめての人へ</p>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-slate-200">{FIRST_STEPS.map((step) => <li key={step}>{step}</li>)}</ol>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {WEAPON_IDS.filter((id) => id !== 'gun' || !gunless).map((id) => <button key={id} type="button" onClick={() => chooseWeapon(id)} className={on(weapon === id)}>{WEAPON_KINDS[id].name.replace(/（.*）/, '')}</button>)}
+            </div>
+            {(() => {
+              const guide = WEAPON_GUIDE[weapon];
+              return (
+                <div className="space-y-2 rounded-lg bg-slate-900 p-3" data-testid="parts-guide-weapon">
+                  <p className="text-sm font-black text-white">{WEAPON_KINDS[weapon].name}</p>
+                  <p className="font-bold text-amber-200">{guide.role}</p>
+                  <PathSketch kind={guide.pathKind} />
+                  <p><span className="font-bold text-cyan-200">どう飛ぶ：</span>{guide.flight}</p>
+                  <p><span className="font-bold text-cyan-200">使える相手：</span>{guide.targets}</p>
+                  <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-0.5 font-mono text-[11px]">
+                    {weaponStats(params, weapon).map((stat) => (
+                      <div key={stat.label} className="contents">
+                        <dt className="text-slate-300">{stat.label}</dt>
+                        <dd className="text-amber-200">{stat.stars ? '★'.repeat(stat.stars) + '☆'.repeat(5 - stat.stars) : ''}</dd>
+                        <dd className="text-right text-white">{stat.text}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div><p className="font-bold text-emerald-300">いいところ</p><ul className="list-disc pl-4">{guide.good.map((line) => <li key={line}>{line}</li>)}</ul></div>
+                    <div><p className="font-bold text-rose-300">苦手なところ</p><ul className="list-disc pl-4">{guide.bad.map((line) => <li key={line}>{line}</li>)}</ul></div>
+                  </div>
+                  <div><p className="font-bold text-cyan-200">使い方</p><ol className="list-decimal pl-4">{guide.howTo.map((line) => <li key={line}>{line}</li>)}</ol></div>
+                  <p className="text-[10px] text-slate-400">★は、ほかの武器と比べた強さの目安です。数字は「性能」タブで変えると、ここにも反映されます。</p>
+                </div>
+              );
+            })()}
+            <div className="space-y-1 rounded-lg bg-slate-900 p-3">
+              <p className="font-black text-cyan-200">そのほかの装備</p>
+              {GEAR_GUIDE.map((gear) => (
+                <div key={gear.name} className="border-t border-white/10 pt-1">
+                  <p className="font-bold text-white">{gear.name}<span className="ml-2 font-normal text-amber-200">{gear.role}</span></p>
+                  <p>{gear.detail}</p>
+                  <p className="text-slate-400">使い方：{gear.how}</p>
+                </div>
               ))}
             </div>
           </div>
